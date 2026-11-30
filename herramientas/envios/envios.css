@@ -279,3 +279,5 @@
     background: rgb(var(--ambar-50, 255 247 237)); border: 1px solid rgb(var(--ambar-200, 254 215 170)); }
 .ev-primera { font-weight: 600; color: rgb(var(--g-900)); }
 .ev-detenido--espera { background: rgb(var(--g-50, 248 250 252)); border-color: var(--linea); }
+
+.ev-doble { margin-top: 8px; }

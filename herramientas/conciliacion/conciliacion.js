@@ -67,6 +67,106 @@
     function descargarBlob(blob, nombre) { Fiscontable.guardarArchivo(blob, nombre); }
     function puede(modulo) { return !!(E.perfil && (E.perfil.modulos_permitidos || []).indexOf(modulo) !== -1); }
 
+    /* ============================================================ «Importes» (26-nov-2026)
+       El dueño: «si es posible, igual en conciliación tener la configuración de administración». El mismo botón «Importes» de
+       Administración de XML, con su ventana y su «Usar esto siempre»: con qué tipo de cambio se pasan a pesos los importes en
+       otra moneda. De fábrica, el del XML (el servidor dice cuál es: datos.convertir_de_fabrica); se puede elegir el del DOF.
+       No hay «Sin convertir»: la conciliación suma en pesos (las columnas de la moneda de la factura se quedan). La
+       preferencia es de Conciliación (en este navegador, «conc:importes») y no toca la de Administración («fc:moneda»).
+       La tabla, la vista «Formato 2» y los Excel salen siempre con lo mismo que se ve. */
+    var IMPORTES = {
+        leer: function () {
+            var p = leer("importes");
+            if (!p || (p.modo !== "xml" && p.modo !== "dof")) return { modo: null, siempre: true, deFabrica: true };
+            return { modo: p.modo, siempre: !!p.siempre };
+        },
+        guardar: function (modo, siempre) { guardar("importes", { modo: modo, siempre: !!siempre }); }
+    };
+    // Con «Usar esto siempre» arranca con lo elegido; si no (o si nunca se eligió), con el de fábrica del servidor
+    E.convertir = (function () { var p = IMPORTES.leer(); return !p.deFabrica && p.siempre ? p.modo : null; })();
+    function modoImportes() { return (E.datos && E.datos.convertir) || E.convertir || "xml"; }
+    function nombreTC(modo) { return modo === "dof" ? "del DOF" : "del XML"; }
+
+    /* [["USD", 3]]: cuántas facturas del periodo hay en cada moneda extranjera (cuentan también las pagadas en otra moneda). */
+    function monedasDelPeriodo() {
+        var por = {};
+        function suma(m, u) { if (!m || m === "MXN" || m === "XXX") return; (por[m] = por[m] || new Set()).add(u); }
+        ((E.datos || {}).facturas || []).forEach(function (f) { suma(f.moneda, f.uuid); });
+        ((E.datos || {}).movimientos || []).forEach(function (m) { if (!m.cancelado) suma(m.moneda_pago, m.uuid_factura); });
+        return Object.keys(por).sort().map(function (m) { return [m, por[m].size]; });
+    }
+
+    /* El botón «Importes» y la línea que dice con qué tipo de cambio va. Solo aparecen si el periodo trae otra moneda (o si
+       está puesto algo distinto a lo de fábrica, para poder regresar). */
+    function pintarMoneda() {
+        var boton = $("btn-moneda"), aviso = $("aviso-moneda");
+        if (!E.datos) { boton.hidden = true; aviso.hidden = true; return; }
+        var modo = modoImportes(), hay = monedasDelPeriodo().length > 0, otro = modo !== (E.datos.convertir_de_fabrica || "xml");
+        boton.hidden = !hay && !otro;
+        boton.textContent = "Importes: T.C. " + nombreTC(modo);
+        aviso.hidden = !hay;
+        if (!hay) return;
+        // Las mismas palabras que Administración de XML
+        aviso.textContent = "Importes en otra moneda: en pesos, al tipo de cambio " + nombreTC(modo) + ".";
+        aviso.title = "La tabla, la vista «Formato 2» y los Excel salen igual." + (modo === "xml" ? " «Tipos de cambio» lo compara contra el del DOF." : "");
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "Cambiar"; b.addEventListener("click", elegirMoneda);
+        aviso.appendChild(b);
+    }
+
+    function preguntarMoneda(monedas, usd) {
+        var dlg = $("dlg-moneda");
+        var lista = monedas.map(function (m) { return m[1].toLocaleString("es-MX") + " en " + m[0]; });
+        $("dlg-moneda-sub").textContent = lista.length ? "En este periodo hay " + (lista.length > 1 ? lista.slice(0, -1).join(", ") + " y " + lista[lista.length - 1] : lista[0]) + "."
+            : "En este periodo no hay facturas en otra moneda.";
+        var hayDolares = !monedas.length || monedas.some(function (m) { return m[0] === "USD"; });
+        var dof = dlg.querySelector('input[value="dof"]');
+        var dia = function (f) { return f.slice(8, 10) + "/" + f.slice(5, 7) + "/" + f.slice(0, 4); };
+        dof.disabled = !usd || !hayDolares;
+        $("dlg-moneda-dof").textContent = !usd ? "Todavía no hay tipos de cambio de Banxico cargados."
+            : !hayDolares ? "Banxico solo da el del dólar, y aquí no hay facturas en dólares."
+            : "El publicado en el DOF el día anterior (art. 20 del CFF), o tu tipo de cambio de ese día («Tipos de cambio»). Hay del dólar hasta el " +
+              dia(usd.hasta) + (monedas.length > 1 ? "; para las demás monedas se usa el del XML." : ".");
+        var pref = IMPORTES.leer(), previa = modoImportes();
+        if (previa === "dof" && dof.disabled) previa = "xml";
+        dlg.querySelectorAll('input[name="moneda-conv"]').forEach(function (i) { i.checked = i.value === previa; });
+        $("moneda-siempre").checked = pref.siempre;
+        return new Promise(function (resolver) {
+            var elegido = null;
+            function cerrar(e) {
+                var b = e.target.closest("[data-moneda]");
+                if (!b) return;
+                if (b.dataset.moneda === "ok") {
+                    var marcado = dlg.querySelector('input[name="moneda-conv"]:checked');
+                    elegido = { modo: marcado ? marcado.value : previa, siempre: $("moneda-siempre").checked };
+                    IMPORTES.guardar(elegido.modo, elegido.siempre);
+                }
+                dlg.close();
+            }
+            dlg.addEventListener("click", cerrar);
+            dlg.addEventListener("close", function alCerrar() {
+                dlg.removeEventListener("click", cerrar);
+                dlg.removeEventListener("close", alCerrar);
+                resolver(elegido);
+            });
+            dlg.showModal();
+        });
+    }
+
+    async function elegirMoneda() {
+        if (!E.datos) return;
+        if (E.tcEstado === undefined) {          // hasta qué día hay tipo de cambio de Banxico (una vez)
+            try { E.tcEstado = await apiJSON("/api/conciliacion/tipos-cambio/estado"); } catch (e) { E.tcEstado = null; }
+        }
+        var r = await preguntarMoneda(monedasDelPeriodo(), ((E.tcEstado || {}).monedas || {}).USD);
+        if (r === null) return;
+        if (r.modo === modoImportes()) { pintarMoneda(); return; }
+        E.convertir = r.modo;
+        // «Formato 2» trae en sus encabezados con qué tipo de cambio van nuestras columnas: se vuelve a armar
+        Object.keys(E.tablas).forEach(function (l) { var t = E.tablas[l]; if (t.f2) { t.f2 = null; t.cajaF2.innerHTML = ""; } });
+        E.f2 = null;
+        cargarDatos();
+    }
+
     /* ============================================================ arranque */
     document.addEventListener("DOMContentLoaded", iniciar);
     var bandeja;
@@ -272,7 +372,7 @@
 
     /* «Formato 2» en pantalla: el servidor lee el XML guardado de cada factura de la tabla (una vez por empresa, lado y
        periodo, cuando se elige esa vista). */
-    function claveF2() { var r = rango(); return [E.rfc, E.lado, r.desde, r.hasta, (mesesSueltos() || []).join(","), $("sel-base").value, E.regla, E.datos ? E.datos.facturas.length : 0].join("|"); }
+    function claveF2() { var r = rango(); return [E.rfc, E.lado, r.desde, r.hasta, (mesesSueltos() || []).join(","), $("sel-base").value, E.regla, modoImportes(), E.datos ? E.datos.facturas.length : 0].join("|"); }
     function f2Listo() { return !!E.f2 && E.f2.clave === claveF2() && !!E.tablas[E.lado].f2; }
     async function pedirF2() {
         var clave = claveF2(), lado = E.lado;
@@ -284,7 +384,7 @@
         var r = rango(), d;
         try {
             d = await (await enviar("/api/conciliacion/formato2", { rfc: E.rfc, lado: lado, desde: r.desde, hasta: r.hasta, meses: mesesSueltos(),
-                base: $("sel-base").value, regla: E.regla })).json();
+                base: $("sel-base").value, regla: E.regla, convertir: modoImportes() })).json();
         } catch (e) {
             if (E.f2Pidiendo === clave) E.f2Pidiendo = "";
             carga.quitar(); avisar(e.message);
@@ -544,7 +644,7 @@
         document.querySelectorAll("#lados .conc-lado").forEach(function (b) { b.classList.toggle("conc-lado--activo", b.dataset.lado === E.lado); });
         var datos;
         var yo = (E.nCarga = (E.nCarga || 0) + 1);           // si cambias el periodo mientras carga, gana el último
-        try { datos = await apiJSON("/api/conciliacion/datos" + comun + "&regla=" + E.regla); }
+        try { datos = await apiJSON("/api/conciliacion/datos" + comun + "&regla=" + E.regla + (E.convertir ? "&convertir=" + E.convertir : "")); }
         catch (e) { if (yo === E.nCarga) { E.carga.quitar(); avisar(e.message); $("conteo-filas").textContent = ""; $("tablas").classList.remove("conc-cargando"); } return; }
         if (yo !== E.nCarga || datos.lado !== E.lado || datos.rfc !== E.rfc) return;          // llegó tarde: ya cambiaste de lado o empresa
         E.datos = datos;
@@ -552,6 +652,7 @@
         E.movsPorFactura = {};
         E.datos.movimientos.forEach(function (m) { (E.movsPorFactura[m.uuid_factura] = E.movsPorFactura[m.uuid_factura] || []).push(m); });
         await asegurarTabla();
+        pintarMoneda();
         pintarAvisoValidar();
         pintarTarjetas();
         pintarPendientes();
@@ -1045,9 +1146,14 @@
         // contra el del DOF (o contra el tuyo de ese día) y alimenta la columna «Diferencia vs TC contable».
         // Decía que tu tipo de cambio se usa «en el Excel», «para el reporte» y en una columna «TC contable» que la tabla no
         // tiene: ya no mueve los importes, solo la comparación (salvo donde el XML no trae tipo de cambio: ahí sí se usa).
-        h.push('<p class="conc-sub">Cada fecha con pagos o notas en moneda extranjera. La conciliación y sus Excel van al <strong>tipo de cambio del XML</strong>; ' +
-            "aquí lo comparas con el de Banxico o con <strong>tu tipo de cambio</strong> de ese día (columna «Diferencia vs TC contable»). " +
-            "Es solo de esta empresa. Déjalo vacío para comparar con el de Banxico.</p>");
+        // (parte 2) Con «Importes» en el DOF, el de Banxico (o el tuyo de ese día) sí es el del reporte: solo cambia lo necesario
+        // para que el texto siga siendo cierto; con el del XML, el texto corto de la revisión
+        h.push(modoImportes() === "dof"
+            ? '<p class="conc-sub">Cada fecha con pagos o notas en moneda extranjera. Con «Importes» en el DOF, la conciliación y sus Excel van al <strong>tipo de cambio de Banxico</strong> ' +
+              "de esa fecha o a <strong>tu tipo de cambio</strong> de ese día. Es solo de esta empresa. Déjalo vacío para usar el de Banxico.</p>"
+            : '<p class="conc-sub">Cada fecha con pagos o notas en moneda extranjera. La conciliación y sus Excel van al <strong>tipo de cambio del XML</strong>; ' +
+              "aquí lo comparas con el de Banxico o con <strong>tu tipo de cambio</strong> de ese día (columna «Diferencia vs TC contable»). " +
+              "Es solo de esta empresa. Déjalo vacío para comparar con el de Banxico.</p>");
         if (!filas.length) h.push('<p class="conc-sub"><strong>No hay pagos en moneda extranjera en este periodo.</strong></p>');
         else {
             h.push('<div class="conc-scroll"><table class="conc-mini"><thead><tr><th>Fecha</th><th>Moneda</th><th class="num">Docs</th><th class="num">TC del XML</th>' +
@@ -1156,7 +1262,8 @@
         if (!t) return;
         var r = rango();
         var cuerpo = { rfc: E.rfc, lado: E.lado, desde: r.desde, hasta: r.hasta, meses: mesesSueltos(), base: $("sel-base").value, regla: E.regla,
-            tipo: modo === "tabla" ? "tabla" : "completo", vista_base: baseActual(), vista_nombre: nombreVistaActual() };
+            tipo: modo === "tabla" ? "tabla" : "completo", vista_base: baseActual(), vista_nombre: nombreVistaActual(),
+            convertir: modoImportes() };          // el Excel sale con lo que se ve en pantalla («Importes»)
         var sel = t.seleccion;
         if (modo === "tabla") {
             // Lo que ves, en el orden en que lo ves (o solo lo marcado)
@@ -1296,6 +1403,7 @@
             window.open("/herramientas/listas-sat/?" + q.toString(), "_blank", "noopener");
         });
         $("btn-columnas").addEventListener("click", function () { if (tabla()) tabla().abrirPanelColumnas(); });
+        $("btn-moneda").addEventListener("click", elegirMoneda);
         // Lo seleccionado; si no hay selección, lo que ves
         $("btn-validar").addEventListener("click", function () {
             if (!E.datos) return;

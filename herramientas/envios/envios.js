@@ -897,7 +897,14 @@
        Emitidos, Complementos de pago) con tres casillas aparte: XML, PDF y Excel (el reporte de esa pantalla, con la vista
        que elijas); y uno por cada conciliación, con su vista y sus hojas («a ellos no les interesa tanto, a mí sí»). Las
        vistas guardadas van en dos grupos: «Mis vistas» y «Del despacho». */
-    var AYUDA_LADO = { recibidos: "Lo que te facturaron", emitidos: "Lo que facturaste", pagos: "Del lado que lleves (o de los dos)" };
+    // 26-nov-2026 (el dueño: creyó que la conciliación de abajo era la configuración de estos Excel): cada renglón dice de dónde
+    // sale su Excel, en pocas palabras
+    var AYUDA_LADO = { recibidos: "Lo que te facturaron · Excel: «Descargar Excel» de Administración de XML",
+                       emitidos: "Lo que facturaste · Excel: «Descargar Excel» de Administración de XML",
+                       // (revisión, 30-nov-2026) dice también de qué pantalla sale, como los otros dos renglones
+                       pagos: "Del lado que lleves · Excel: la lista de complementos (pestaña de Conciliación de pagos)" };
+    /* Las hojas de la conciliación que repiten la lista de complementos (con «Fiscontable» y con «Formato 2») */
+    var HOJAS_DE_COMPLEMENTOS = ["complementos", "doctos", "Pago", "Pagos", "DoctosRelac"];
     function excelDe(clave) { return (E.op.excel || []).find(function (x) { return x.clave === clave; }) || { clave: clave, nombre: clave, vistas: [] }; }
     function opcionesVista(x, vista) {
         var op = function (valor, texto) { return '<option value="' + esc(valor) + '"' + (vista === valor ? " selected" : "") + ">" + esc(texto) + "</option>"; };
@@ -961,6 +968,26 @@
         E.hojas[q] = marcadas.length === total ? null : marcadas;          // [] = ninguna: el paso no deja seguir
         det.querySelector("summary").innerHTML = "Hojas: <b>" + esc(!E.hojas[q] ? "todas (" + total + ")" : marcadas.length ? marcadas.length + " de " + total : "ninguna") + "</b>";
         det.classList.toggle("ev-hojas--error", !marcadas.length);
+        pintarLlevaDoble();
+    }
+    /* 26-nov-2026 (el dueño, «Qué lleva»): con el Excel de Complementos de pago y además una conciliación que lleva sus
+       hojas de complementos, la lista va dos veces. Se avisa en una línea; no bloquea. */
+    function pintarLlevaDoble() {
+        var caja = $("ev-lleva-doble"); if (!caja) return;
+        var repetidas = [];
+        if (document.querySelector('#ev-lleva input[data-tipo=excel][value="pagos"]:checked')) {
+            ["conciliacion_emitidos", "conciliacion_recibidos"].forEach(function (q) {
+                if (!document.querySelector('#ev-conc input[data-tipo=excel][value="' + q + '"]:checked')) return;
+                hojasDe(q).forEach(function (h) {
+                    if (HOJAS_DE_COMPLEMENTOS.indexOf(h.clave) === -1 || (E.hojas[q] && E.hojas[q].indexOf(h.clave) === -1)) return;
+                    if (repetidas.indexOf(h.nombre) === -1) repetidas.push(h.nombre);
+                });
+            });
+        }
+        caja.hidden = !repetidas.length;
+        if (!repetidas.length) return;
+        var lista = repetidas.map(function (n) { return "«" + n + "»"; });
+        caja.textContent = "Los complementos van dos veces: en su Excel y en la conciliación (" + (lista.length > 1 ? "hojas " + lista.slice(0, -1).join(", ") + " y " + lista[lista.length - 1] : "hoja " + lista[0]) + ").";
     }
     /* La vista solo aplica si va el Excel; las hojas, solo si va esa conciliación */
     function pintarLlevaEstado() {
@@ -969,6 +996,7 @@
             if (sel) sel.disabled = !ex.checked;
             if (det) { det.hidden = !ex.checked; if (!ex.checked) det.open = false; }
         });
+        pintarLlevaDoble();
     }
 
     function abrirForm(e, base, copia) {
@@ -984,7 +1012,8 @@
         $("ev-verifica-txt").textContent = TXT_VERIFICA;
         // Un nombre automático no se escribe en el campo: se queda vacío (y se rehace si cambia lo que lleva); se ve de ejemplo
         $("ev-nombre").value = e ? (e.nombre_auto ? "" : e.nombre) : copia && !base.nombre_auto ? (base.nombre + " (copia)").slice(0, 80) : "";
-        $("ev-nombre").placeholder = e && e.nombre_auto ? e.nombre + " (automático)" : "Vacío: se arma con lo que lleva, por ejemplo «Mensual · 3 empresas · XML, PDF y Excel»";
+        // 26-nov-2026 (el dueño): un ejemplo real en el campo; que vacío se arma solo ya lo dice su etiqueta
+        $("ev-nombre").placeholder = e && e.nombre_auto ? e.nombre + " (automático)" : "Por ejemplo: Recibidos del mes";
         E.correos.para.poner(todo ? todo.para : []); E.correos.cc.poner(todo ? todo.cc : []);
         document.querySelector('input[name="ev-destino"][value="' + (de_ && de_.destino === "cliente" ? "cliente" : "grupo") + '"]').checked = true;
         pintarDestino(); pintarUsuarios();

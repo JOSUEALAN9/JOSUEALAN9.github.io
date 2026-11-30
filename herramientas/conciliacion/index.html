@@ -39,7 +39,7 @@
         <aside class="mod-acciones" aria-label="Acciones" data-junto="periodo-conc">
             <p class="mod-acciones__grupo">SAT</p>
             <button type="button" id="btn-validar" class="mod-accion" title="Vigentes o cancelados: facturas, pagos y notas"><b>✓</b>Validar estado SAT</button>
-            <button type="button" id="btn-tc" class="mod-accion" title="Tipos de cambio usados y ajustes propios"><b>$</b>Tipos de cambio</button>
+            <button type="button" id="btn-tc" class="mod-accion" title="El tipo de cambio del XML contra el del DOF de cada día, y tu tipo de cambio propio"><b>$</b>Tipos de cambio</button>
             <!-- 23-nov-2026 (el dueño, B del Avance 1): «Descargar Excel ▾» con dos opciones; sale con la vista activa, en pesos
                  con el mismo tipo de cambio que la tabla (26-nov-2026: el del XML; antes el del DOF) y, si el mes ya cerró, al
                  cierre (sin preguntar moneda ni hojas) -->
@@ -101,6 +101,9 @@
                         <button type="button" id="quitar-filtros" class="xml-enlace">Quitar todos los filtros</button>
                     </div>
                 </div>
+                <!-- 26-nov-2026 (el dueño: «si es posible, igual en conciliación tener la configuración de administración»): el
+                     mismo botón «Importes» de Administración de XML; solo se ve si el periodo trae otra moneda -->
+                <button type="button" id="btn-moneda" class="xml-btn" title="Con qué tipo de cambio se pasan a pesos los importes en otra moneda, en la tabla y en sus Excel" hidden>Importes</button>
                 <button type="button" id="btn-columnas" class="xml-btn">Columnas</button>
                 <div class="xml-menu">
                     <button type="button" id="btn-vistas" class="xml-btn" aria-haspopup="menu" title="Fiscontable, Formato 2 o tus vistas guardadas"><span id="nombre-vista">Vista: Fiscontable</span> ▾</button>
@@ -109,6 +112,8 @@
                 <button type="button" id="btn-guardar-vista" class="xml-btn xml-btn--activo" title="Moviste, quitaste o agregaste columnas: guárdalas con un nombre para usarlas después" hidden>Guardar como vista nueva</button>
             </div>
         </div>
+
+        <p id="aviso-moneda" class="xml-aviso-moneda" role="status" hidden></p>
 
         <div id="avance-validacion" class="xml-validando" hidden>
             <div class="xml-validando__texto"><strong id="validando-titulo">Validando ante el SAT…</strong> <span id="validando-detalle"></span></div>
@@ -142,6 +147,28 @@
         <div class="xml-modal__acciones" id="modal-acciones"></div>
     </div>
 </div>
+
+<!-- 26-nov-2026: «Importes», como en Administración de XML (mismas palabras y la misma forma de recordarlo). Aquí no hay
+     «Sin convertir»: la conciliación suma en pesos; las columnas de la moneda de la factura se quedan en la tabla -->
+<dialog class="fc-modal fc-modal--chica" id="dlg-moneda" aria-labelledby="dlg-moneda-titulo">
+    <div class="fc-modal__cabeza"><div><h2 id="dlg-moneda-titulo">Importes en otra moneda</h2><p id="dlg-moneda-sub"></p></div>
+        <button type="button" class="fc-modal__cerrar" data-moneda="cerrar" aria-label="Cerrar">×</button></div>
+    <div class="fc-modal__cuerpo">
+        <fieldset class="xml-opciones"><legend id="dlg-moneda-pregunta">¿Cómo quieres ver los importes?</legend>
+            <label class="xml-opcion"><input type="radio" name="moneda-conv" value="xml">
+                <span><strong>En pesos, con el tipo de cambio del XML</strong><small>El que trae cada CFDI.</small></span></label>
+            <label class="xml-opcion"><input type="radio" name="moneda-conv" value="dof">
+                <span><strong>En pesos, con el tipo de cambio del DOF (Banxico)</strong><small id="dlg-moneda-dof"></small></span></label>
+        </fieldset>
+        <p class="xml-opciones__nota">Los importes en la moneda de la factura siguen en sus columnas.</p>
+        <label class="xml-siempre"><input type="checkbox" id="moneda-siempre">
+            <span><strong>Usar esto siempre</strong><small>En la tabla y en sus Excel, sin volver a preguntar. Lo cambias cuando quieras con el botón «Importes» de la tabla.</small></span></label>
+    </div>
+    <div class="fc-modal__pie">
+        <button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-moneda="cerrar">Cancelar</button>
+        <button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-moneda="ok" id="dlg-moneda-ok">Aplicar</button>
+    </div>
+</dialog>
 
 <!-- 23-nov-2026: «Guardar como vista nueva» (su nombre y, para el titular, compartirla con el despacho) -->
 <dialog class="fc-modal fc-modal--chica" id="dlg-vista" aria-labelledby="dlg-vista-titulo">
