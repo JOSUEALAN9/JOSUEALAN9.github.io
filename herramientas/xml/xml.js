@@ -138,6 +138,16 @@
         E.enDespacho = ((perfil && perfil.espacio) || {}).tipo === "despacho";
         await cargarVistas();
         E.empresa = await Fiscontable.empresaActiva();
+        // 30-nov-2026 (paquete opt): desde «Requiere atención» («XML que el SAT no encuentra») se llega con la empresa, el periodo
+        // y el filtro puestos: …?empresa=RFC&anio=2026&meses=09,10&sat=No%20encontrado. La empresa pasa a ser la activa; el filtro
+        // queda a la vista en sus etiquetas («Estado SAT: No encontrado ×») y se quita como cualquier otro. Se pone al pintar la
+        // tabla por primera vez (cambiarModulo limpia los filtros cada vez que carga).
+        var pedida = (Fiscontable.url("empresa") || "").toUpperCase(), sat = Fiscontable.url("sat");
+        if (pedida && (!E.empresa || E.empresa.rfc !== pedida)) {
+            try { await Fiscontable.elegirEmpresa(pedida); E.empresa = await Fiscontable.empresaActiva(); } catch (e) { /* sin permiso sobre esa empresa: se queda la activa */ }
+        }
+        if (["Vigente", "Cancelado", "No encontrado", "Sin validar"].indexOf(sat) !== -1) E.satDeUrl = sat;
+        if (pedida || sat) Fiscontable.url({ empresa: null, sat: null });
         E.urlPeriodo = Fiscontable.periodoDeUrl();
         var tab = Fiscontable.url("tab");
         if (!VISTA && (tab === "nomina" || tab === "pagos")) {            // un enlace de antes: esas pestañas ya viven en su propia vista
@@ -537,6 +547,7 @@
         if (!conservarSub) E.sub = "";
         E.rapidos = {};
         E.av = {};
+        if (E.satDeUrl) { E.av.sat = E.satDeUrl; E.satDeUrl = null; }      // 30-nov-2026: el filtro con el que se llegó (una sola vez)
         E.orden = { clave: null, dir: 1 };
         E.seleccion.clear();
         document.querySelectorAll("#pestanas .pestana").forEach(function (b) { b.classList.toggle("pestana--activa", b.dataset.modulo === modulo); b.setAttribute("aria-selected", String(b.dataset.modulo === modulo)); });
