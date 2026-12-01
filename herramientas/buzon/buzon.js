@@ -506,11 +506,14 @@
         var r = E.detalle.revisiones;
         if (!r.length) return '<p class="bz-vacio">Esta empresa aún no se ha revisado.</p>';
         var ORIGEN = { manual: "Revisar ahora", madrugada: "Programada", abrir: "Abrir notificación" };
+        // 1-dic-2026: lo que se revisó mientras atendía el servidor de respaldo llega como «relevo» o «… (VPS)»: se dice como lo
+        // demás (nadie que no sea administrador lee de qué servidor fue)
+        function origen(o) { o = String(o || ""); var b = o.replace(/\s*\(VPS\)$/, ""); return ORIGEN[b] || (/relevo|vps/i.test(o) ? ORIGEN.madrugada : o); }
         return '<div class="bz-tabla-caja"><table class="bz-tabla"><thead><tr><th>Cuándo</th><th>Cómo</th><th>Resultado</th><th class="num">Nuevos</th></tr></thead><tbody>' +
             r.map(function (x) {
                 var s = x.estado === "ok" ? "verde" : x.estado === "parcial" || x.estado === "sin_confirmar" ? "ambar" : x.estado === "revisando" ? "azul" : "roja";
                 var t = { ok: "OK", parcial: "Con avisos", sin_confirmar: "Sin carpetas", incompleta: "Incompleta", error: "Error", revisando: "Revisando" }[x.estado] || x.estado;
-                return "<tr><td>" + esc(fechaHora(x.inicio)) + "</td><td>" + esc(ORIGEN[x.origen] || x.origen) + '</td><td><span class="bz-sello bz-sello--' + s + '">' + t + "</span> <small>" + esc(x.mensaje || "") + '</small></td><td class="num">' + (x.nuevos || 0) + "</td></tr>";
+                return "<tr><td>" + esc(fechaHora(x.inicio)) + "</td><td>" + esc(origen(x.origen)) + '</td><td><span class="bz-sello bz-sello--' + s + '">' + t + "</span> <small>" + esc(x.mensaje || "") + '</small></td><td class="num">' + (x.nuevos || 0) + "</td></tr>";
             }).join("") + "</tbody></table></div>";
     }
 

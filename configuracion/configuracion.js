@@ -673,7 +673,9 @@
                 else if (a.tipo === "hora") campo = '<input type="time" id="' + id + '" data-fb="' + esc(a.clave) + '" value="' + esc(a.valor) + '">';
                 else if (a.tipo.indexOf("entero:") === 0) { var lim = a.tipo.split(":"); campo = '<input type="number" id="' + id + '" data-fb="' + esc(a.clave) + '" min="' + lim[1] + '" max="' + lim[2] + '" value="' + esc(a.valor) + '">'; }
                 else campo = '<select id="' + id + '" data-fb="' + esc(a.clave) + '">' + a.tipo.split(":")[1].split(",").map(function (o) {
-                    return '<option value="' + esc(o) + '"' + (o === a.valor ? " selected" : "") + ">" + esc({ ambos: "Emitidos y recibidos", recibidos: "Solo recibidos", emitidos: "Solo emitidos",
+                    // 30-nov-2026 (paquete opt): en la opinión, «semanal» es el lunes y, según cambie, el viernes o hasta dos lunes después
+                    return '<option value="' + esc(o) + '"' + (o === a.valor ? " selected" : "") + ">" + esc((a.clave === "auto.opinion_frecuencia" && o === "semanal" ? "Cada semana, según cambie" : "") ||
+                        { ambos: "Emitidos y recibidos", recibidos: "Solo recibidos", emitidos: "Solo emitidos",
                         diaria: "Cada madrugada", semanal: "Cada semana", mensual: "Cada mes", quincenal: "Cada 15 días" }[o] || (o.charAt(0).toUpperCase() + o.slice(1))) + "</option>"; }).join("") + "</select>";
                 return '<label class="cf-campo cf-campo--corto"><span>' + esc(a.titulo) + "</span>" + campo + "</label>";
             };
@@ -1000,7 +1002,8 @@
                     "<td>" + (activa ? fecha(prox) : "—") + "</td><td>" + (ult ? fecha(ult.ultima) + (ult.resultado ? "<small>" + esc(ult.resultado) + "</small>" : "") : "—") + "</td></tr>";
             });
             c.innerHTML = '<div class="cf-tarjeta"><p class="cf-texto">Cada mes, de madrugada y con la e.firma de cada empresa: <b>constancia y opinión el día ' + esc(dia("csf", 1)) +
-                "</b> y <b>declaraciones el día " + esc(dia("declaraciones", 20)) + "</b>. Las fechas las define Fiscontable; aquí eliges qué empresas y si se le manda a su cliente.</p>" +
+                // 30-nov-2026 (paquete opt): las declaraciones ya no son «el día 17»: el hábil siguiente, el 22 y el 26, y solo lo que falta
+                "</b> y <b>declaraciones el día hábil siguiente al " + esc(dia("declaraciones", 17)) + ", el 22 y el 26</b> (solo lo que falta). Las fechas las define Fiscontable; aquí eliges qué empresas y si se le manda a su cliente.</p>" +
                 (nv ? '<label class="ui-check cf-nuevas"><input type="checkbox" id="cf-prog-nuevas"' + (nv.activa ? " checked" : "") + "> " +
                     "<span><b>Programar todas mis empresas con e.firma</b><small>Las nuevas entran solas. Si lo apagas, se quedan solo las que ya tienes encendidas.</small></span></label>" : "") +
                 "</div>" +
@@ -1169,7 +1172,9 @@
                «Descargar ahora»: una casilla por renglón (solo con e.firma guardada), la de «todas» en el encabezado y la barra de
                las marcadas («N empresas · Descargar ahora · ✕»), con una sola confirmación para todas. */
             var proxima = function (e, x) {
-                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.ultima ? "<small>Última: " + esc(dia(e.ultima)) + "</small>" : "") + historial(e) + cuadre(e) : "—";
+                // 30-nov-2026 (paquete opt): una empresa de descarga diaria sin facturas en 30 días baja lunes y jueves; se dice aquí
+                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="Vuelve a diario en cuanto entra una factura nueva">' + esc(e.nota_proxima) + "</small>" : "") +
+                    (e.ultima ? "<small>Última: " + esc(dia(e.ultima)) + "</small>" : "") + historial(e) + cuadre(e) : "—";
             };
             var bzFrec = bz ? '<label class="cf-campo cf-campo--corto cf-auto__buzon"><span>Revisar los buzones</span><select id="cf-buzon-frec">' +
                 Object.keys(bz.frecuencias).sort(function (a, b) { return (+a || 99) - (+b || 99); }).map(function (k) {

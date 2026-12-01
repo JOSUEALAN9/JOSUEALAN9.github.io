@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202611271400">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202611271400">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202611271400">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612010900">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202611271400"></script>
-<script src="/assets/js/barra.js?v=202611271400"></script>
+<script src="/assets/js/nucleo.js?v=202612010900"></script>
+<script src="/assets/js/barra.js?v=202612010900"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -34,6 +34,10 @@
     </div>
 
     <div id="aviso" class="fa-aviso" hidden></div>
+    <!-- 29-nov-2026 (ensayo del dueño con la VPS atendiendo): en el servidor de respaldo no se factura; se dice arriba y se
+         esconde el panel «Activar facturación» (parecía que la facturación no estaba activada).
+         1-dic-2026 (el dueño, texto aprobado): sin decir por qué servidor. -->
+    <div id="aviso-respaldo" class="fa-aviso fa-aviso--alerta" role="status" hidden>Facturar no está disponible por el momento. Intenta en unos minutos.</div>
     <div id="sin-empresa" class="fa-vacio" hidden>
         <p class="fa-vacio__titulo">Elige la empresa que va a facturar</p>
         <p>Usa el selector de empresa de arriba. Cada empresa de tu directorio puede facturar con su propio sello digital (CSD), serie y folios.</p>
@@ -779,10 +783,10 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202611271400"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202611271400"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202611271400"></script>
-<script src="/assets/js/comun/compartir.js?v=202611271400"></script>
-<script src="/herramientas/facturar/facturar.js?v=202611271400"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612010900"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612010900"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612010900"></script>
+<script src="/assets/js/comun/compartir.js?v=202612010900"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612010900"></script>
 </body>
 </html>

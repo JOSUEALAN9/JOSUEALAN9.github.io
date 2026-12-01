@@ -603,3 +603,6 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 .fa-correo__reenviar { margin-top: 4px; border: 1px solid rgb(var(--er-200)); background: rgb(var(--g-0)); color: rgb(var(--er-600)); border-radius: 8px; padding: 3px 10px;
                        font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .fa-correo__reenviar:hover { background: rgb(var(--er-50)); }
+
+/* 29-nov-2026: en el servidor de respaldo no se factura: sin el panel «Activar facturación», su «primero completa lo que falta» ni la nota y el chip de «Modo de pruebas» */
+.fa-en-respaldo #activar, .fa-en-respaldo #falta-config, .fa-en-respaldo #chip-modo, .fa-en-respaldo .fa-bloqueo { display: none !important; }

@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Envíos por correo | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202611271400">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202611271400">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202611271400">
-    <link rel="stylesheet" href="/herramientas/envios/envios.css?v=202611271400">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612010900">
+    <link rel="stylesheet" href="/herramientas/envios/envios.css?v=202612010900">
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="app-header" data-modulo="envios" data-titulo="Envíos por correo" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202611271400"></script>
-<script src="/assets/js/barra.js?v=202611271400"></script>
+<script src="/assets/js/nucleo.js?v=202612010900"></script>
+<script src="/assets/js/barra.js?v=202612010900"></script>
 
 <main class="flex-grow mod-pagina">
     <div class="mod-cabeza">
@@ -55,7 +55,7 @@
         <section class="ev-paso" data-paso="1" aria-labelledby="ev-p1">
             <h3 id="ev-p1">¿A quién se le manda?</h3>
             <label class="ui-campo"><span class="ui-etiqueta">Nombre del envío <i>(lo ve quien lo recibe; si lo dejas vacío, se arma con lo que lleva)</i></span>
-                <input type="text" id="ev-nombre" class="ui-input" maxlength="80" placeholder="Mensual · 3 empresas · XML, PDF y Excel" autocomplete="off"></label>
+                <input type="text" id="ev-nombre" class="ui-input" maxlength="80" placeholder="Por ejemplo: Recibidos del mes" autocomplete="off"></label>
             <div class="ev-radios" role="radiogroup" aria-label="A quién va">
                 <label class="ui-check ev-radio"><input type="radio" name="ev-destino" value="grupo" checked>
                     <span><b>A un grupo</b><small>Un solo correo con el ZIP de todas las empresas del envío, a los correos que pongas.</small></span></label>
@@ -138,15 +138,19 @@
             <h3 id="ev-p4">¿Qué lleva?</h3>
             <!-- 25-nov-2026 (el dueño, paquete env): XML, PDF y el reporte en Excel por separado, por lado: solo XML, solo PDF, solo
                  reportes o cualquier combinación. Los XML y PDF de cada empresa, lado y mes van en un ZIP chico con «Facturas» y
-                 «Complementos de pago» (C.2); cada Excel es el del botón «Descargar Excel», con la vista que elijas (C.1) -->
+                 «Complementos de pago» (C.2); cada Excel es el del botón «Descargar Excel», con la vista que elijas (C.1).
+                 26-nov-2026 (el dueño, al llenar su primer envío: «sigo sin entender»): cada casilla «Excel» es un archivo
+                 distinto y cada renglón dice de dónde sale el suyo; la conciliación de abajo es OTRO reporte -->
             <div>
-                <p class="ev-sub">Comprobantes <i>(los XML y PDF, en un ZIP por empresa y lado; el Excel, suelto)</i></p>
+                <p class="ev-sub">Comprobantes <i>(XML y PDF van en un ZIP por empresa y lado; cada «Excel» es un archivo aparte)</i></p>
                 <div id="ev-lleva" class="ev-lleva" role="group" aria-label="Qué lleva de cada lado"></div>
             </div>
             <div>
                 <!-- 25-nov-2026 (el dueño: «a ellos no les interesa tanto, a mí sí»): qué hojas del «Reporte completo» van -->
-                <p class="ev-sub">Conciliación de pagos (PPD) <i>(el «Reporte completo» de la pantalla; puedes dejar solo algunas hojas)</i></p>
-                <div id="ev-conc" class="ev-lleva" role="group" aria-label="Conciliación de pagos"></div>
+                <p class="ev-sub">Otro reporte: Conciliación de pagos <i>(su «Reporte completo»: qué PPD están pagadas, cuáles faltan y las inconsistencias)</i></p>
+                <div id="ev-conc" class="ev-lleva" role="group" aria-label="Otro reporte: Conciliación de pagos"></div>
+                <!-- 26-nov-2026: aviso corto, sin bloquear, si la lista de complementos va en dos archivos -->
+                <p class="ev-nota ev-doble" id="ev-lleva-doble" role="status" hidden></p>
             </div>
             <!-- 21-nov-2026 (el dueño): solo se ve si el periodo elegido en «Cuándo» abarca más de un mes y lleva algún Excel -->
             <label class="ui-check ev-adjuntar" id="ev-excel-periodo-caja" hidden><input type="checkbox" id="ev-excel-periodo">
@@ -262,6 +266,6 @@
     </div>
 </dialog>
 
-<script src="/herramientas/envios/envios.js?v=202611271400"></script>
+<script src="/herramientas/envios/envios.js?v=202612010900"></script>
 </body>
 </html>

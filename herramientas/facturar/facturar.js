@@ -109,7 +109,21 @@
     }
 
     /* ---------------------------------------------------- arranque */
+    /* 29-nov-2026 (ensayo del dueño con la VPS atendiendo): en el servidor de respaldo no se factura (el servidor lo rechaza:
+       core/respaldo_trabaja.py). La página lo sabe por la misma señal que el letrero de arriba: la cabecera
+       «X-Fiscontable-Modo: respaldo», que nucleo.js lee en cada respuesta (Fiscontable.enRespaldo() y el evento
+       «fiscontable:respaldo»). Se dice arriba y se esconde el panel «Activar facturación», que hacía parecer que la
+       facturación no estaba activada. Al volver el principal, todo regresa solo. */
+    function pintarRespaldo() {
+        var en = !!(Fiscontable.enRespaldo && Fiscontable.enRespaldo());
+        document.documentElement.classList.toggle("fa-en-respaldo", en);
+        var caja = $("aviso-respaldo");
+        if (caja) caja.hidden = !en;
+    }
+    window.addEventListener("fiscontable:respaldo", pintarRespaldo);
+
     async function iniciar() {
+        pintarRespaldo();
         F.incrustado = Fiscontable.url("incrustado") === "1";      // abierta dentro de Configuración (ventana sobre otro módulo)
         if (F.incrustado) document.body.classList.add("fa-incrustado");
         if (!(await Fiscontable.exigirModulo("facturacion"))) return;
