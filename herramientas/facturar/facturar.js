@@ -359,6 +359,7 @@
         $("btn-reemplazar-csd").hidden = !e.csd;
         $("btn-quitar-csd").hidden = !e.csd;
         pintarLogo();
+        $("c-loc-usa").checked = !!e.usa_locales; $("c-loc-lista").hidden = !e.usa_locales;      // Configuración › Impuestos locales
         $("c-timbres-empresa").textContent = e.timbres || 0;
         $("c-timbres-cuenta").textContent = F.cfg.timbres_cuenta === null ? "Sin tope" : (F.cfg.timbres_cuenta || 0);
         /* 23-nov-2026 (auditoría factura-9): en el despacho, quien no reparte no ve «Pasar a esta empresa» (le salía «no puedes») */
@@ -562,7 +563,7 @@
         ["r-rfc", "r-nombre", "r-cp", "rel-uuid", "p-condiciones", "r-buscar", "p-tc", "p-fecha", "p-notas", "r-taxid", "p-pedido", "t-objetivo"].forEach(function (id) { $(id).value = ""; });
         $("objetivo-form").hidden = true; $("btn-ajustar").setAttribute("aria-expanded", "false");
         F.clienteGuardado = null; F.clienteNuevo = false; F.recurrenteId = null; F.cotizacionId = null; F.facturandoCot = null;
-        ponerLocales([]);
+        ponerLocales(null);
         if ($("btn-cotizacion")) $("btn-cotizacion").textContent = "Guardar como cotización";
         pintarRelaciones();
         $("r-regimen").value = "";
@@ -633,7 +634,7 @@
         if (!F.conceptos.length) F.conceptos = [conceptoVacio()];
         F.abierto = F.conceptos.length === 1 && conceptoEnBlanco(F.conceptos[0]) ? 0 : -1;
         marcarErrores();
-        ponerLocales(cap.impuestos_locales);
+        ponerLocales(cap.impuestos_locales || []);
 
         var claveR = (r.rfc || "").toUpperCase() === "XEXX010101000" ? "XEXX010101000:" + String(r.num_reg_id || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase() : (r.rfc || "").toUpperCase();
         var yaGuardado = (F.receptores || []).filter(function (x) { return (x.clave || x.rfc) === claveR; })[0];
@@ -967,10 +968,50 @@
     /* Revisión 1-dic-2026: en la pantalla, l.conceptos guarda los RENGLONES marcados (los objetos de F.conceptos), no su
        número: si se quita, se duplica o se limpia un renglón, la base sigue siendo la de los mismos conceptos (con el
        número, pasaba a calcularse sobre otro). En la captura guardada van como número de concepto, igual que antes. */
-    F.locales = []; F.locGuardados = { predefinidos: [], propios: [] };
+    /* Segunda vuelta (1-dic-2026, el dueño tras facturarse en pruebas): se prenden POR EMPRESA en Configuración › Impuestos
+       locales (F.emisor.usa_locales); apagado, la sección ni aparece. Ya no hay interruptor por factura: cuentan las líneas que
+       haya (sin líneas no va complemento). Cada línea empieza por ELEGIR (l.elige: "" = «Elige…», el id de uno guardado de la
+       empresa, u "otro" = escribirlo); elegir uno guardado llena esa línea y se puede cambiar solo para esa factura.
+       Revisión de la segunda vuelta (1-dic-2026, decisión de seguridad): una factura NUEVA nace SIN líneas de impuesto local
+       (antes, con un solo guardado, nacía con esa retención ya puesta: se podía colar donde no aplica). El contador la pone con
+       un clic: con UN guardado el botón es el atajo con su nombre («+ ISN Quintana Roo · Retención 4.00%») y al lado «Otro…»;
+       con varios o ninguno, «+ Impuesto local». Una captura guardada (prefactura, cotización, copia) trae las suyas tal cual.
+       Y ninguna línea se ignora en silencio: la que esté sin elegir o a medio llenar no deja seguir (se completa o se quita). */
+    F.locales = []; F.locGuardados = { predefinidos: [], propios: [] }; F.locListos = false; F.locRfc = null;
+    /* F.locHubo: esta factura tuvo alguna línea local (abierta de una prefactura, cotización o copia, o agregada aquí). Desde
+       entonces la captura SIEMPRE lleva la llave «impuestos_locales» (vacía si se quitaron): así el servidor distingue «el
+       contador los quitó» de «una pantalla vieja que no los conoce» y no deja timbrar ni guardar sin ellos por descuido
+       (router._exigir_locales_de_origen). Una factura que nunca tuvo impuestos locales manda la captura de siempre, sin la llave. */
+    F.locHubo = false;
+    function locUsa() { return !!(F.emisor && F.emisor.usa_locales); }
+    function locPropios() { return F.locGuardados.propios || []; }
+    function locGuardado(id) { return locPropios().filter(function (x) { return x.id === id; })[0] || null; }
     function locMarcados(l) { return (l.conceptos || []).filter(function (c) { return F.conceptos.indexOf(c) !== -1 && !conceptoEnBlanco(c); }); }
-    function locActivo() { return $("loc-activar").checked; }
-    function locConContenido(l) { return !!((l.nombre || "").trim() || String(l.tasa || "").trim() || String(l.base || "").trim()); }
+    function locActivo() { return F.locales.length > 0; }
+    /* ¿Tiene algo escrito? (una base que se calcula sola no cuenta). Solo para GUARDAR una prefactura o cotización: una línea
+       totalmente en blanco no se guarda. Para timbrar no se ignora ninguna: errorLocales() las pide completas o quitadas. */
+    function locConContenido(l) { return !!((l.nombre || "").trim() || String(l.tasa || "").trim() || (l.modo === "manual" && String(l.base || "").trim())); }
+    function locLineaDe(x, otro) {      // de uno guardado, o en blanco: «Elige…» si la empresa tiene guardados, «Otro» si no (o si se pide)
+        return { elige: x ? x.id : (locPropios().length && !otro ? "" : "otro"), tipo: x ? x.tipo : "retencion", nombre: x ? x.nombre : "", tasa: x && x.tasa ? x.tasa : "", base: "", modo: "subtotal", conceptos: [] };
+    }
+    /* Qué trae el desplegable de la línea. Una línea que vino de una captura se casa con el guardado igual (nombre, tipo y
+       tasa) o queda en «Otro»; si el guardado que tenía elegido ya se borró, también queda en «Otro» con lo que traía. */
+    function locElige(l) {
+        if (!F.locListos) return l.elige == null ? "otro" : l.elige;
+        if (l.elige == null) {
+            var n = (l.nombre || "").trim().toLowerCase();
+            var x = locPropios().filter(function (p) { return p.nombre.toLowerCase() === n && p.tipo === l.tipo && p.tasa && num(p.tasa) === num(l.tasa); })[0];
+            l.elige = x ? x.id : "otro";
+        } else if (l.elige === "" ? !locPropios().length : (l.elige !== "otro" && !locGuardado(l.elige))) l.elige = "otro";
+        return l.elige;
+    }
+    /* El atajo de un clic: el ÚNICO guardado de la empresa, mientras no esté ya puesto en esta factura (así un segundo clic
+       no mete la misma retención dos veces). null = no hay atajo: el botón es «+ Impuesto local». */
+    function locAtajo() {
+        var p = locPropios();
+        if (!F.locListos || p.length !== 1) return null;
+        return F.locales.some(function (l) { return locElige(l) === p[0].id; }) ? null : p[0];
+    }
     function locBaseAuto(l) {
         var lista = F.conceptos.filter(function (c) { return !conceptoEnBlanco(c); });
         if (l.modo === "conceptos") lista = locMarcados(l);
@@ -1021,72 +1062,104 @@
         }, 0);
     }
     function locFirma() { return F.conceptos.map(function (c) { return conceptoEnBlanco(c) ? "-" : (c.descripcion || "").slice(0, 40) + "=" + totalesDe([c]).base; }).join("|"); }
+    function locCambio(l) {       // «solo en esta factura»: la línea ya no es igual al guardado que se eligió
+        var x = l.elige && l.elige !== "otro" ? locGuardado(l.elige) : null;
+        if (!x || ((l.nombre || "").trim() === x.nombre && l.tipo === x.tipo && num(l.tasa) === num(x.tasa))) return "";
+        return "Cambiado solo para esta factura. Lo guardado sigue igual: «" + textoLocal(x) + "».";
+    }
     function pintarLocales() {
-        $("loc-cuerpo").hidden = !locActivo();
-        $("loc-estado").textContent = locActivo() ? "Activado" : "Agregar";
+        var ver = locUsa() || F.locales.length > 0, prop = locPropios();
+        $("caja-locales").hidden = !ver;
+        $("loc-aviso").hidden = !ver || locUsa();
+        $("loc-vacio").hidden = F.locales.length > 0;
+        if (F.locales.length) F.locHubo = true;
+        var atajo = locAtajo();
+        $("btn-loc-agregar").textContent = atajo ? "+ " + textoLocal(atajo) : "+ Impuesto local";
+        $("btn-loc-agregar").title = atajo ? "Agrega a esta factura «" + textoLocal(atajo) + "», ya calculado sobre el subtotal" : "Agrega una línea de impuesto local a esta factura";
+        $("btn-loc-otro").hidden = !atajo;
         F.locFirmaPintada = locFirma();
         var conc = F.conceptos.map(function (c, k) { return { c: c, k: k }; }).filter(function (x) { return !conceptoEnBlanco(x.c); });
         $("loc-lista").innerHTML = F.locales.map(function (l, i) {
-            var modo = l.modo || "subtotal";
+            var modo = l.modo || "subtotal", el = locElige(l), cambio = locCambio(l);
             return '<div class="fa-loc__linea" data-loc="' + i + '">' +
+                '<label class="fa-campo fa-loc__elegir"><span>Impuesto local</span><select data-l-elige>' + (prop.length ? '<option value="">Elige…</option>' : "") +
+                    prop.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === el ? " selected" : "") + ">" + esc(textoLocal(x)) + "</option>"; }).join("") +
+                    '<option value="otro"' + (el === "otro" ? " selected" : "") + ">Otro (escribirlo)…</option></select></label>" +
+                botonIcono("basura", "data-l-quitar", "Quitar este impuesto", "ui-icono-btn--peligro fa-loc__quitar") +
+                (el === "" ? "" :
                 '<label class="fa-campo fa-loc__tipo"><span>Tipo</span><select data-l="tipo">' + Object.keys(TIPOS_LOC).map(function (k) {
                     return '<option value="' + k + '"' + (k === l.tipo ? " selected" : "") + ">" + TIPOS_LOC[k] + "</option>"; }).join("") + "</select></label>" +
                 '<label class="fa-campo fa-loc__nombre"><span>Nombre del impuesto</span><input data-l="nombre" maxlength="100" placeholder="Ej. Impuesto Sobre Nómina" value="' + esc(l.nombre || "") + '"></label>' +
                 '<label class="fa-campo fa-loc__tasa"><span>Tasa %</span><input data-l="tasa" inputmode="decimal" placeholder="0.00" value="' + esc(l.tasa == null ? "" : String(l.tasa)) + '"></label>' +
+                '<p class="fa-nota fa-loc__cambio" data-l-cambio' + (cambio ? "" : " hidden") + ">" + esc(cambio) + "</p>" +
                 '<label class="fa-campo fa-loc__base"><span>Base</span><input data-l="base" inputmode="decimal" placeholder="0.00" value="' + esc(l.base == null ? "" : String(l.base)) + '"></label>' +
                 '<div class="fa-campo fa-loc__imp"><span>Importe</span><output data-l-importe>' + dinero(locImporte(l)) + "</output></div>" +
-                botonIcono("basura", "data-l-quitar", "Quitar este impuesto", "ui-icono-btn--peligro fa-loc__quitar") +
                 '<div class="fa-loc__de">Base: <button type="button" class="fa-link" data-l-modo="subtotal" aria-pressed="' + (modo === "subtotal") + '">Subtotal</button>' +
                 ' · <button type="button" class="fa-link" data-l-modo="conceptos" aria-pressed="' + (modo === "conceptos") + '">Conceptos que elijas</button>' +
                 (modo === "manual" ? " · <span>escrita a mano</span>" : "") + "</div>" +
                 (modo === "conceptos" ? '<div class="fa-loc__conc">' + (conc.length ? conc.map(function (x) {
                     return '<label class="fa-interruptor"><input type="checkbox" data-l-conc="' + x.k + '"' + ((l.conceptos || []).indexOf(x.c) !== -1 ? " checked" : "") + "> <span>" +
-                        esc(x.c.descripcion || "Concepto " + (x.k + 1)) + "</span> <small>" + dinero(totalesDe([x.c]).base) + "</small></label>"; }).join("") : '<span class="fa-nota">Primero agrega conceptos.</span>') + "</div>" : "") +
+                        esc(x.c.descripcion || "Concepto " + (x.k + 1)) + "</span> <small>" + dinero(totalesDe([x.c]).base) + "</small></label>"; }).join("") : '<span class="fa-nota">Primero agrega conceptos.</span>') + "</div>" : "")) +
                 "</div>";
         }).join("");
-        pintarElegirLocal();
     }
     /* Solo los números (sin volver a pintar: no se pierde lo que se está escribiendo) */
     function refrescarLocales() {
         if (F.locFirmaPintada !== locFirma()) { var foco = document.activeElement && document.activeElement.closest && document.activeElement.closest("#loc-lista"); if (!foco) { pintarLocales(); return; } }
         F.locales.forEach(function (l, i) {
             var fila = document.querySelector('.fa-loc__linea[data-loc="' + i + '"]'); if (!fila) return;
-            var base = fila.querySelector('[data-l="base"]');
+            var base = fila.querySelector('[data-l="base"]'); if (!base) return;        // en «Elige…» no hay campos
             if (l.modo !== "manual" && document.activeElement !== base) base.value = l.base;
             fila.querySelector("[data-l-importe]").textContent = dinero(locImporte(l));
         });
     }
     function textoLocal(x) { return x.nombre + " · " + TIPOS_LOC[x.tipo] + (x.tasa ? " " + x.tasa + "%" : ""); }
-    function pintarElegirLocal() {
-        var g = F.locGuardados, sel = $("loc-elegir"), antes = sel.value;
-        sel.innerHTML = '<option value="nuevo">Escribir uno nuevo…</option>' +
-            (g.propios.length ? '<optgroup label="Mis impuestos locales">' + g.propios.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(textoLocal(x)) + "</option>"; }).join("") + "</optgroup>" : "") +
-            '<optgroup label="Predefinidos (pon la tasa de tu estado)">' + g.predefinidos.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(textoLocal(x)) + "</option>"; }).join("") + "</optgroup>";
-        if (antes && sel.querySelector('option[value="' + CSS.escape(antes) + '"]')) sel.value = antes;
-    }
     async function cargarLocales() {
         if (!F.empresa) return;
         var rfc = F.empresa.rfc;
-        try { var r = await json("/api/facturacion/impuestos-locales?rfc=" + encodeURIComponent(rfc)); if (F.empresa && F.empresa.rfc === rfc) F.locGuardados = r; }
-        catch (e) { F.locGuardados = { predefinidos: [], propios: [] }; }
-        pintarElegirLocal(); pintarMisLocales();
+        if (F.locRfc !== rfc) {         // otra empresa: sus guardados todavía no llegan
+            F.locRfc = rfc; F.locListos = false; F.locGuardados = { predefinidos: [], propios: [] };
+            pintarLocales(); pintarMisLocales();
+        }
+        var r = null;
+        try { r = await json("/api/facturacion/impuestos-locales?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista: se escribe con «Otro» */ }
+        if (!F.empresa || F.empresa.rfc !== rfc) return;
+        F.locGuardados = r || { predefinidos: [], propios: [] }; F.locListos = true;
+        pintarLocales(); pintarMisLocales(); calcular();
     }
-    function agregarLocal() {
-        var id = $("loc-elegir").value, g = F.locGuardados;
-        var x = g.propios.concat(g.predefinidos).filter(function (y) { return y.id === id; })[0];
-        F.locales.push({ tipo: x ? x.tipo : "retencion", nombre: x ? x.nombre : "", tasa: x && x.tasa ? x.tasa : "", base: "", modo: "subtotal", conceptos: [] });
+    /* El botón principal: con el atajo (un solo guardado, todavía no puesto) agrega ESA línea ya llena y calculada; si no,
+       una línea para elegir («Elige…» con varios guardados; «Otro (escribirlo)» con ninguno o si el único ya está puesto).
+       «Otro…» (solo junto al atajo): una línea para escribirlo. El segundo clic de un doble clic no agrega otra. */
+    function agregarLocal(ev, otro) {
+        if (ev && ev.detail > 1) return;
+        var atajo = otro ? null : locAtajo(), p = locPropios();
+        F.locales.push(locLineaDe(atajo, otro || p.length === 1));
         cuentasLocales(); pintarLocales(); calcular();
-        var fila = document.querySelector('.fa-loc__linea[data-loc="' + (F.locales.length - 1) + '"]');
-        if (fila) { var foco = fila.querySelector(x ? (x.tasa ? '[data-l="base"]' : '[data-l="tasa"]') : '[data-l="nombre"]'); if (foco) foco.focus(); }
+        locFoco(F.locales.length - 1);
+    }
+    function locFoco(i) {
+        var fila = document.querySelector('.fa-loc__linea[data-loc="' + i + '"]'), l = F.locales[i]; if (!fila || !l) return;
+        var foco = fila.querySelector(l.elige === "otro" ? '[data-l="nombre"]' : l.elige && !String(l.tasa || "").trim() ? '[data-l="tasa"]' : "[data-l-elige]");
+        if (foco) foco.focus();
     }
     function localesEvento(ev) {
         var fila = ev.target.closest("[data-loc]"); if (!fila) return;
         var l = F.locales[+fila.dataset.loc]; if (!l) return;
         var campo = ev.target.dataset.l, b;
+        if (ev.target.dataset.lElige !== undefined) {       // el desplegable: llena ESTA línea con el guardado, o la deja para escribir
+            if (ev.type !== "change") return;
+            var x = locGuardado(ev.target.value);
+            l.elige = x ? x.id : (ev.target.value === "otro" ? "otro" : "");
+            l.tipo = x ? x.tipo : "retencion"; l.nombre = x ? x.nombre : ""; l.tasa = x && x.tasa ? x.tasa : "";
+            if (!l.elige) { l.modo = "subtotal"; l.conceptos = []; l.base = ""; }
+            cuentasLocales(); pintarLocales(); calcular(); locFoco(+fila.dataset.loc);
+            return;
+        }
         if (campo && (ev.type === "input" || ev.type === "change")) {
             l[campo] = ev.target.value;
             if (campo === "base") l.modo = "manual";
             fila.classList.remove("fa-loc__linea--mal");
+            var nc = fila.querySelector("[data-l-cambio]"), tc = locCambio(l); if (nc) { nc.textContent = tc; nc.hidden = !tc; }
             if (campo === "base" && !fila.querySelector(".fa-loc__de span")) {      // sin volver a pintar (no se pierde el foco)
                 fila.querySelectorAll("[data-l-modo]").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
                 fila.querySelector(".fa-loc__de").insertAdjacentHTML("beforeend", " · <span>escrita a mano</span>");
@@ -1114,8 +1187,9 @@
         var sub = totalesDe(F.conceptos).importe;
         for (var i = 0; i < F.locales.length; i++) {
             var l = F.locales[i], et = (l.nombre || "").trim() ? "«" + l.nombre.trim() + "»" : "El impuesto local " + (i + 1), m = "";
-            if (!locConContenido(l)) continue;
-            if (!(l.nombre || "").trim()) m = et + ": escribe su nombre.";
+            if (locElige(l) === "") m = et + ": elige cuál es en su desplegable, o quita esa línea con el bote.";
+            else if (!locConContenido(l)) m = et + ": escribe su nombre y su tasa, o quita esa línea con el bote.";
+            else if (!(l.nombre || "").trim()) m = et + ": escribe su nombre.";
             else if (!String(l.tasa || "").trim()) m = et + ": escribe la tasa de tu estado (en porcentaje, por ejemplo 3.00).";
             else if (!/^\d{1,3}(\.\d{1,2})?$/.test(sinComas(l.tasa).trim()) || num(l.tasa) > 100) m = et + ": la tasa va de 0 a 100, con hasta 2 decimales.";
             else if (!(num(l.base) > 0)) m = et + ": la base debe ser mayor a cero" + (l.modo === "conceptos" ? " (marca los conceptos)." : ".");
@@ -1129,36 +1203,42 @@
         return "";
     }
     function localesDeCaptura() {
-        if (!locActivo()) return null;
+        if (!locActivo()) return F.locHubo ? [] : null;
         cuentasLocales();                       // las bases automáticas, al día con los conceptos de este momento
         var enviados = F.conceptos.filter(function (c) { return !conceptoEnBlanco(c) || F.conceptos.length === 1; });   // los mismos que manda captura()
         var lista = F.locales.filter(locConContenido).map(function (l) {
             return { tipo: l.tipo, nombre: (l.nombre || "").trim(), tasa: sinComas(l.tasa).trim(), base: sinComas(l.base).trim(), modo: l.modo || "subtotal",
                      conceptos: l.modo === "conceptos" ? locMarcados(l).map(function (c) { return enviados.indexOf(c); }).filter(function (k) { return k >= 0; }).sort(function (a, z) { return a - z; }) : [] };
         });
-        return lista.length ? lista : null;
+        return lista.length ? lista : (F.locHubo ? [] : null);
     }
+    /* lista null = factura nueva: SIN líneas (se agregan con un clic); una lista = las de esa captura guardada, tal cual */
     function ponerLocales(lista) {
+        if (lista == null) F.locHubo = false;
         F.locales = (lista || []).map(function (l) {
             return { tipo: l.tipo === "traslado" ? "traslado" : "retencion", nombre: l.nombre || "", tasa: l.tasa == null ? "" : String(l.tasa), base: l.base == null ? "" : String(l.base),
                      modo: ["subtotal", "conceptos", "manual"].indexOf(l.modo) !== -1 ? l.modo : "manual", conceptos: Array.isArray(l.conceptos) ? l.conceptos.map(function (k) { return typeof k === "number" ? F.conceptos[k] : null; }).filter(Boolean) : [] };
         });
-        $("loc-activar").checked = F.locales.length > 0;
         pintarLocales();
     }
     /* Las líneas para la confirmación y la revisión: «Retención local · ISN 3.00% sobre $96,000.00» */
     function resumenLocales(t) {
+        // con la empresa prendida y la factura sin ninguno, se dice (ya no nacen puestos: que no se olvide el que sí tocaba)
+        if (!(t.impuestos_locales || []).length) return locUsa() ? "<dt>Impuestos locales</dt><dd>Ninguno en esta factura</dd>" : "";
         return (t.impuestos_locales || []).map(function (x) {
             return '<dt class="fa-resumen__imp">' + (x.tipo === "traslado" ? "Traslado local" : "Retención local") + "</dt><dd>" + esc(x.nombre) + " " + esc(x.tasa) + "% sobre " + dinero(x.base) + " = " +
                 (x.tipo === "traslado" ? "" : "-") + dinero(x.importe) + "</dd>";
         }).join("");
     }
-    /* «Guardar para la próxima»: los escritos a mano (o con otra tasa) que no están en «Mis impuestos locales» */
-    function localesNuevos(cap) {
-        var propios = F.locGuardados.propios || [];
-        return (cap.impuestos_locales || []).filter(function (l) {
-            return !propios.some(function (p) { return p.nombre.toLowerCase() === l.nombre.toLowerCase() && p.tipo === l.tipo && num(p.tasa) === num(l.tasa) && p.tasa; });
-        }).filter(function (l, i, todos) { return todos.findIndex(function (o) { return o.nombre.toLowerCase() === l.nombre.toLowerCase() && o.tipo === l.tipo; }) === i; });
+    /* «Guardar para la próxima»: solo lo escrito con «Otro» que no esté ya guardado igual (uno guardado que se cambió en la
+       factura no se ofrece: lo guardado no cambia). «antes» = la tasa con que ya está guardado ese nombre y tipo, si la hay. */
+    function localesNuevos() {
+        var propios = locPropios();
+        return F.locales.filter(function (l) { return locElige(l) === "otro" && locConContenido(l); }).map(function (l) {
+            var nombre = (l.nombre || "").trim(), ya = propios.filter(function (p) { return p.nombre.toLowerCase() === nombre.toLowerCase() && p.tipo === l.tipo; })[0];
+            return { tipo: l.tipo, nombre: nombre, tasa: sinComas(l.tasa).trim(), antes: ya ? ya.tasa || "" : null };
+        }).filter(function (l) { return l.antes == null || num(l.antes) !== num(l.tasa) || !l.antes; })
+          .filter(function (l, i, todos) { return todos.findIndex(function (o) { return o.nombre.toLowerCase() === l.nombre.toLowerCase() && o.tipo === l.tipo; }) === i; });
     }
     async function guardarLocalesNuevos(lista, rfc) {
         for (var i = 0; i < lista.length; i++) {
@@ -1167,37 +1247,60 @@
         }
         cargarLocales();
     }
-    /* Ventana «Mis impuestos locales»: agregar, editar y borrar los propios */
+    /* Configuración › Impuestos locales: el interruptor de la empresa y su lista (agregar, editar y borrar) */
+    async function guardarUsaLocales() {
+        var chk = $("c-loc-usa"), quiere = chk.checked;
+        chk.disabled = true; $("msj-loc-usa").textContent = "";
+        try {
+            actualizarEmisor(await enviar("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc), "PUT", { usa_locales: quiere }));
+            $("msj-loc-usa").textContent = quiere ? "✓ Prendido. Agrega abajo los que usa esta empresa, con la tasa de tu estado." : "✓ Apagado: Facturar queda como siempre. Lo que guardaste aquí se conserva.";
+            pintarLocales(); calcular();
+        } catch (e) { chk.checked = !quiere; $("msj-loc-usa").textContent = e.message; }
+        chk.disabled = false;
+    }
     function pintarMisLocales() {
-        var lista = (F.locGuardados.propios || []);
+        var lista = locPropios();
         $("lg-lista").innerHTML = lista.length ? lista.map(function (x) {
             return '<div><b>' + esc(x.nombre) + "</b><small>" + TIPOS_LOC[x.tipo] + (x.tasa ? " · " + esc(x.tasa) + "%" : " · sin tasa") + "</small>" +
                 botonIcono("lapiz", 'data-lg-editar="' + esc(x.id) + '"', "Editar") + botonIcono("basura", 'data-lg-borrar="' + esc(x.id) + '"', "Borrar", "ui-icono-btn--peligro") + "</div>";
         }).join("") : "";
         $("lg-vacio").hidden = !!lista.length;
+        // sugerencias de nombre (sin tasa: depende del estado); las que ya están guardadas con ese nombre no se repiten
+        var sug = (F.locGuardados.predefinidos || []).filter(function (x) { return !lista.some(function (p) { return p.nombre.toLowerCase() === x.nombre.toLowerCase(); }); });
+        $("lg-sugerencias").innerHTML = sug.length ? "Sugerencias: " + sug.map(function (x) { return '<button type="button" class="fa-link" data-lg-sug="' + esc(x.id) + '">' + esc(x.nombre) + "</button>"; }).join(" · ") +
+            " <span>(tú pones la tasa de tu estado)</span>" : "";
+        $("lg-sugerencias").hidden = !sug.length;
     }
     function formLocal(x) {
         F.lgEditando = x ? x.id : null;
         $("lg-nombre").value = x ? x.nombre : ""; $("lg-tipo").value = x ? x.tipo : "retencion"; $("lg-tasa").value = x && x.tasa ? x.tasa : "";
         $("btn-lg-guardar").textContent = x ? "Guardar cambio" : "Agregar"; $("btn-lg-nuevo").hidden = !x; $("lg-error").hidden = true;
     }
+    function errorMiLocal(texto, foco) { $("lg-error").textContent = texto; $("lg-error").hidden = false; if (foco) $(foco).focus(); }
     async function guardarMiLocal() {
         var b = $("btn-lg-guardar"); if (b.disabled) return;
-        b.disabled = true; $("lg-error").hidden = true;
+        $("lg-error").hidden = true;
+        if (!$("lg-nombre").value.trim()) { errorMiLocal("Escribe el nombre del impuesto local.", "lg-nombre"); return; }
+        if (!$("lg-tasa").value.trim()) { errorMiLocal("Escribe la tasa (en porcentaje, por ejemplo 3.00). Depende de tu estado.", "lg-tasa"); return; }
+        b.disabled = true;
         try {
             await enviar("/api/facturacion/impuestos-locales", "PUT", { id: F.lgEditando, rfc: F.emisor.rfc, nombre: $("lg-nombre").value, tipo: $("lg-tipo").value, tasa: $("lg-tasa").value });
             formLocal(null); await cargarLocales();
-        } catch (e) { $("lg-error").textContent = e.message; $("lg-error").hidden = false; }
+        } catch (e) { errorMiLocal(e.message); }
         b.disabled = false;
     }
     async function misLocalesClic(ev) {
         var b;
-        if ((b = ev.target.closest("[data-lg-editar]"))) { formLocal((F.locGuardados.propios || []).filter(function (x) { return x.id === b.dataset.lgEditar; })[0]); $("lg-nombre").focus(); return; }
+        if ((b = ev.target.closest("[data-lg-sug]"))) {
+            var s0 = (F.locGuardados.predefinidos || []).filter(function (y) { return y.id === b.dataset.lgSug; })[0]; if (!s0) return;
+            $("lg-nombre").value = s0.nombre; $("lg-tipo").value = s0.tipo; $("lg-error").hidden = true; $("lg-tasa").focus(); return;
+        }
+        if ((b = ev.target.closest("[data-lg-editar]"))) { formLocal(locPropios().filter(function (x) { return x.id === b.dataset.lgEditar; })[0]); $("lg-nombre").focus(); return; }
         if ((b = ev.target.closest("[data-lg-borrar]"))) {
-            var x = (F.locGuardados.propios || []).filter(function (y) { return y.id === b.dataset.lgBorrar; })[0]; if (!x) return;
-            if (!(await Fiscontable.preguntar("¿Borrar «" + x.nombre + "» de tus impuestos locales? Las facturas ya hechas no cambian."))) return;
+            var x = locPropios().filter(function (y) { return y.id === b.dataset.lgBorrar; })[0]; if (!x) return;
+            if (!(await Fiscontable.preguntar("¿Borrar «" + x.nombre + "» de los impuestos locales de esta empresa? Las facturas ya hechas no cambian."))) return;
             try { await api("/api/facturacion/impuestos-locales/" + encodeURIComponent(x.id), { method: "DELETE" }); if (F.lgEditando === x.id) formLocal(null); await cargarLocales(); }
-            catch (e) { $("lg-error").textContent = e.message; $("lg-error").hidden = false; }
+            catch (e) { errorMiLocal(e.message); }
         }
     }
 
@@ -1210,7 +1313,7 @@
         var evaluar = function (cc) { var lista = F.conceptos.slice(); lista[n] = cc; return totalesDe(lista).total; };
         /* 1-dic-2026 (pedido del dueño): con impuestos locales el total buscado los cuenta (+ traslados − retenciones
            locales). Sin ellos, todo lo de abajo queda exactamente como antes. */
-        var conLoc = locActivo() && F.locales.some(locConContenido), kLocal = 0;
+        var conLoc = locActivo(), kLocal = 0;
         if (conLoc) {
             evaluar = function (cc) { var lista = F.conceptos.slice(); lista[n] = cc; return r2(totalesDe(lista).total + locNetoCon(lista, ultimo, cc)); };
             otros = r2(otros + locNetoCon(F.conceptos.slice(0, -1), ultimo, null));     // lo que no depende del último renglón
@@ -1475,7 +1578,7 @@
                          seis_decimales: !!c.seis };
             })
         };
-        var loc = localesDeCaptura();         // impuestos locales (pase «loc»): solo si hay; sin ellos la captura no cambia
+        var loc = localesDeCaptura();         // impuestos locales (pase «loc»): solo si hay (o hubo: lista vacía); sin ellos la captura no cambia
         if (loc) cap.impuestos_locales = loc;
         return cap;
     }
@@ -1558,10 +1661,10 @@
             $("conf-nota").textContent = F.cfg.produccion
                 ? "Se manda al SAT y gasta 1 timbre de la empresa. Una vez timbrada ya no se puede editar: solo cancelar."
                 : "Modo de pruebas: no gasta timbres ni tiene validez fiscal.";
-            F.locNuevos = localesNuevos(cap);
+            F.locNuevos = localesNuevos();
             $("conf-loc").hidden = !F.locNuevos.length; $("conf-loc-chk").checked = false;
-            $("conf-loc-txt").innerHTML = "Guardar para la próxima en «Mis impuestos locales»: " + F.locNuevos.map(function (l) { return "«" + esc(l.nombre) + "» " + esc(TIPOS_LOC[l.tipo].toLowerCase()) + " " + esc(num(l.tasa).toFixed(2)) + "%"; }).join(", ") +
-                ' <small class="fa-nota">(si quieres, después le pones el estado al nombre)</small>';
+            $("conf-loc-txt").innerHTML = "Guardar para la próxima en los impuestos locales de esta empresa: " + F.locNuevos.map(function (l) {
+                return "«" + esc(l.nombre) + "» " + esc(TIPOS_LOC[l.tipo].toLowerCase()) + " " + esc(num(l.tasa).toFixed(2)) + "%" + (l.antes ? " (hoy está guardado con " + esc(l.antes) + "%: se cambia)" : ""); }).join(", ");
             var pref = F.borradores.filter(function (x) { return x.id === F.borradorId; })[0];
             $("conf-pref").hidden = !pref || !!pref.recurrente;
             if (pref && !pref.recurrente) {
@@ -3487,10 +3590,13 @@
         ["r-rfc", "r-nombre", "r-cp", "r-regimen", "r-uso"].forEach(function (id) { $(id).addEventListener("change", pintarCliente); $(id).addEventListener("input", function () { $("fila-actualizar").hidden = !cambioVsGuardado(); }); });
         $("rel-activar").addEventListener("change", verRelaciones);
         // impuestos locales (pase «loc»)
-        $("loc-activar").addEventListener("change", function () { if (locActivo() && !F.locales.length) { agregarLocal(); return; } pintarLocales(); calcular(); });
         ["input", "change", "click"].forEach(function (tipo) { $("loc-lista").addEventListener(tipo, localesEvento); });
-        $("btn-loc-agregar").addEventListener("click", agregarLocal);
-        $("btn-loc-mis").addEventListener("click", function () { formLocal(null); pintarMisLocales(); $("dlg-locales").showModal(); });
+        $("btn-loc-agregar").addEventListener("click", function (ev) { agregarLocal(ev, false); });
+        $("btn-loc-otro").addEventListener("click", function (ev) { agregarLocal(ev, true); });
+        $("btn-loc-mis").addEventListener("click", function () { abrirConfig("locales"); });
+        $("c-loc-usa").addEventListener("change", guardarUsaLocales);
+        $("lg-sugerencias").addEventListener("click", misLocalesClic);
+        ["lg-nombre", "lg-tasa"].forEach(function (id) { $(id).addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); guardarMiLocal(); } }); });
         $("btn-lg-guardar").addEventListener("click", guardarMiLocal);
         $("btn-lg-nuevo").addEventListener("click", function () { formLocal(null); });
         $("lg-lista").addEventListener("click", misLocalesClic);

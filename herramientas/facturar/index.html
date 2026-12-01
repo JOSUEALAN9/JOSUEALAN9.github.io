@@ -208,20 +208,18 @@
                             <button type="button" id="btn-concepto" class="ui-btn ui-btn--secundario"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Agregar renglón</button>
                             <span class="fa-nota">Se edita un renglón a la vez: toca uno guardado para cambiarlo. Si el precio ya trae impuestos, marca «Incluye impuestos».</span>
                         </div>
-                        <!-- Impuestos locales (complemento implocal 1.0): apagado no se manda nada -->
-                        <div class="fa-seccion fa-loc" id="caja-locales">
-                            <div class="fa-seccion__cabeza">
-                                <h3>Impuestos locales <i class="fa-opcional">(opcional)</i></h3>
-                                <label class="fa-switch"><input type="checkbox" id="loc-activar"><span></span><b id="loc-estado">Agregar</b></label>
-                            </div>
-                            <p class="fa-nota" id="loc-explica">Retenciones o traslados estatales y municipales (Impuesto Sobre Nómina, Hospedaje, 5 al millar…). Van en el complemento Impuestos Locales y cambian el total.</p>
-                            <div id="loc-cuerpo" hidden>
-                                <div id="loc-lista" class="fa-loc__lista"></div>
-                                <div class="fa-loc__agregar">
-                                    <select id="loc-elegir" aria-label="Impuesto local a agregar"></select>
-                                    <button type="button" id="btn-loc-agregar" class="fa-btn fa-btn--suave fa-btn--chico">+ Agregar</button>
-                                    <button type="button" id="btn-loc-mis" class="fa-link">Mis impuestos locales</button>
-                                </div>
+                        <!-- Impuestos locales (complemento implocal 1.0). Solo se ve si la empresa los tiene prendidos en Configuración ›
+                             Impuestos locales (o si la factura ya los trae). Una factura nueva nace SIN líneas: se agregan con un clic
+                             (con un solo guardado, el botón es el atajo con su nombre y sale «Otro…»); sin líneas no se manda nada. -->
+                        <div class="fa-seccion fa-loc" id="caja-locales" hidden>
+                            <div class="fa-seccion__cabeza"><h3>Impuestos locales</h3></div>
+                            <p class="fa-aviso fa-aviso--alerta" id="loc-aviso" hidden>Esta empresa no tiene prendidos los impuestos locales, pero esta factura ya los trae. Revísalos o quítalos.</p>
+                            <div id="loc-lista" class="fa-loc__lista"></div>
+                            <p class="fa-nota" id="loc-vacio" hidden>Esta factura va sin impuestos locales. Si le toca alguno, agrégalo aquí abajo.</p>
+                            <div class="fa-loc__agregar">
+                                <button type="button" id="btn-loc-agregar" class="fa-btn fa-btn--suave fa-btn--chico">+ Impuesto local</button>
+                                <button type="button" id="btn-loc-otro" class="fa-btn fa-btn--chico fa-loc__otro" title="Agrega una línea para escribir otro impuesto local" hidden>Otro…</button>
+                                <button type="button" id="btn-loc-mis" class="fa-link">Administrar los de esta empresa</button>
                             </div>
                         </div>
                     </div>
@@ -356,6 +354,7 @@
             <button type="button" data-sub="manifiesto" aria-selected="false">Manifiesto <span id="punto-manifiesto" class="fa-punto" hidden></span></button>
             <button type="button" data-sub="logo" aria-selected="false">Logo y PDF</button>
             <button type="button" data-sub="productos" aria-selected="false">Productos</button>
+            <button type="button" data-sub="locales" aria-selected="false">Impuestos locales</button>
             <button type="button" data-sub="cotizaciones" aria-selected="false">Cotizaciones</button>
             <button type="button" data-sub="correo" aria-selected="false">Correo</button>
             <button type="button" data-sub="timbres" aria-selected="false">Timbres</button>
@@ -466,6 +465,29 @@
                 <p class="fa-nota">El catálogo es de esta empresa. Cada producto trae su clave y unidad del SAT, su precio y su impuesto, para llenar los conceptos con un clic.</p>
                 <input type="search" id="prod-buscar" class="fa-buscar" placeholder="Buscar por nombre, código o clave…" style="margin:10px 0">
                 <div id="prod-lista" class="fa-lista fa-lista--alta"></div>
+            </div>
+
+            <!-- Impuestos locales (1-dic-2026): se prenden por empresa; apagado, Facturar no enseña nada de esto -->
+            <div class="fa-caja fa-loc-config" data-subpanel="locales" hidden>
+                <div class="fa-caja__cabeza"><h2>Impuestos locales</h2></div>
+                <label class="fa-switch"><input type="checkbox" id="c-loc-usa"><span></span><b>Esta empresa factura con impuestos locales</b></label>
+                <p class="fa-nota" style="margin-top:8px">Retenciones o traslados estatales y municipales (Impuesto Sobre Nómina, Hospedaje, 5 al millar…). Prendido, al hacer una factura de esta empresa sale «Impuestos locales» debajo de los conceptos, para agregarlos con un clic a la factura que los lleve (ninguna los trae sola). Apagado, Facturar queda como siempre.</p>
+                <p id="msj-loc-usa" class="fa-nota" role="status"></p>
+                <div id="c-loc-lista" class="fa-loc-config__lista" hidden>
+                    <p class="fa-campo-titulo">Impuestos locales de esta empresa</p>
+                    <p class="fa-nota">Los que eliges al facturar. Si quieres, pon el estado en el nombre (por ejemplo «ISN Quintana Roo»). En un despacho los comparten todos los que ven esta empresa. Cambiar uno aquí no cambia las facturas ya hechas.</p>
+                    <div class="fa-loc-form">
+                        <label class="fa-campo fa-loc-form__nombre"><span>Nombre</span><input id="lg-nombre" maxlength="100" placeholder="Ej. ISN Quintana Roo"></label>
+                        <label class="fa-campo"><span>Tipo</span><select id="lg-tipo"><option value="retencion">Retención</option><option value="traslado">Traslado</option></select></label>
+                        <label class="fa-campo"><span>Tasa %</span><input id="lg-tasa" inputmode="decimal" placeholder="0.00"></label>
+                        <div class="fa-campo fa-al-fondo"><button type="button" id="btn-lg-guardar" class="fa-btn fa-btn--principal">Agregar</button></div>
+                    </div>
+                    <p id="lg-sugerencias" class="fa-nota fa-loc-sug"></p>
+                    <button type="button" id="btn-lg-nuevo" class="fa-link" hidden>Cancelar el cambio</button>
+                    <p id="lg-error" class="fa-error" hidden></p>
+                    <div id="lg-lista" class="fa-loc-guardados"></div>
+                    <p id="lg-vacio" class="fa-nota">Todavía no guardas ninguno. Agrégalo arriba con la tasa de tu estado; al facturar lo eliges de la lista.</p>
+                </div>
             </div>
 
             <div class="fa-caja" id="caja-correo" data-subpanel="correo" hidden>
@@ -641,27 +663,6 @@
         <button type="button" id="btn-pr-borrar" class="fa-link fa-link--rojo" style="margin-right:auto" hidden>Borrar</button>
         <button type="button" data-cerrar class="fa-btn fa-btn--suave">Cancelar</button>
         <button type="button" id="btn-pr-guardar" class="fa-btn fa-btn--principal">Guardar</button>
-    </div>
-</dialog>
-
-<!-- Mis impuestos locales (los propios de esta empresa; los de fábrica no se editan) -->
-<dialog id="dlg-locales" class="fa-dialogo fa-dialogo--ancho">
-    <div class="fa-dialogo__cuerpo">
-        <h2>Mis impuestos locales</h2>
-        <p class="fa-nota">Son de esta empresa (en un despacho, los comparten todos los que la ven). Si quieres, pon el estado en el nombre (por ejemplo «ISN Quintana Roo»). Cambiar uno aquí no cambia las facturas ya hechas.</p>
-        <div class="fa-loc-form">
-            <label class="fa-campo fa-loc-form__nombre"><span>Nombre</span><input id="lg-nombre" maxlength="100" placeholder="Ej. ISN Quintana Roo"></label>
-            <label class="fa-campo"><span>Tipo</span><select id="lg-tipo"><option value="retencion">Retención</option><option value="traslado">Traslado</option></select></label>
-            <label class="fa-campo"><span>Tasa %</span><input id="lg-tasa" inputmode="decimal" placeholder="0.00"></label>
-            <div class="fa-campo fa-al-fondo"><button type="button" id="btn-lg-guardar" class="fa-btn fa-btn--principal">Agregar</button></div>
-        </div>
-        <button type="button" id="btn-lg-nuevo" class="fa-link" hidden>Cancelar el cambio</button>
-        <p id="lg-error" class="fa-error" hidden></p>
-        <div id="lg-lista" class="fa-loc-guardados"></div>
-        <p id="lg-vacio" class="fa-nota">Todavía no guardas ninguno. Agrega arriba los que usas (con la tasa de tu estado) o, al timbrar una factura con uno escrito a mano, marca «Guardar para la próxima».</p>
-    </div>
-    <div class="fa-dialogo__pie">
-        <button type="button" data-cerrar class="fa-btn fa-btn--suave">Cerrar</button>
     </div>
 </dialog>
 
