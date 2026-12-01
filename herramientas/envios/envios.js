@@ -194,8 +194,8 @@
                         grupos.pdf.length ? "PDF de " + lista_y(grupos.pdf) : ""].filter(Boolean).join(" · ");
         var orden = Object.keys(EXCEL_CORTO), clave = function (y) { return y && y.que ? y.que : y; };          // como se ven en «Qué lleva»
         var excel = (c.excel || []).slice().sort(function (a, b) { return orden.indexOf(clave(a)) - orden.indexOf(clave(b)); }).map(function (y) {
-            var q = clave(y);
-            return (EXCEL_CORTO[q] || q) + (y && y.hojas && y.hojas.length ? " (" + plural(y.hojas.length, "hoja", "hojas") + ")" : "");
+            var q = clave(y), hojas = y && y.hojas && y.hojas.length ? y.hojas : hojasDeLaVista(q, y && y.vista);          // 1-dic-2026: o las de su vista
+            return (EXCEL_CORTO[q] || q) + (hojas ? " (" + plural(hojas.length, "hoja", "hojas") + ")" : "");
         });
         var docs = (c.docs || []).map(function (k) { return k === "csf" ? "constancia" : "opinión 32-D"; });
         var cp = c.contrapartes || {}, np = (cp.proveedores || []).length, nc = (cp.clientes || []).length, oc = cp.ocultas || 0;
@@ -952,21 +952,34 @@
         var sel = document.querySelector('#ev-conc [data-vista="' + q + '"]'), ex = excelDe(q);
         return (ex.hojas || {})[baseDeVista(ex, sel ? sel.value : "fiscontable")] || [];
     }
+    /* 1-dic-2026 (el dueño, pase 47): las hojas van en la vista de Conciliación. Al elegir una vista guardada, sus hojas son
+       las de fábrica de este envío (se pueden cambiar aquí, como antes); null = las de la vista. */
+    function hojasDeLaVista(q, valor) {
+        var ex = excelDe(q), v = (ex.vistas || []).find(function (y) { return String(y.id) === String(valor); });
+        var claves = ((ex.hojas || {})[baseDeVista(ex, valor)] || []).map(function (h) { return h.clave; });
+        var suyas = v && v.hojas ? claves.filter(function (k) { return v.hojas.indexOf(k) !== -1; }) : [];
+        return suyas.length ? suyas : null;          // null = todas
+    }
+    function vistaElegida(q) { var sel = document.querySelector('#ev-conc [data-vista="' + q + '"]'); return sel ? sel.value : "fiscontable"; }
+    function deFabricaHojas(q) { return hojasDeLaVista(q, vistaElegida(q)) || hojasDe(q).map(function (h) { return h.clave; }); }
     function pintarHojas(q) {
         var det = document.querySelector('#ev-conc [data-hojas="' + q + '"]'); if (!det) return;
         var todas = hojasDe(q), claves = todas.map(function (h) { return h.clave; });
         var elegidas = (E.hojas[q] || []).filter(function (k) { return claves.indexOf(k) !== -1; });
-        E.hojas[q] = elegidas.length && elegidas.length < claves.length ? elegidas : null;          // las de otra vista no aplican: todas
+        if (!elegidas.length) E.hojas[q] = null;          // las de otra vista no aplican: las de la vista elegida
+        var van = E.hojas[q] ? elegidas : deFabricaHojas(q);
         det.querySelector(".ev-hojas__panel").innerHTML = todas.map(function (h) {
-            return '<label class="ui-check"><input type="checkbox" value="' + esc(h.clave) + '"' + (!E.hojas[q] || E.hojas[q].indexOf(h.clave) !== -1 ? " checked" : "") + "> " + esc(h.nombre) + "</label>";
+            return '<label class="ui-check"><input type="checkbox" value="' + esc(h.clave) + '"' + (van.indexOf(h.clave) !== -1 ? " checked" : "") + "> " + esc(h.nombre) + "</label>";
         }).join("") + '<div class="ev-hojas__pie"><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-hojas-todas="' + q + '">Todas</button></div>';
         pintarResumenHojas(q);
     }
     function pintarResumenHojas(q) {
         var det = document.querySelector('#ev-conc [data-hojas="' + q + '"]'); if (!det) return;
         var total = hojasDe(q).length, marcadas = Array.from(det.querySelectorAll(".ev-hojas__panel input:checked")).map(function (i) { return i.value; });
-        E.hojas[q] = marcadas.length === total ? null : marcadas;          // [] = ninguna: el paso no deja seguir
-        det.querySelector("summary").innerHTML = "Hojas: <b>" + esc(!E.hojas[q] ? "todas (" + total + ")" : marcadas.length ? marcadas.length + " de " + total : "ninguna") + "</b>";
+        var fabrica = deFabricaHojas(q), deVista = !!hojasDeLaVista(q, vistaElegida(q));
+        E.hojas[q] = marcadas.join("|") === fabrica.join("|") ? null : marcadas;          // [] = ninguna: el paso no deja seguir
+        det.querySelector("summary").innerHTML = (!E.hojas[q] && deVista ? "Hojas de la vista: " : "Hojas: ") +
+            "<b>" + esc(marcadas.length === total ? "todas (" + total + ")" : marcadas.length ? marcadas.length + " de " + total : "ninguna") + "</b>";
         det.classList.toggle("ev-hojas--error", !marcadas.length);
         pintarLlevaDoble();
     }
@@ -978,8 +991,9 @@
         if (document.querySelector('#ev-lleva input[data-tipo=excel][value="pagos"]:checked')) {
             ["conciliacion_emitidos", "conciliacion_recibidos"].forEach(function (q) {
                 if (!document.querySelector('#ev-conc input[data-tipo=excel][value="' + q + '"]:checked')) return;
+                var van = E.hojas[q] || deFabricaHojas(q);          // (revisión p47b) sin hojas propias van las de su vista, que pueden no ser todas
                 hojasDe(q).forEach(function (h) {
-                    if (HOJAS_DE_COMPLEMENTOS.indexOf(h.clave) === -1 || (E.hojas[q] && E.hojas[q].indexOf(h.clave) === -1)) return;
+                    if (HOJAS_DE_COMPLEMENTOS.indexOf(h.clave) === -1 || van.indexOf(h.clave) === -1) return;
                     if (repetidas.indexOf(h.nombre) === -1) repetidas.push(h.nombre);
                 });
             });
@@ -1413,7 +1427,7 @@
         ["ev-lleva", "ev-conc"].forEach(function (id) {
             $(id).addEventListener("change", function (ev) {
                 var t = ev.target;
-                if (t.matches("select[data-vista]")) { if (t.closest("#ev-conc")) pintarHojas(t.dataset.vista); return; }
+                if (t.matches("select[data-vista]")) { if (t.closest("#ev-conc")) { E.hojas[t.dataset.vista] = null; pintarHojas(t.dataset.vista); } return; }          // 1-dic-2026: las de la vista nueva
                 if (t.closest(".ev-hojas__panel")) return pintarResumenHojas(t.closest(".ev-hojas").dataset.hojas);
                 pintarLlevaEstado(); pintarExcelOpc(); pintarCorteLleva(); pintarSoloResumen();
             });
@@ -1430,7 +1444,7 @@
         }, true);
         $("ev-dlg").addEventListener("click", function (ev) {
             var ht = ev.target.closest("[data-hojas-todas]");
-            if (ht) { E.hojas[ht.dataset.hojasTodas] = null; return pintarHojas(ht.dataset.hojasTodas); }
+            if (ht) { E.hojas[ht.dataset.hojasTodas] = hojasDe(ht.dataset.hojasTodas).map(function (h) { return h.clave; }); return pintarHojas(ht.dataset.hojasTodas); }
             var ld = ev.target.closest("[data-solo-lado]");
             if (ld) { E.soloLado = ld.dataset.soloLado; return pintarSolo(); }
             var ir = ev.target.closest("[data-ir]");
