@@ -11,6 +11,10 @@
         var q = new URLSearchParams(), aqui = new URLSearchParams(location.search);
         if (rfc) q.set("rfc", rfc);
         ["anio", "meses", "desde", "hasta"].forEach(function (k) { if (aqui.get(k)) q.set(k, aqui.get(k)); });      // el mismo periodo
+        // 1-dic-2026 (el dueño): y el mismo lado (recibidas o emitidas), el que recuerda Conciliación («conc:lado»)
+        var lado = null;
+        try { lado = JSON.parse(localStorage.getItem("conc:lado")); } catch (e) { lado = null; }
+        if (lado === "recibidos" || lado === "emitidos") q.set("lado", lado);
         if (clave === "pagos") { q.set("vista", "pagos"); return "/herramientas/xml/?" + q.toString(); }
         q.set("pestana", clave);
         return "/herramientas/conciliacion/?" + q.toString();

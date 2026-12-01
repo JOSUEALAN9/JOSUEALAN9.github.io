@@ -682,11 +682,10 @@
         var base = $("sel-base").value;
         document.querySelectorAll("#base [data-base]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.base === base)); });
         $("base-pago").textContent = textoLado("Fecha de cobro", "Fecha de pago");
-        $("ayuda-base").innerHTML = base === "pago"
-            ? "Entra lo <strong>" + textoLado("cobrado", "pagado") + " en el periodo</strong>, según la fecha de pago del complemento (las PUE, su fecha de emisión), aunque la factura sea de otro mes. " +
-              "Es la que conviene para el <strong>IVA</strong>."
-            : "Entran las <strong>facturas emitidas en el periodo</strong>, con todos sus pagos hasta hoy. Es la que conviene para saber qué " +
-              textoLado("facturaste y qué te deben", "te facturaron y qué debes") + "; para el IVA usa «" + textoLado("Fecha de cobro", "Fecha de pago") + "».";
+        // 1-dic-2026 (el dueño): una frase corta, sin más explicación
+        $("ayuda-base").textContent = base === "pago"
+            ? textoLado("Lo cobrado en el mes. Para el IVA.", "Lo pagado en el mes. Para el IVA.")
+            : textoLado("Lo facturado en el mes y lo que te deben.", "Lo facturado en el mes y lo que debes.");
     }
 
     /* Lo pendiente de lo FACTURADO en el periodo (siempre por fecha de emisión) y el IVA cobrado (siempre por fecha
