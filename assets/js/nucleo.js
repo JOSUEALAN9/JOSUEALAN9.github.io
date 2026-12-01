@@ -36,8 +36,11 @@
     /* Servidor de respaldo (20-nov-2026, ensayo del dueño con la Vostro apagada): cuando la Vostro no responde, la VPS atiende
        en solo lectura y todas sus respuestas traen la cabecera «X-Fiscontable-Modo: respaldo» (core/respaldo.py del
        backend). Lo que no se puede hacer ahí contesta 503 CON esa cabecera: no es un corte, así que no se reintenta; se
-       dice una vez, arriba, y la pantalla sigue como estaba. */
-    var MENSAJE_RESPALDO = "El servidor principal no responde: por ahora solo puedes ver y descargar lo guardado.";
+       dice una vez, arriba, y la pantalla sigue como estaba.
+       1-dic-2026 (pase 46, el dueño): nadie que no sea administrador lee «servidor de respaldo», «servidor principal» ni
+       «solo consulta»: lo que no se puede dice «no está disponible por el momento. Intenta en unos minutos» y el letrero de
+       arriba (lo manda el servidor) dice que estamos en mantenimiento. */
+    var MENSAJE_RESPALDO = "Esto no está disponible por el momento. Intenta en unos minutos.";
     var enRespaldo = false, cajaRespaldo = null;
     function esRespaldo(resp) {
         try { return !!(resp && resp.headers && resp.headers.get("X-Fiscontable-Modo") === "respaldo"); } catch (e) { return false; }
@@ -130,7 +133,7 @@
                 document.body.appendChild(aviso);
             }
             var sinRed = navigator.onLine === false;
-            aviso.textContent = sinRed ? "Sin conexión a internet" : enRespaldo ? "Servidor de respaldo: reconectando…" : "Reconectando con Fiscontable…";
+            aviso.textContent = sinRed ? "Sin conexión a internet" : "Reconectando con Fiscontable…";     // (1-dic-2026: el mismo de siempre)
             aviso.classList.toggle("fc-reconecta--sin-red", sinRed);
             aviso.hidden = !(esperando > 0 || sinRed);
         }
@@ -152,8 +155,9 @@
                 enRespaldo = resp; pintar();
                 try { window.dispatchEvent(new CustomEvent("fiscontable:respaldo", { detail: { respaldo: resp } })); } catch (e) { /* nada */ }
             }
-            if (caido) { caido = false; avisarVolvio(resp ? "Fiscontable ya responde (servidor de respaldo: solo consulta)." : "Fiscontable ya responde."); }
-            else if (antes && !resp) avisarVolvio("El servidor principal ya responde.");
+            // 1-dic-2026: sin decir qué servidor contestó (si es el de respaldo, el letrero de mantenimiento sigue arriba)
+            if (caido) { caido = false; avisarVolvio("Fiscontable ya responde."); }
+            else if (antes && !resp) avisarVolvio("Terminó el mantenimiento: ya puedes usar todo.");
         }
         function sinConexion() {
             return new TypeError(navigator.onLine === false ? "Sin conexión a internet. Revisa tu red e intenta de nuevo."
