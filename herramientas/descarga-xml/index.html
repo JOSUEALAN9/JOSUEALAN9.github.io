@@ -298,21 +298,7 @@
 </style>
 
 
-<!-- Captcha del portal -->
-<div id="modal-captcha" class="dm-modal" hidden>
-    <div class="dm-modal__caja" role="dialog" aria-modal="true" aria-labelledby="captcha-titulo">
-        <h3 id="captcha-titulo">Escribe el captcha del SAT</h3>
-        <p id="captcha-sub">El portal lo pide para entrar con la contraseña.</p>
-        <img id="captcha-img" alt="Captcha del SAT">
-        <input type="text" id="captcha-texto" autocomplete="off" spellcheck="false" maxlength="12" class="campo__control" placeholder="Lo que dice la imagen">
-        <p id="captcha-error" class="dm-pista dm-pista--mal" hidden></p>
-        <div class="dm-modal__acciones">
-            <button type="button" id="captcha-detener" class="fc-btn fc-btn--discreto">Detener la búsqueda</button>
-            <button type="button" id="captcha-enviar" class="fc-btn fc-btn--principal">Continuar</button>
-        </div>
-    </div>
-</div>
-
+<!-- Captcha del portal: la ventana común (assets/js/comun/captcha.js, 2-dic-2026) -->
 <div id="aviso-flotante" class="dm-toast" hidden></div>
 
 <script src="/assets/js/comun/leer-cer.js?v=202612012104"></script>
@@ -320,6 +306,7 @@
 <script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
 <script src="/assets/js/comun/tabla.js?v=202612012104"></script>
 <script src="/assets/js/comun/programacion.js?v=202612012104"></script>
+<script src="/assets/js/comun/captcha.js?v=202612012104"></script>
 <script src="/herramientas/descarga-xml/descarga-xml.js?v=202612012104"></script>
 <script src="/herramientas/descarga-xml/programacion.js?v=202612012104"></script>
 <!-- Programar descargas de XML en la madrugada: pendiente para otra entrega (el motor ya lo soporta). -->

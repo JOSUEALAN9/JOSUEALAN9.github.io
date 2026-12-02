@@ -961,49 +961,33 @@
         // 2-dic-2026 (pase 48): cada persona tiene su sesión del portal; la ventana del captcha sale solo a quien la pidió
         var pendiente = E.solicitudes.find(function (s) { return s.estado === "captcha" && s.captcha && s.tuya !== false; });
         if (pendiente) { mostrarCaptcha(pendiente); return; }
-        if (!$("modal-captcha").hidden) $("modal-captcha").hidden = true;
+        if (E.captcha.id && FcCaptcha.abierta()) FcCaptcha.ocultar();
     }
 
+    // 2-dic-2026 (pase 48 B): la ventana es la común (assets/js/comun/captcha.js), la misma de la constancia y la opinión con
+    // contraseña; aquí queda lo propio de la Descarga masiva (el turno de cada captcha del portal y a dónde se manda).
     function mostrarCaptcha(s) {
         var turno = s.captcha_turno || s.captcha;           // cambia con cada captcha nuevo del portal
-        if (E.captcha.id === s.id && E.captcha.turno === turno && !$("modal-captcha").hidden) return;
+        if (E.captcha.id === s.id && E.captcha.turno === turno && FcCaptcha.abierta()) return;
         if (E.captcha.id === s.id && E.captcha.turno === turno && E.captcha.enviado) return;   // esperando al portal
         var otroIntento = E.captcha.id === s.id && E.captcha.enviado && E.captcha.turno !== turno;
         E.captcha = { id: s.id, turno: turno, enviado: false };
-        $("captcha-img").src = s.captcha;
-        $("captcha-texto").value = "";
-        $("captcha-sub").textContent = "El portal lo pide para entrar con la contraseña de " + s.rfc + ".";
-        $("captcha-error").hidden = !otroIntento;
-        $("captcha-error").textContent = otroIntento ? "El anterior no coincidió. Escribe el de esta imagen." : "";
-        $("modal-captcha").hidden = false;
-        $("captcha-texto").focus();
+        var id = s.id;
+        FcCaptcha.mostrar({
+            imagen: s.captcha,
+            sub: "El portal lo pide para entrar con la contraseña de " + s.rfc + ".",
+            aviso: otroIntento ? "El anterior no coincidió. Escribe el de esta imagen." : "",
+            detener: "Detener la búsqueda",
+            enviar: async function (texto) {
+                await api("/api/descarga-xml/solicitudes/" + encodeURIComponent(id) + "/captcha", {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: texto })
+                });
+                if (E.captcha.id === id) E.captcha.enviado = true;
+                setTimeout(cargarSolicitudes, 1500);
+            },
+            alDetener: function () { return detener(id); }
+        });
     }
-
-    async function enviarCaptcha() {
-        var texto = $("captcha-texto").value.trim();
-        if (!texto) { $("captcha-texto").focus(); return; }
-        var b = $("captcha-enviar");
-        b.disabled = true;
-        try {
-            await api("/api/descarga-xml/solicitudes/" + encodeURIComponent(E.captcha.id) + "/captcha", {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: texto })
-            });
-            E.captcha.enviado = true;
-            $("modal-captcha").hidden = true;
-            setTimeout(cargarSolicitudes, 1500);
-        } catch (e) {
-            $("captcha-error").hidden = false;
-            $("captcha-error").textContent = e.message;
-        } finally {
-            b.disabled = false;
-        }
-    }
-    $("captcha-enviar").addEventListener("click", enviarCaptcha);
-    $("captcha-texto").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); enviarCaptcha(); } });
-    $("captcha-detener").addEventListener("click", async function () {
-        $("modal-captcha").hidden = true;
-        await detener(E.captcha.id);
-    });
 
     /* ================================================================ resultados */
 

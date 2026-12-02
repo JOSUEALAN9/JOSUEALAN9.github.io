@@ -673,8 +673,12 @@
                     <span class="ui-ayuda" id="dsa-aj-tope"></span></label>
                 <div class="ui-campo">
                     <label class="ui-switch"><input type="checkbox" id="dsa-aj-paso"><span class="ui-switch__riel"></span> Trámite de paso</label>
-                    <span class="ui-ayuda">Constancia y opinión de un RFC sin darlo de alta, con e.firma, una o en lote. No guarda la e.firma ni cuenta en
-                        el tope; el ZIP queda en Mis descargas y en la bitácora del despacho. Apagado, no aparece.</span></div>
+                    <span class="ui-ayuda">Constancia y opinión de un RFC sin darlo de alta, con e.firma o contraseña, una o en lote. No guarda la
+                        e.firma ni la contraseña ni cuenta en el tope; el ZIP queda en Mis descargas y en la bitácora del despacho. Apagado, no aparece.</span></div>
+                <!-- 2-dic-2026 (pase 48 B, el dueño): cuántos RFC lleva un trámite de paso en lote (20 de fábrica) -->
+                <label class="ui-campo"><span class="ui-etiqueta">RFC por trámite de paso en lote</span>
+                    <input class="ui-input" id="dsa-aj-paso-max" type="number" min="1" max="100" step="1" inputmode="numeric" style="max-width:140px">
+                    <span class="ui-ayuda">De 1 a 100. De fábrica, 20.</span></label>
                 <p class="ui-ayuda ui-ayuda--error" id="dsa-aj-error" hidden></p>
             </form>
             <div class="fc-modal__pie">

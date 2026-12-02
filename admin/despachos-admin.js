@@ -70,7 +70,7 @@
         var pasado = d.n_empresas > t.total;
         return '<span class="' + (pasado ? "text-red-700 font-bold" : "") + '">' + d.n_empresas + " de " + t.total + "</span>" +
             (t.extra ? '<div class="text-xs text-slate-500">' + t.plan + " del plan + " + t.extra + " extra</div>" : "") +
-            (d.tramite_paso ? '<div class="text-xs text-slate-500">Trámite de paso prendido</div>' : "");
+            (d.tramite_paso ? '<div class="text-xs text-slate-500">Trámite de paso prendido · lote de ' + (d.paso_max_rfc || 20) + " RFC</div>" : "");
     }
 
     var ajustando = null;
@@ -86,6 +86,7 @@
         $("dsa-aj-sub").textContent = ajustando.nombre;
         $("dsa-aj-extra").value = ajustando.rfc_extra || 0;
         $("dsa-aj-paso").checked = !!ajustando.tramite_paso;
+        $("dsa-aj-paso-max").value = ajustando.paso_max_rfc || 20;          // 2-dic-2026 (pase 48 B)
         $("dsa-aj-error").hidden = true;
         textoTope();
         $("dsa-aj-dlg").showModal();
@@ -95,11 +96,14 @@
         var v = $("dsa-aj-extra").value.trim(), b = $("dsa-aj-guardar");
         function error(t) { $("dsa-aj-error").textContent = t; $("dsa-aj-error").hidden = false; }
         if (!/^\d{1,4}$/.test(v) || +v > 1000) return error("Los RFC extra son un número de 0 a 1000.");
+        var maxPaso = $("dsa-aj-paso-max").value.trim();
+        if (!/^\d{1,3}$/.test(maxPaso) || +maxPaso < 1 || +maxPaso > 100) return error("El trámite de paso en lote lleva de 1 a 100 RFC.");
         b.classList.add("ui-btn--cargando"); b.disabled = true;
         try {
-            await api("/api/admin/despachos/" + ajustando.id, "PUT", { rfc_extra: +v, tramite_paso: $("dsa-aj-paso").checked });
+            await api("/api/admin/despachos/" + ajustando.id, "PUT", { rfc_extra: +v, tramite_paso: $("dsa-aj-paso").checked, paso_max_rfc: +maxPaso });
             $("dsa-aj-dlg").close();
-            avisar("success", "Listo: «" + ajustando.nombre + "» queda con " + v + " RFC extra y el trámite de paso " + ($("dsa-aj-paso").checked ? "prendido." : "apagado."));
+            avisar("success", "Listo: «" + ajustando.nombre + "» queda con " + v + " RFC extra y el trámite de paso " + ($("dsa-aj-paso").checked ? "prendido" : "apagado") +
+                " (lote de " + maxPaso + " RFC).");
             cargar();
         } catch (e) { error(e.message); } finally { b.classList.remove("ui-btn--cargando"); b.disabled = false; }
     }

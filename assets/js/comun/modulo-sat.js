@@ -22,6 +22,11 @@
  *       archivo: "Constancia_SAT", // el PDF descargado: «RFC_Constancia_SAT_AAAA-MM-DD.pdf» (core/nombres.py)
  *       adicional: "Opinión de Cumplimiento (32-D)",  // el otro documento
  *   };
+ *
+ * 2-dic-2026 (pase 48 B): también con la CONTRASEÑA del SAT (CIEC) y captcha, para las empresas dadas de alta (backend
+ * modulos/constancias_opinion/ciec.py): si no tiene e.firma guardada y sí contraseña, se ofrece de entrada; si tiene las
+ * dos, «Con contraseña» queda como opción. En «Todos los clientes» entran también las que solo tienen contraseña: van en
+ * fila y se enseña un captcha tras otro (assets/js/comun/captcha.js). Nunca en lo programado de la madrugada.
  */
 (function () {
     "use strict";
@@ -139,7 +144,7 @@
      * e.firma guardada, y si ya existe un documento reciente.
      */
     async function investigarRFC(rfc) {
-        var info = { pendiente: null, efirma: false, cache: null, registrado: null, revision: null };
+        var info = { pendiente: null, efirma: false, ciec: false, cache: null, registrado: null, revision: null };
 
         try {
             var r1 = await fetch(API + "/api/trabajos/pendiente?rfc=" + encodeURIComponent(rfc) +
@@ -153,7 +158,7 @@
         try {
             var r2 = await fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/efirma-estado",
                 { credentials: "include" });
-            if (r2.ok) info.efirma = !!(await r2.json()).efirma_guardada;
+            if (r2.ok) { var e2 = await r2.json(); info.efirma = !!e2.efirma_guardada; info.ciec = !!e2.ciec_guardada; }
         } catch (e) { /* no es bloqueante */ }
 
         try {
@@ -197,8 +202,12 @@
         }
         if (estado.cache) { vistaCache(); return; }
         if (estado.efirma) { vistaEfirmaGuardada(); return; }
+        if (estado.ciec) { vistaCiec(); return; }          // 2-dic-2026: sin e.firma guardada y con contraseña: con contraseña
         vistaFormulario();
     }
+
+    // 2-dic-2026 (pase 48 B): con contraseña solo las empresas dadas de alta (las demás: «Trámite de paso»)
+    function puedeCiec() { return !!(estado && estado.registrado && estado.registrado.existe); }
 
     function alLimpiarCliente() {
         elegido = null;
@@ -320,6 +329,7 @@
 
         $("btn-nueva").addEventListener("click", function () {
             if (estado.efirma) generarConEfirmaGuardada();
+            else if (estado.ciec) vistaCiec();
             else vistaFormulario();
         });
     }
@@ -335,8 +345,71 @@
             titulo: rev ? MODULO.nombre + " " + rev.resultado.toLowerCase() + " · " + fechaCorta(rev.revisada_en) : "Sin " + MODULO.nombre.toLowerCase() + " del mes",
             detalle: rev ? "Revisada en el SAT; sin PDF guardado." : "Se pide al SAT con la e.firma guardada.",
             acciones: [{ id: "btn-generar", texto: "Solicitar " + MODULO.nombre + " al SAT", primario: true }]
+                .concat(puedeCiec() ? [{ id: "btn-con-ciec", texto: "Con contraseña" }] : [])
         }));
         $("btn-generar").addEventListener("click", generarConEfirmaGuardada);
+        if ($("btn-con-ciec")) $("btn-con-ciec").addEventListener("click", vistaCiec);
+    }
+
+    /* --- Estado D (2-dic-2026, pase 48 B): con la contraseña del SAT y captcha --- */
+
+    function vistaCiec() {
+        var guardada = !!(estado && estado.ciec);
+        pintarPaso2(
+            '<div class="ficha fade-in">' +
+              '<h2 class="ficha__titulo">Con la contraseña del SAT</h2>' +
+              '<p class="ficha__nota">El SAT pide un captcha: te lo enseñamos aquí para que lo escribas.' +
+                (guardada ? " Se usa la contraseña guardada de este cliente." : " La contraseña no se guarda.") + "</p>" +
+              (guardada
+                ? '<p class="pc-pista pc-pista--bien" id="ciec-guardada-nota">Contraseña guardada ' +
+                    '<button type="button" class="pc-cambiar" id="btn-ciec-otra" style="margin-left:6px;padding:2px 8px">Escribir otra</button></p>'
+                : "") +
+              '<label class="campo" id="campo-ciec"' + (guardada ? " hidden" : "") + '>' +
+                '<span class="campo__etiqueta">Contraseña del SAT (CIEC)</span>' +
+                '<input type="password" id="ciec" autocomplete="new-password" class="campo__control"></label>' +
+              (MODULO.adicional ?
+                '<label class="interruptor"><input type="checkbox" id="chk-adicional-ciec">' +
+                "<span><strong>Traer también la " + esc(MODULO.adicional) + "</strong>" +
+                "<span>En la misma sesión del SAT: casi siempre con el mismo captcha.</span></span></label>" : "") +
+              '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>" +
+              (estado && estado.efirma ? '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Mejor con la e.firma guardada</button></p>'
+                : '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Con la e.firma</button></p>') +
+            "</div>");
+        if ($("btn-ciec-otra")) $("btn-ciec-otra").addEventListener("click", function () {
+            $("ciec-guardada-nota").hidden = true; $("campo-ciec").hidden = false; $("ciec").focus();
+        });
+        $("btn-volver-efirma").addEventListener("click", function () { if (estado && estado.efirma) vistaEfirmaGuardada(); else vistaFormulario(); });
+        $("btn-generar-ciec").addEventListener("click", generarConCiec);
+    }
+
+    async function generarConCiec() {
+        sinAlerta();
+        var quien = elegido;
+        if (!quien || !estado) return;
+        if (enCurso[quien.rfc]) { alerta("error", "Ya se está generando este documento. Espera a que termine."); return; }
+        var escrita = $("ciec") && !$("campo-ciec").hidden ? $("ciec").value : "";
+        if (!escrita && !estado.ciec) { alerta("error", "Escribe la contraseña del SAT (CIEC) de esta empresa."); return; }
+        var adicional = $("chk-adicional-ciec") ? $("chk-adicional-ciec").checked : false;
+        var boton = $("btn-generar-ciec");
+        boton.disabled = true; boton.textContent = "Arrancando…";
+        var sigue = function () { return !!(elegido && elegido.rfc === quien.rfc); };
+        try {
+            var resp = await fetch(API + "/api/ciec/tramite", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rfcs: [quien.rfc], constancia: MODULO.tipo === "csf" || adicional, opinion: MODULO.tipo === "opinion" || adicional,
+                                       ciec: escrita || null }) });
+            if ($("ciec")) $("ciec").value = "";              // la contraseña no se queda en la pantalla
+            if (!resp.ok) throw new Error(await leerError(resp));
+            var datos = await resp.json(), job = datos.trabajos && datos.trabajos[0];
+            if (!job) throw new Error("No se pudo empezar.");
+            if (sigue()) vistaProgreso("Abriendo el SAT… en un momento te pide el captcha.");
+            vigilarTrabajo(job.job_id, quien);
+            if (window.FcCaptcha) FcCaptcha.vigilar([job.job_id]);
+            Fiscontable.refrescarDescargas();
+        } catch (e) {
+            var msj = (e && e.message) || await leerError(null);
+            if (sigue()) { alerta("error", msj); boton.disabled = false; boton.textContent = "Solicitar " + MODULO.nombre + " al SAT"; }
+            else avisoOtra({ rfc: quien.rfc, nombre: quien.alias || quien.rfc }, false, "No se pudo pedir la " + MODULO.nombre + " de " + (quien.alias || quien.rfc) + ": " + msj);
+        }
     }
 
     async function generarConEfirmaGuardada() {
@@ -422,7 +495,10 @@
 
               '<div id="msat-autoriza" style="margin-top:12px"></div>' +
               '<button type="button" class="boton-principal" id="btn-generar">Generar ' + esc(MODULO.nombre) + "</button>" +
+              // 2-dic-2026 (pase 48 B): sin la e.firma a la mano, con la contraseña del SAT (solo empresas dadas de alta)
+              (puedeCiec() ? '<p class="ficha__nota" style="margin-top:10px">¿No tienes su e.firma? <button type="button" class="pc-cambiar" id="btn-con-ciec" style="padding:2px 8px">Con contraseña</button></p>' : "") +
             "</div>");
+        if ($("btn-con-ciec")) $("btn-con-ciec").addEventListener("click", vistaCiec);
         // 19-nov-2026: la casilla de la autorización del titular (se esconde si esa empresa ya la tiene)
         autMsat = window.FcAutorizacion ? window.FcAutorizacion.montar("msat-autoriza", { rfc: elegido.rfc }) : null;
 
@@ -681,6 +757,8 @@
                 vigilarTrabajo(t.job_id, { rfc: t.rfc, alias: t.alias && t.alias !== t.rfc ? t.alias : "" });
                 if (seguimientos[t.job_id]) seguimientos[t.job_id].retomado = true;
             });
+            // 2-dic-2026 (pase 48 B): si alguno va con contraseña (y espera su turno o su captcha), su captcha sale aquí
+            if (window.FcCaptcha) FcCaptcha.vigilar((d.trabajos || []).map(function (t) { return t.job_id; }));
             pintarEnCurso();
         } catch (e) { /* no es bloqueante */ }
     }
@@ -1163,8 +1241,9 @@
         var panel = $("panel-masivo"); if (!panel || $("msat-cli")) return;
         var caja = document.createElement("div");
         caja.className = "ficha msat-cli"; caja.id = "msat-cli";
-        caja.innerHTML = '<h2 class="ficha__titulo" id="msat-cli-titulo">Todos tus clientes con e.firma guardada</h2>' +
-            '<p class="ficha__nota" data-globo-en="#msat-cli-titulo" data-globo-nombre="Cómo funciona">Ya vienen marcados todos; quita los que no quieras. No tienes que subir nada: se usa la e.firma que ya guardaste de cada uno.</p>' +
+        // 2-dic-2026 (pase 48 B): también los que solo tienen contraseña (piden un captcha cada uno; vienen sin marcar)
+        caja.innerHTML = '<h2 class="ficha__titulo" id="msat-cli-titulo">Todos tus clientes con e.firma o contraseña guardada</h2>' +
+            '<p class="ficha__nota" data-globo-en="#msat-cli-titulo" data-globo-nombre="Cómo funciona">Ya vienen marcados los de e.firma; quita los que no quieras. No tienes que subir nada: se usa lo que ya guardaste de cada uno. Los de contraseña piden un captcha cada uno: márcalos si vas a estar en la pantalla.</p>' +
             '<div class="msat-cli__cuerpo"><p class="ficha__nota">Cargando tus clientes…</p></div>';
         var antes = panel.querySelector(".ficha");
         panel.insertBefore(caja, antes);
@@ -1185,12 +1264,14 @@
         try {
             var r = await fetch(API + "/api/clientes", { credentials: "include" });
             if (!r.ok) throw new Error(await leerError(r));
-            CLI.lista = (await r.json()).filter(function (c) { return c.efirma_guardada; })
+            // 2-dic-2026 (pase 48 B): también los que solo tienen la contraseña del SAT (van en fila, con un captcha cada uno)
+            CLI.lista = (await r.json()).filter(function (c) { return c.efirma_guardada || c.ciec_guardada; })
                 .sort(function (a, b) { return (b.favorito ? 1 : 0) - (a.favorito ? 1 : 0) || (a.alias || a.rfc).localeCompare(b.alias || b.rfc, "es"); });
         } catch (e) { caja.querySelector(".msat-cli__cuerpo").innerHTML = '<p class="ficha__nota">' + esc(e.message) + "</p>"; return; }
         var pedidos = (Fiscontable.url("rfcs") || "").toUpperCase().split(",").filter(Boolean);     // desde Clientes: ?modo=masivo&rfcs=…
         pedidos.forEach(function (x) { if (CLI.lista.some(function (c) { return c.rfc === x; })) CLI.marcados[x] = 1; });
-        if (!pedidos.length) CLI.lista.forEach(function (c) { CLI.marcados[c.rfc] = 1; });          // de entrada: todos
+        // de entrada: todos los de e.firma (los de solo contraseña piden captcha: se marcan a mano)
+        if (!pedidos.length) CLI.lista.forEach(function (c) { if (c.efirma_guardada) CLI.marcados[c.rfc] = 1; });
         if (!CLI.lista.length) $("msat-carpeta").open = true;
         pintarDesdeClientes();
         if (pedidos.length) caja.scrollIntoView({ block: "start" });
@@ -1198,7 +1279,7 @@
     function pintarDesdeClientes() {
         var cuerpo = document.querySelector("#msat-cli .msat-cli__cuerpo");
         if (!CLI.lista.length) {
-            cuerpo.innerHTML = '<p class="ficha__nota">Ninguno de tus clientes tiene e.firma guardada. Guárdala en <a href="/clientes/">Clientes</a> y aquí podrás sacar las de todos con un clic.</p>';
+            cuerpo.innerHTML = '<p class="ficha__nota">Ninguno de tus clientes tiene e.firma ni contraseña guardada. Guárdalas en <a href="/clientes/">Clientes</a> y aquí podrás sacar las de todos con un clic.</p>';
             return;
         }
         var q = cuerpo.querySelector(".msat-cli__buscar"), texto = q ? q.value.trim().toLowerCase() : "";
@@ -1222,7 +1303,8 @@
         var vis = visiblesClientes();
         cuerpo.querySelector(".msat-cli__lista").innerHTML = vis.length ? vis.map(function (c) {
             return '<label class="ui-check msat-cli__item"><input type="checkbox" data-cli value="' + esc(c.rfc) + '"' + (CLI.marcados[c.rfc] ? " checked" : "") + ">" +
-                "<span><b>" + esc(c.alias || c.razon_social || c.rfc) + "</b><small>" + esc(c.rfc) + "</small></span></label>";
+                "<span><b>" + esc(c.alias || c.razon_social || c.rfc) + "</b><small>" + esc(c.rfc) +
+                (c.efirma_guardada ? "" : ' · <span class="msat-cli__ciec">con contraseña</span>') + "</small></span></label>";
         }).join("") : '<p class="ficha__nota">Nadie coincide con la búsqueda.</p>';
         cuerpo.querySelector("[data-cli-todos]").checked = vis.length > 0 && vis.every(function (c) { return CLI.marcados[c.rfc]; });
         contarDesdeClientes();
@@ -1237,12 +1319,35 @@
         b.disabled = !n;
         b.textContent = n ? "Generar " + plural(n) : "Marca a tus clientes";
     }
+    // 2-dic-2026 (pase 48 B): los marcados que solo tienen contraseña van aparte, en fila: un captcha por empresa
+    async function lanzarCiecDesdeClientes(rfcs, aviso) {
+        var r = await fetch(API + "/api/ciec/tramite", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rfcs: rfcs, constancia: MODULO.tipo === "csf", opinion: MODULO.tipo === "opinion" }) });
+        if (!r.ok) throw new Error(await leerError(r));
+        var d = await r.json(), jobs = (d.trabajos || []).map(function (t) { return t.job_id; });
+        var texto = jobs.length ? "Con contraseña: " + jobs.length + " en fila. Te enseñamos un captcha por empresa, uno tras otro; quedan en Mis descargas." : "";
+        if (d.sin_contrasena && d.sin_contrasena.length)
+            texto += (texto ? " " : "") + "No entraron " + d.sin_contrasena.length + ": " + d.sin_contrasena.map(function (x) { return x.rfc + " (" + x.motivo.replace(/\.$/, "") + ")"; }).join(" · ") + ".";
+        if (texto) { aviso.textContent = (aviso.hidden ? "" : aviso.textContent + " ") + texto; aviso.hidden = false; }
+        if (jobs.length && window.FcCaptcha) FcCaptcha.vigilar(jobs);
+        return jobs.length;
+    }
+
     async function lanzarDesdeClientes() {
         sinAlerta();
-        var b = $("btn-masivo-clientes"), rfcs = Object.keys(CLI.marcados), aviso = document.querySelector("#msat-cli .msat-cli__aviso");
-        if (!rfcs.length) return;
-        var original = "Generar " + plural(rfcs.length);
-        b.disabled = true; b.dataset.ocupado = "1"; b.textContent = "Arrancando…"; aviso.hidden = true;
+        var b = $("btn-masivo-clientes"), todos = Object.keys(CLI.marcados), aviso = document.querySelector("#msat-cli .msat-cli__aviso");
+        if (!todos.length) return;
+        var conEfirma = {};
+        CLI.lista.forEach(function (c) { if (c.efirma_guardada) conEfirma[c.rfc] = 1; });
+        var rfcs = todos.filter(function (x) { return conEfirma[x]; }), ciec = todos.filter(function (x) { return !conEfirma[x]; });
+        var original = "Generar " + plural(todos.length);
+        b.disabled = true; b.dataset.ocupado = "1"; b.textContent = "Arrancando…"; aviso.hidden = true; aviso.textContent = "";
+        if (!rfcs.length) {
+            try { await lanzarCiecDesdeClientes(ciec, aviso); Fiscontable.refrescarDescargas(); }
+            catch (e) { alerta("error", e.message || await leerError(null)); }
+            delete b.dataset.ocupado; b.disabled = false; b.textContent = original;
+            return;
+        }
         try {
             var r = await fetch(API + "/api/" + MODULO.slug + "/lote/guardadas", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" },
@@ -1254,6 +1359,7 @@
                 aviso.hidden = false;
             }
             delete b.dataset.ocupado;
+            if (ciec.length) { try { await lanzarCiecDesdeClientes(ciec, aviso); } catch (e2) { aviso.textContent += " Con contraseña: " + e2.message; aviso.hidden = false; } }
             vigilarLote(d.lote_id, b, original);
             Fiscontable.refrescarDescargas();
             $("progreso-masivo").scrollIntoView({ behavior: "smooth", block: "center" });

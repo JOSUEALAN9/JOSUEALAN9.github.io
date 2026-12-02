@@ -4,7 +4,7 @@
 
 .dm-pagina { max-width: 1560px; margin: 0 auto; padding: 16px 20px 48px; }   /* el mismo ancho que la barra de arriba */
 .dm-formulario { max-width: none; margin: 0; }
-.dm-formulario *, .dm-filtro-res *, .dm-cajon *, .dm-modal * { box-sizing: border-box; }
+.dm-formulario *, .dm-filtro-res *, .dm-cajon * { box-sizing: border-box; }
 /* Las rejillas del portal (.dos, grid) le ganan a [hidden]: aquí siempre manda hidden */
 .dm-formulario [hidden], .dm-resultados [hidden] { display: none !important; }
 
@@ -107,16 +107,7 @@
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dm-giro .8s linear infinite; }
 @keyframes dm-giro { to { transform: rotate(360deg); } }
 
-/* Captcha */
-.dm-modal { position: fixed; inset: 0; z-index: 80; background: rgba(16, 27, 45, .45); display: grid; place-items: center; padding: 16px; }
-.dm-modal[hidden] { display: none; }
-.dm-modal__caja { width: min(var(--modal-chica), 100%); background: rgb(var(--g-0)); border-radius: 20px; box-shadow: var(--sombra-alta); padding: var(--modal-pad); }
-.dm-modal__caja h3 { font-size: 19px; font-weight: 800; }
-.dm-modal__caja p { font-size: 13.5px; color: var(--texto-tenue); margin: 6px 0 16px; line-height: 1.45; }
-.dm-modal__caja img { display: block; width: 100%; max-height: 110px; object-fit: contain; background: rgb(var(--g-0));
-    border: 1px solid var(--linea); border-radius: var(--radio-chico); margin-bottom: 10px; image-rendering: auto; }
-.dm-modal__caja input { text-transform: none; letter-spacing: .08em; font-size: 16px; }
-.dm-modal__acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+/* Captcha: la ventana es la común (assets/js/comun/captcha.js y .fc-captcha en common.css, 2-dic-2026) */
 
 .dm-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 90; background: var(--tinta); color: rgb(var(--g-0));
     padding: 10px 14px; border-radius: 10px; font-size: 13px; box-shadow: var(--sombra-alta); display: flex; gap: 12px; align-items: center; }
