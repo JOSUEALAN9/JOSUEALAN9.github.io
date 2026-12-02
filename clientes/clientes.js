@@ -1071,7 +1071,8 @@ function pintarAvisosFicha(d) {
     // 26-nov-2026 (el dueño, tercera vuelta: «lo del botón y el check le quitó mucho espacio… solo un botón y que yo seleccione»):
     // como en la campana, los renglones van sin casilla ni botón; arriba, junto al contador, «Atender…» entra al modo de selección
     // (casilla en los que se pueden dar por atendidos; el encabezado cambia a «Ya los atendí (n)» · «Todos» · «Cancelar»). Un solo
-    // PIN para el grupo si alguno lo pide. También los proveedores o clientes en listas del SAT (su llave es «listas:EMPRESA:RFC»).
+    // PIN para el grupo si alguno lo pide. También los proveedores o clientes en listas del SAT (su llave es «listas:EMPRESA:RFC»)
+    // y, desde el 2-dic-2026, los XML que el SAT no encuentra («noencontrado:EMPRESA:huella»).
     const atendibles = atendiblesFicha();
     const modo = avisosFicha.atendiendo && atendibles.length > 0;
     if (!modo) avisosFicha.atendiendo = false;

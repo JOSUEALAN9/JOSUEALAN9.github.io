@@ -2205,7 +2205,7 @@
     // lista: los renglones de la franja (lo mismo en 3 empresas o más viene junto: «Declaración de octubre sin presentar · 12
     // empresas»); total: cuántas cosas son (el número rojo)
     // 26-nov-2026: la llave de un renglón que se puede atender: el id del aviso o, de un proveedor o cliente en listas del SAT,
-    // su clave («listas:EMPRESA:RFC»; no es un aviso de la campana sino un estado vivo)
+    // su clave («listas:EMPRESA:RFC»; no es un aviso de la campana sino un estado vivo; 2-dic-2026: también «noencontrado:…»)
     function llaveAt(x) { return x && x.atender ? (x.aviso_id ? String(x.aviso_id) : String(x.atender.clave || "")) : ""; }
     /* 26-nov-2026 (el dueño: con la franja llena, los seis círculos quedaban tapados por «Marcar leídos · Limpiar» y no los
        encontró): la lista con tope de alto (~40 % del panel, se desliza adentro con «Ver las N»).
@@ -2451,7 +2451,9 @@
        con quién y cuándo. Solo marca (no cancela, no reenvía, no aprueba): sin PIN, salvo el CFDI cancelado de un mes cerrado o
        declarado, que pide tu PIN (como cerrar o abrir un mes). El servidor revisa que la empresa sea tuya. */
     // Fiscontable.atenderAviso(id, {pin, titulo, boton}) → la respuesta del servidor, o null si se canceló (también la ficha).
-    // 26-nov-2026: id puede ser la clave de un proveedor o cliente en listas del SAT («listas:EMPRESA:RFC»)
+    // 26-nov-2026: id puede ser la clave de un proveedor o cliente en listas del SAT («listas:EMPRESA:RFC») y, desde el 2-dic-2026,
+    // la de los XML que el SAT no encuentra («noencontrado:EMPRESA:huella»)
+    var CLAVE_AT = /^[a-z]+:/;
     async function atenderAvisoId(id, o) {
         return atenderAvisosIds([id], { pin: (o || {}).pin, titulos: [(o || {}).titulo] });
     }
@@ -2461,9 +2463,10 @@
        confirmar: «Atender todos» pregunta antes (sin PIN); con PIN, la ventana del PIN ya lo dice. */
     async function atenderAvisosIds(ids, o) {
         o = o || {};
-        // 26-nov-2026: los números son avisos de la campana; «listas:…», proveedores o clientes en listas del SAT
-        var claves = (ids || []).filter(function (i) { return /^listas:/.test(String(i)); }).map(String);
-        ids = (ids || []).filter(function (i) { return !/^listas:/.test(String(i)); }).map(Number).filter(Boolean);
+        // 26-nov-2026: los números son avisos de la campana; «listas:…», proveedores o clientes en listas del SAT; 2-dic-2026
+        // (pase 48): «noencontrado:…», los XML que el SAT no encuentra (CLAVE_AT: cualquier «prefijo:» es la clave de un estado vivo)
+        var claves = (ids || []).filter(function (i) { return CLAVE_AT.test(String(i)); }).map(String);
+        ids = (ids || []).filter(function (i) { return !CLAVE_AT.test(String(i)); }).map(Number).filter(Boolean);
         var total = ids.length + claves.length;
         if (!total) return null;
         async function hacer(conf) {
