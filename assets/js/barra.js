@@ -1999,7 +1999,8 @@
        hasta abajo. */
     var actividad = { datos: null, abierta: false, version: 0, abiertos: {}, vista: "inicio", grupo: null, detalle: null,
                       modo: null, empresas: null, buscar: "", eligiendo: false, todos: false, elegidos: {},
-                      atendiendo: false, desplegoAtender: false };      // (26-nov) el modo de selección de «Atender…»
+                      atendiendo: false, desplegoAtender: false,       // (26-nov) el modo de selección de «Atender…»
+                      desplegados: {} };          // (2-dic-2026, pase 48 C2) los renglones juntados de la franja que están abiertos
     var ICONO_AVISO = { programacion: "calendario", validacion: "alerta", listas: "alerta", buzon: "documento", descarga: "descarga", aviso: "campana" };
     // Los seis círculos: su ícono (mismo grosor que el resto de la barra)
     // 26-nov-2026: se llamaba ICONO_GRUPO, igual que los íconos de grupo del riel de módulos (arriba, mismo ámbito): este «var»
@@ -2216,13 +2217,50 @@
        las casillas de los que se pueden dar por atendidos; los estados vivos no llevan) y el encabezado cambia a
        «Ya los atendí (n)» · «Todos» · «Cancelar». Las reglas son las de antes: un solo PIN si alguno es de un mes cerrado o
        declarado, vale para todo el despacho, queda en la bitácora. */
-    function atendiblesDe(lista) { return (lista || []).filter(function (x) { return !!llaveAt(x); }); }
+    /* 2-dic-2026 (pase 48 C2, el dueño: «me gusta más uno general; dándole se despliega o se ve el detalle»): «XML que el SAT no
+       encuentra» en 3 empresas o más llega en UN renglón con «partes» (core/avisos_reglas.franja). Al picarlo se despliega (como
+       las corridas de un círculo: fc-plegar y una lista con raya a la izquierda) y enseña cada empresa con su detalle, su enlace y
+       su propio «Ya lo atendí»; en «Atender…» sale desplegado y cada empresa lleva su casilla («Todos» las marca también). */
+    function atendiblesDe(lista) {
+        var salida = [];
+        (lista || []).forEach(function (x) { (x.partes || [x]).forEach(function (y) { if (llaveAt(y)) salida.push(y); }); });
+        return salida;
+    }
     function htmlUrgentes(lista, total, empresa) {
         if (!lista || !lista.length) return "";
         var todos = atendiblesDe(lista), modo = actividad.atendiendo && todos.length > 0;
         if (!modo) actividad.atendiendo = false;                        // ya no queda nada que atender: se sale del modo
         var vis = actividad.todos ? lista : lista.slice(0, 4);
         var elegidos = todos.filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
+        var abierto = function (x) { return !!(x.partes && (modo || actividad.desplegados[x.clave])); };
+        // un renglón (o una empresa de un renglón desplegado: «parte», con su «Ya lo atendí» a la derecha)
+        function renglon(x, parte) {
+            // con «Una empresa…» el nombre de la empresa ya está arriba: no se repite en cada renglón
+            var titulo = empresa && x.alias ? String(x.titulo).replace(" · " + x.alias, "") : x.titulo;
+            var completo = titulo + (x.detalle ? " — " + x.detalle : "");
+            var uno = x.quien || titulo, dos = x.quien ? (x.que || "") : (x.detalle || "");
+            if (empresa && x.alias && uno === x.alias) { uno = titulo; dos = x.detalle || ""; }
+            var dentro = '<span class="fc-av-urg__txt"><b>' + esc(uno) + "</b>" + (dos ? "<span>" + esc(dos) + "</span>" : "") + "</span>";
+            var llave = llaveAt(x);
+            if (x.partes) {
+                var ab = abierto(x);
+                var cabeza = modo ? '<div class="fc-av-urg fc-av-urg--fijo" title="' + esc(completo) + '">' + dentro + "</div>"
+                    : '<button type="button" class="fc-av-urg" data-av-desplegar="' + esc(x.clave) + '" aria-expanded="' + ab + '" title="' + esc(completo) + '">' +
+                      dentro + '<i class="fc-plegar">' + ico(D.abajo) + "</i></button>";
+                return cabeza + (ab ? '<div class="fc-bloque__filas fc-av-urg-partes">' + x.partes.map(function (y) { return renglon(y, true); }).join("") + "</div>" : "");
+            }
+            // modo de selección: el renglón que se puede atender es su casilla (no abre el aviso); los demás, como siempre
+            if (modo && llave) return '<label class="fc-av-urg fc-av-urg--elegir" title="' + esc(completo) + '"><input type="checkbox" data-av-elegir="' + esc(llave) + '"' +
+                (actividad.elegidos[llave] ? " checked" : "") + (x.atender.pin ? ' data-pin="1"' : "") + ">" + dentro + "</label>";
+            // 25-nov-2026 (el dueño, avi-2): abrir un aviso no es atenderlo. Lo urgente que es un hecho (CFDI cancelado de un mes
+            // cerrado o declarado, envío que falló, algo por aprobar) sigue aquí hasta que se resuelve o alguien lo da por atendido
+            var marca = x.aviso_id ? ' data-ids="' + esc(x.aviso_id) + '"' : "";
+            var clase = "fc-av-urg" + (modo ? " fc-av-urg--fijo" : "");
+            var r = x.enlace && x.enlace.charAt(0) === "/" ? '<a class="' + clase + '"' + marca + ' href="' + esc(x.enlace) + '" title="' + esc(completo) + '">' + dentro + ico(D.flecha, 2) + "</a>"
+                : '<div class="' + clase + '"' + marca + ' title="' + esc(completo) + '">' + dentro + "</div>";
+            return parte && llave ? '<div class="fc-av-urg-parte">' + r + '<button type="button" class="fc-av-urgente__mas" data-av-atender-uno="' + esc(llave) +
+                '" title="Se quita de aquí para todo el despacho">Ya lo atendí</button></div>' : r;
+        }
         var cabeza = modo
             ? '<div class="fc-av-urgente__titulo fc-av-urgente__titulo--elegir"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-av-atender-varios' +
               (elegidos.length ? "" : " disabled") + ">Ya los atendí (" + elegidos.length + ')</button><button type="button" class="fc-av-urgente__mas" data-av-elegir-todos>' +
@@ -2230,24 +2268,9 @@
             : '<div class="fc-av-urgente__titulo">' + ico(D.alerta, 2) + "<span>Requiere atención</span><b>" + (total || lista.length) + "</b>" +
               (todos.length ? '<button type="button" class="fc-av-urgente__mas fc-av-urgente__atender" data-av-atendiendo="1" title="Elegir los que ya atendiste: se quitan de aquí para todo el despacho">Atender…</button>' : "") + "</div>";
         return '<section class="fc-av-urgente' + (modo ? " fc-av-urgente--elegir" : "") + '" aria-label="Requiere atención">' + cabeza +
-            '<div class="fc-av-urg-lista' + (actividad.todos ? " fc-av-urg-lista--todas" : "") + '">' + vis.map(function (x) {
-                // con «Una empresa…» el nombre de la empresa ya está arriba: no se repite en cada renglón
-                var titulo = empresa && x.alias ? String(x.titulo).replace(" · " + x.alias, "") : x.titulo;
-                var completo = titulo + (x.detalle ? " — " + x.detalle : "");
-                var uno = x.quien || titulo, dos = x.quien ? (x.que || "") : (x.detalle || "");
-                if (empresa && x.alias && uno === x.alias) { uno = titulo; dos = x.detalle || ""; }
-                var dentro = '<span class="fc-av-urg__txt"><b>' + esc(uno) + "</b>" + (dos ? "<span>" + esc(dos) + "</span>" : "") + "</span>";
-                var llave = llaveAt(x);
-                // modo de selección: el renglón que se puede atender es su casilla (no abre el aviso); los demás, como siempre
-                if (modo && llave) return '<label class="fc-av-urg fc-av-urg--elegir" title="' + esc(completo) + '"><input type="checkbox" data-av-elegir="' + esc(llave) + '"' +
-                    (actividad.elegidos[llave] ? " checked" : "") + (x.atender.pin ? ' data-pin="1"' : "") + ">" + dentro + "</label>";
-                // 25-nov-2026 (el dueño, avi-2): abrir un aviso no es atenderlo. Lo urgente que es un hecho (CFDI cancelado de un mes
-                // cerrado o declarado, envío que falló, algo por aprobar) sigue aquí hasta que se resuelve o alguien lo da por atendido
-                var marca = x.aviso_id ? ' data-ids="' + esc(x.aviso_id) + '"' : "";
-                var clase = "fc-av-urg" + (modo ? " fc-av-urg--fijo" : "");
-                return x.enlace && x.enlace.charAt(0) === "/" ? '<a class="' + clase + '"' + marca + ' href="' + esc(x.enlace) + '" title="' + esc(completo) + '">' + dentro + ico(D.flecha, 2) + "</a>"
-                    : '<div class="' + clase + '"' + marca + ' title="' + esc(completo) + '">' + dentro + "</div>";
-            }).join("") + "</div>" +
+            // (2-dic-2026) con un renglón desplegado la lista también lleva tope de alto y se desliza adentro (con 30 empresas)
+            '<div class="fc-av-urg-lista' + (actividad.todos || vis.some(abierto) ? " fc-av-urg-lista--todas" : "") + '">' +
+            vis.map(function (x) { return renglon(x, false); }).join("") + "</div>" +
             (lista.length > 4 ? '<div class="fc-av-urgente__pie"><button type="button" class="fc-av-urgente__mas" data-av-todos>' + (actividad.todos ? "Ver menos" : "Ver las " + lista.length) + "</button></div>" : "") +
             "</section>";
     }
@@ -2398,7 +2421,7 @@
         }
         if (rfcPedido && tieneFicha()) { irAvisosEmpresa(rfcPedido); return; }
         actividad.vista = "inicio"; actividad.grupo = null; actividad.detalle = null; actividad.todos = false; actividad.eligiendo = false;
-        actividad.atendiendo = false; actividad.desplegoAtender = false; actividad.elegidos = {};
+        actividad.atendiendo = false; actividad.desplegoAtender = false; actividad.elegidos = {}; actividad.desplegados = {};
         if (rfcPedido) { actividad.modo = rfcPedido; actividad.version++; if (actividad.datos) { actividad.datos.modo = rfcPedido; actividad.datos.empresa = { rfc: rfcPedido, alias: aliasDe(rfcPedido) }; } }
         velo.hidden = false; panel.hidden = false;
         requestAnimationFrame(function () { velo.classList.add("abierto"); panel.classList.add("abierto"); });
@@ -2502,13 +2525,23 @@
         if (!d) return;
         var antes = (d.urgentes || []).length;
         d.urgentes = (d.urgentes || []).filter(function (u) { return ids.indexOf(llaveAt(u)) < 0; });
-        d.franja = (d.franja || []).filter(function (u) { return ids.indexOf(llaveAt(u)) < 0; });
+        d.franja = (d.franja || []).filter(function (u) {
+            if (!u.partes) return ids.indexOf(llaveAt(u)) < 0;
+            // (2-dic-2026, pase 48 C2) un renglón desplegado: se quitan sus empresas atendidas (el sondeo lo vuelve a juntar o no)
+            u.partes = u.partes.filter(function (y) { return ids.indexOf(llaveAt(y)) < 0; });
+            // (revisión) cuántas EMPRESAS quedan: una empresa puede traer dos avisos («IVA de un mes cerrado cambió» de dos meses)
+            var emp = {}; u.partes.forEach(function (y) { emp[y.rfc || llaveAt(y)] = 1; });
+            u.n = u.partes.length; var ne = Object.keys(emp).length; u.quien = ne + (ne === 1 ? " empresa" : " empresas");
+            u.titulo = String(u.titulo || "").replace(/ · \d+ empresas?$/, " · " + u.quien);
+            return u.n > 0;
+        });
         d.rojo = Math.max(0, (d.rojo || 0) - (antes - d.urgentes.length));
     }
     // «Ya los atendí (n)»: los elegidos en el modo de selección («Atender…»). Un solo PIN si alguno es de un mes cerrado o declarado.
-    async function atenderVarios(b) {
+    // (2-dic-2026, pase 48 C2) cuales: los renglones a atender (el «Ya lo atendí» de una empresa de un renglón desplegado)
+    async function atenderVarios(b, cuales) {
         var d = actividad.datos;
-        var cuales = atendiblesDe(d ? (d.franja || d.urgentes || []) : []).filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
+        cuales = cuales || atendiblesDe(d ? (d.franja || d.urgentes || []) : []).filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
         if (!cuales.length) return;
         var ids = cuales.map(llaveAt);
         var respuesta = null;
@@ -2583,6 +2616,23 @@
         }
         var varios = e.target.closest("[data-av-atender-varios]");
         if (varios) { e.preventDefault(); e.stopPropagation(); if (!varios.disabled) atenderVarios(varios); return; }
+        // 2-dic-2026 (pase 48 C2): un renglón juntado se despliega; adentro, cada empresa con su «Ya lo atendí»
+        var desplegar = e.target.closest("[data-av-desplegar]");
+        if (desplegar) {
+            e.preventDefault(); e.stopPropagation();
+            var cl = desplegar.dataset.avDesplegar;
+            if (actividad.desplegados[cl]) delete actividad.desplegados[cl]; else actividad.desplegados[cl] = true;
+            pintarActividad();
+            var mismo = document.querySelector('[data-av-desplegar="' + CSS.escape(cl) + '"]'); if (mismo) mismo.focus({ preventScroll: true });
+            return;
+        }
+        var uno = e.target.closest("[data-av-atender-uno]");
+        if (uno) {
+            e.preventDefault(); e.stopPropagation();
+            var dd1 = actividad.datos, cual = atendiblesDe(dd1 ? (dd1.franja || dd1.urgentes || []) : []).filter(function (x) { return llaveAt(x) === uno.dataset.avAtenderUno; });
+            if (cual.length && !uno.disabled) atenderVarios(uno, cual);
+            return;
+        }
         var grupo = e.target.closest("[data-av-grupo]");
         if (grupo) { cargarGrupo(grupo.dataset.avGrupo); return; }
         if (e.target.closest("[data-av-volver]")) { volverAvisos(); return; }

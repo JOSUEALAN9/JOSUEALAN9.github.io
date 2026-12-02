@@ -2193,6 +2193,14 @@ a.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-av-urg--elegir:hover { background: rgb(var(--g-0)); }
 .fc-av-urg--elegir input { width: 16px; height: 16px; margin: 0; accent-color: rgb(var(--er-600)); cursor: pointer; }
 .fc-av-urg--fijo { padding-left: calc(var(--e-2) + 16px + var(--e-2)); opacity: .6; }
+/* 2-dic-2026 (pase 48 C2, el dueño: «me gusta más uno general; dándole se despliega»): el renglón juntado de «XML que el SAT no
+   encuentra» es un botón que se despliega (fc-plegar gira) y debajo van sus empresas con la raya de fc-bloque__filas; cada una con
+   su enlace y, a la derecha, su «Ya lo atendí» (el botón de texto de la franja). */
+button.fc-av-urg { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+button.fc-av-urg:hover { background: rgb(var(--g-0)); }
+.fc-av-urg-partes { display: grid; gap: 2px; min-width: 0; margin-top: 2px; }
+.fc-av-urg-parte { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--e-1); min-width: 0; }
+.fc-av-urg-parte .fc-av-urgente__mas { white-space: nowrap; }
 .fc-av-lista-atender { margin: 0 0 var(--e-2); padding-left: 18px; display: grid; gap: 4px; font-size: var(--t-13); font-weight: 600; overflow-wrap: anywhere; }
 .fc-av-tranquilo { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--e-3); font-size: var(--t-13); color: rgb(var(--g-600)); }
 .fc-av-tranquilo svg { width: 16px; height: 16px; flex: none; color: rgb(var(--ok-600)); }
