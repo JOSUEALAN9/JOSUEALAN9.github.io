@@ -143,6 +143,7 @@ function ponerFichaAlta(nombre) {
     if (nombre === "facturar" && document.getElementById("alta-tab-facturar").hidden) nombre = "general";
     document.querySelectorAll("[data-alta-ficha][role=tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.altaFicha === nombre)));
     document.querySelectorAll("[data-alta-panel]").forEach(p => { p.hidden = p.dataset.altaPanel !== nombre; });
+    ocultarContrasenas("modal-nuevo-cliente");
 }
 
 /* Con un .cer bueno el RFC queda fijo (sale del certificado); sin él, se escribe */
@@ -194,6 +195,7 @@ async function alElegirCer() {
 
 function abrirModalNuevoCliente() {
     if (sinConexion || soloLectura) return;
+    ocultarContrasenas("modal-nuevo-cliente");
     document.getElementById("alta-tab-obligaciones").hidden = !conIsn;
     document.getElementById("alta-tab-facturar").hidden = !conFacturar || !puedeGuardarEfirma;
     if (conFacturar && puedeGuardarEfirma) { llenarRegimenesAlta(); pintarManifiestoAlta(); }
@@ -353,9 +355,44 @@ function autorizaFicha() {
     return false;
 }
 
+/* 1-dic-2026 (el dueño, privacidad): al dar «ver» (el ojito) en una contraseña, el campo se quedaba VISIBLE para la siguiente
+   empresa: el botón alternaba password/texto y nadie lo regresaba (form.reset() borra el valor, no el tipo). Ahora cada
+   contraseña vuelve a estar oculta, y su ojito a «Mostrar contraseña», cada vez que su ventana se abre o se cierra (por
+   cualquier camino: ✕, Esc, guardar), al cambiar de pestaña dentro de ella, al elegir o cambiar un archivo (.cer, .key) y al
+   guardar. Vale para la e.firma, la contraseña del SAT (CIEC) y el sello digital, en el alta y en la ficha. */
+function ponerOjo(ojo, ver) {
+    const c = document.getElementById(ojo.dataset.ojo);
+    if (!c) return;
+    c.type = ver ? "text" : "password";
+    ojo.setAttribute("aria-pressed", String(!!ver));
+    ojo.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+    ojo.title = ver ? "Ocultar contraseña" : "Mostrar contraseña";
+}
+function ocultarContrasenas(raiz) {
+    ((typeof raiz === "string" ? document.getElementById(raiz) : raiz) || document).querySelectorAll("[data-ojo]").forEach(o => ponerOjo(o, false));
+}
+document.addEventListener("DOMContentLoaded", () => {
+    ["modal-nuevo-cliente", "modal-editar-cliente"].forEach(id => {
+        const m = document.getElementById(id);
+        if (!m) return;
+        ocultarContrasenas(m);
+        // se abre o se cierra (también con Esc, que le quita la clase desde barra.js)
+        if (window.MutationObserver) {
+            let abierta = m.classList.contains("modal-active");
+            new MutationObserver(() => {
+                const ahora = m.classList.contains("modal-active");
+                if (ahora !== abierta) { abierta = ahora; ocultarContrasenas(m); }
+            }).observe(m, { attributes: true, attributeFilter: ["class"] });
+        }
+        // se elige o se cambia un archivo de la e.firma o del sello
+        m.addEventListener("change", (e) => { if (e.target && e.target.type === "file") ocultarContrasenas(m); });
+    });
+});
+
 function cerrarModalNuevoCliente() {
     document.getElementById("modal-nuevo-cliente").classList.remove("modal-active");
     document.getElementById("form-nuevo-cliente").reset();
+    ocultarContrasenas("modal-nuevo-cliente");
     const zA = document.getElementById("alta-zona-efirma"); if (zA && zA._pintar) zA._pintar();
     errorAlta("");
 }
@@ -364,7 +401,7 @@ document.addEventListener("click", (e) => {
     const m = e.target.closest("[data-alta-ficha]");
     if (m) { ponerFichaAlta(m.dataset.altaFicha); return; }
     const ojo = e.target.closest("[data-ojo]");
-    if (ojo) { const c = document.getElementById(ojo.dataset.ojo); c.type = c.type === "password" ? "text" : "password"; }
+    if (ojo) { const c = document.getElementById(ojo.dataset.ojo); if (c) ponerOjo(ojo, c.type === "password"); }
 });
 document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("alta-cer").addEventListener("change", alElegirCer);
@@ -981,6 +1018,7 @@ let rfcEnEdicion = null;
 let fichaActual = "general";
 const FICHAS = ["general", "accesos", "avisos", "receptores", "xml", "obligaciones"];
 function ponerFicha(nombre) {
+    ocultarContrasenas("modal-editar-cliente");
     if (FICHAS.indexOf(nombre) === -1) nombre = "general";
     if (nombre === "obligaciones" && document.getElementById("tab-obligaciones").hidden) nombre = "general";
     if (nombre === "xml" && document.getElementById("tab-xml").hidden) nombre = "general";
@@ -1439,6 +1477,7 @@ function abrirModalEditar(rfc, ficha) {
     document.getElementById("editar-cer").value = "";
     document.getElementById("editar-key").value = "";
     document.getElementById("editar-password").value = "";
+    ocultarContrasenas("modal-editar-cliente");
     const zE = document.getElementById("editar-zona-efirma"); if (zE && zE._pintar) zE._pintar();
     pintarEfirmaFicha(cliente);
     pintarResumenFicha(cliente);
@@ -1704,6 +1743,7 @@ function pintarCiec(cliente) {
     document.getElementById("btn-olvidar-ciec").classList.toggle("hidden", !cliente.ciec_guardada);
     document.getElementById("btn-guardar-ciec").textContent = cliente.ciec_guardada ? "Cambiar" : "Guardar";
     const campo = document.querySelector("#editar-ciec input"); if (campo) campo.value = "";
+    ocultarContrasenas(caja);
     document.getElementById("editar-mensaje-ciec").classList.add("hidden");
 }
 
@@ -1747,6 +1787,7 @@ async function pintarCsd(cliente) {
     caja.hidden = !conFacturar || !puedeGuardarEfirma;
     if (caja.hidden) return;
     ["csd-cer", "csd-key", "csd-pass"].forEach(id => { document.getElementById(id).value = ""; });
+    ocultarContrasenas(caja);
     document.getElementById("editar-mensaje-csd").classList.add("hidden");
     const badge = document.getElementById("editar-estado-csd");
     badge.textContent = "Revisando…";
@@ -1980,12 +2021,13 @@ async function quitarCsd() {
 
 function cerrarModalEditar() {
     document.getElementById("modal-editar-cliente").classList.remove("modal-active");
+    ocultarContrasenas("modal-editar-cliente");
     rfcEnEdicion = null;
 }
 
 function toggleEditarPassword() {
-    const campo = document.getElementById("editar-password");
-    campo.type = campo.type === "password" ? "text" : "password";
+    const ojo = document.querySelector('[data-ojo="editar-password"]'), campo = document.getElementById("editar-password");
+    if (ojo) ponerOjo(ojo, campo.type === "password"); else campo.type = campo.type === "password" ? "text" : "password";
 }
 
 function mostrarMensajeEfirma(tipo, texto) {
@@ -2081,6 +2123,7 @@ async function guardarEfirma() {
         }
         mostrarMensajeEfirma("exito", confirmacion);
         document.getElementById("editar-password").value = "";
+        ocultarContrasenas("modal-editar-cliente");
         if (datos.automatico && datos.automatico.length) ofrecerDescargaAhora(rfcEnEdicion, (clientesCache.find(c => c.rfc === rfcEnEdicion) || {}).alias, datos.automatico);
         await cargarClientes();
         const actualizado = clientesCache.find(c => c.rfc === rfcEnEdicion);

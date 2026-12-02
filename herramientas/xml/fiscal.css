@@ -137,11 +137,18 @@ a.ca-uuid { font-weight: 500; }
 .fi-tarjeta span.fi-desglose { color: rgb(var(--g-600)); }
 .ca-otra-vez { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: rgb(var(--av-600)); background: rgb(var(--av-50)); border: 1px solid rgb(var(--av-200)); border-radius: 8px; padding: 3px 7px; }
 
-/* 24-nov-2026 (a2dec, D): «Ver todos los meses cerrados» (Configuración › Cierre de meses) */
-.fi-enlace { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--acento); cursor: pointer; text-decoration: underline; }
-/* 25-nov-2026, el dueño: el candado del mes ya no es un botón (se cierra en Configuración); el enlace solo a quien puede */
+/* 25-nov-2026, el dueño: el candado del mes ya no es un botón (se cierra en Configuración). 1-dic-2026 (pase 47): sin el
+   enlace a Configuración; la etiqueta dice el mes de la barra de arriba y si está cerrado o abierto */
 .fi-mes-estado { display: inline-flex; align-items: center; border: 1px solid rgb(var(--g-200)); background: rgb(var(--g-0)); border-radius: 10px; padding: 9px 12px;
                  font-size: 13px; font-weight: 700; color: rgb(var(--g-600)); white-space: nowrap; }
 .fi-mes-estado--cerrado { background: rgb(var(--g-100)); border-color: rgb(var(--g-300)); color: rgb(var(--g-800)); }
-.fi-mes-estado[hidden], .fi-cierres[hidden] { display: none; }
-.fi-cierres { font-size: 13px; white-space: nowrap; }
+.fi-mes-estado[hidden] { display: none; }
+.xml-pagina #contenido[hidden] { display: none !important; }
+/* Pase 47: de qué empresa es lo que se ve, solo donde la barra de arriba ya no enseña el nombre (menos de 900 px) */
+.fi-contexto { display: none; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: rgb(var(--g-700)); overflow-wrap: anywhere; }
+@media (max-width: 899px) { .fi-contexto:not([hidden]) { display: block; } }
+.ca-mes { order: 3; }
+/* (revisión) en Cancelaciones el mes es un botón que abre el selector de la barra de arriba */
+button.fi-mes-estado { font-family: inherit; cursor: pointer; }
+button.fi-mes-estado::after { content: "▾"; margin-left: 6px; font-size: 11px; color: rgb(var(--g-500)); }
+button.fi-mes-estado:hover, button.fi-mes-estado:focus-visible { border-color: rgb(var(--g-400)); color: rgb(var(--g-900)); }

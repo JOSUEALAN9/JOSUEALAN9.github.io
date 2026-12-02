@@ -1607,7 +1607,55 @@
         mostrarCambio(nombre, b.dataset.rfc || b.dataset.empresa || b.dataset.otra);
     }, true);
 
+    /* 1-dic-2026 (revisión del pase 47, parte C). «Ver como» es de solo lectura: el servidor no guarda la empresa ni el periodo
+       de la barra (contesta 403 «solo lectura»). Mientras Marcas fiscales y Cancelaciones traían su propio selector eso no les
+       estorbaba; desde que siguen a la barra, sin esto el administrador ya no podría ver ahí otra empresa ni otro mes de la
+       persona. Mientras dura «Ver como», lo que se elige en la barra vale en ESTA pestaña (sessionStorage) y no se manda al
+       servidor: a la persona no se le mueve nada. Al salir de «Ver como», o al ver como otra persona, se olvida. */
+    var LLAVE_VC = "fc-ver-como-barra";
+    function leerVerComo(p) {
+        try {
+            var x = JSON.parse(sessionStorage.getItem(LLAVE_VC) || "null");
+            return x && p && p.viendo_como && x.de === p.viendo_como.correo ? x : null;
+        } catch (e) { return null; }
+    }
+    function aplicarVerComo(p) {
+        if (!p || p._error) return p;
+        if (!p.viendo_como) { try { sessionStorage.removeItem(LLAVE_VC); } catch (e) { /* sin almacenamiento */ } return p; }
+        var x = leerVerComo(p);
+        if (x && "empresa" in x) p.empresa_activa = x.empresa;
+        if (x && "periodo" in x) p.periodo_activo = x.periodo;
+        return p;
+    }
+    function guardarVerComo(cambios) {
+        var x = leerVerComo(perfilActual) || { de: perfilActual.viendo_como.correo };
+        Object.keys(cambios).forEach(function (k) { x[k] = cambios[k]; });
+        try { sessionStorage.setItem(LLAVE_VC, JSON.stringify(x)); } catch (e) { /* sin almacenamiento: vale hasta salir de la página */ }
+    }
+    async function elegirEmpresaVerComo(rfc) {
+        var c = null, previa = perfilActual.empresa_activa;
+        if (rfc) {
+            if (clientesCache === null) {
+                try {
+                    var resp = await fetch(API + "/api/clientes", { credentials: "include" });
+                    if (resp.ok) clientesCache = await resp.json();
+                } catch (e) { /* sin red: abajo se dice */ }
+            }
+            c = (clientesCache || []).filter(function (x) { return x.rfc === rfc; })[0];
+            if (!c) { aviso("Esa empresa no está en el directorio de clientes de esta persona."); return; }
+        }
+        var e = c ? { rfc: c.rfc, alias: c.alias, razon_social: c.razon_social || null } : null;
+        guardarVerComo({ empresa: e });
+        perfilActual.empresa_activa = e;
+        promesaPerfil = Promise.resolve(perfilActual);
+        pintarEmpresa();
+        if (e && (!previa || previa.rfc !== e.rfc) && !cambio) mostrarCambio(e.alias || e.rfc, e.rfc);
+        else if (e) ponerTitulo(e.alias || e.rfc);
+        window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: e }));
+    }
+
     async function elegirEmpresa(rfc) {
+        if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc); }
         anotarEmpresaReciente(rfc);
         cerrarEmpresas();
         var previa = perfilActual && perfilActual.empresa_activa;
@@ -1868,6 +1916,14 @@
 
     async function elegirPeriodoGeneral(valor) {
         var periodo = valor && valor.indexOf("m:") === 0 ? valor.slice(2) : null;
+        if (perfilActual && perfilActual.viendo_como) {          // solo lectura: vale en esta pestaña y no se guarda (ver elegirEmpresa)
+            guardarVerComo({ periodo: periodo });
+            perfilActual.periodo_activo = periodo;
+            promesaPerfil = Promise.resolve(perfilActual);
+            pintarPeriodo();
+            window.dispatchEvent(new CustomEvent("fiscontable:periodo", { detail: periodo }));
+            return;
+        }
         try {
             var resp = await fetch(API + "/api/mi-perfil/periodo", {
                 method: "PUT", credentials: "include",
@@ -3708,7 +3764,7 @@
                         return { _error: "sesion" };
                     }
                     if (!resp.ok) return { _error: "servidor" };
-                    return await resp.json();
+                    return aplicarVerComo(await resp.json());          // en «Ver como», la empresa y el mes elegidos en esta pestaña
                 } catch (e) {
                     return { _error: "conexion" };
                 }
@@ -4722,8 +4778,14 @@
        ~10 min) es una dirección nueva, así baja el HTML nuevo y con él los ?v= nuevos. La marca se quita al cargar.
        La última versión publicada que se vio queda en este navegador: si después se abre otra página que el navegador tenía
        guardada de antes (con caché de 10 min pasaría al navegar), se vuelve a pedir sola, sin pantalla, UNA vez por página
-       y pestaña (si aun así llega vieja, no se insiste: sale el aviso normal). */
-    var VER = { publicada: 0, ultima: 0, pospuesta: 0, reloj: null, tecla: 0, tocados: [], capa: null };
+       y pestaña (si aun así llega vieja, no se insiste: sale el aviso normal).
+       1-dic-2026 (pase 47, el dueño: «con 3 pestañas abiertas salió solo en una»). En cuanto una pestaña sabe de la versión
+       nueva, lo saben las demás: además del evento «storage» de esa llave (que no llega si la llave ya traía ese número, ni
+       a una pestaña que el navegador tenía dormida), se avisa por un canal entre pestañas (BroadcastChannel «fc-version») y,
+       al volver a una pestaña (o al enfocarla), lo primero es mirar la llave, sin red y sin esperar el minuto entre
+       consultas. Cada pestaña muestra su aviso enseguida si está a la vista, o lo trae puesto al volver a ella, con las
+       mismas esperas de siempre (escribiendo, en curso, ventana abierta, pantalla bloqueada). */
+    var VER = { publicada: 0, ultima: 0, pospuesta: 0, reloj: null, tecla: 0, tocados: [], capa: null, canal: null, avisada: 0 };
     var VER_CADA = 5 * 60e3, VER_MIN = 60e3, VER_ESCRIBIENDO = 60e3, VER_POSPONER = 5 * 60e3, VER_LARGA = 10 * 60e3, LLAVE_VER = "fc-version-nueva";
     function versionActual() { return +((window.Fiscontable && window.Fiscontable.VERSION) || 0); }
     function irAVersion(v) {
@@ -4824,6 +4886,20 @@
         document.documentElement.classList.add("fc-version-abierta");
         setTimeout(function () { var b = document.getElementById("fc-vn-actualizar"); if (b) b.focus(); }, 50);
     }
+    // Lo que esta pestaña supo de otra (evento «storage», el canal entre pestañas o la llave al volver): si es más nueva que
+    // esta página, se muestra el aviso (o se espera, como siempre). No pregunta a la red.
+    function supeDeVersion(v) {
+        v = +v || 0;
+        if (!(v > versionActual())) return "igual";
+        if (v > VER.publicada) VER.publicada = v;
+        return intentarVersion();
+    }
+    // A las demás pestañas del navegador, una vez por versión (el evento «storage» solo sale cuando la llave cambia)
+    function avisarAPestanas(v) {
+        if (!VER.canal || !(v > VER.avisada)) return;
+        VER.avisada = v;
+        try { VER.canal.postMessage({ version: v }); } catch (e) { /* canal cerrado: queda la llave */ }
+    }
     function revisarVersion(ya) {
         if (!ya && (document.hidden || Date.now() - VER.ultima < VER_MIN)) return Promise.resolve("pronto");
         VER.ultima = Date.now();
@@ -4832,21 +4908,44 @@
             // Las demás pestañas (y las páginas que se abran después) se enteran sin preguntar
             if (+(leerLS(LLAVE_VER) || 0) !== v) ponerLS(LLAVE_VER, String(v));
             if (v <= versionActual()) return "igual";
+            avisarAPestanas(v);
             VER.publicada = Math.max(VER.publicada, v);
             return intentarVersion();
         });
+    }
+    // Al volver a la pestaña: primero lo que ya sabe el navegador (la llave), luego la consulta de siempre
+    function alVolverVersion() {
+        if (document.hidden) return;
+        supeDeVersion(Math.max(VER.publicada, +(leerLS(LLAVE_VER) || 0)));
+        revisarVersion(false);
     }
     // En un marco (ventana de Configuración, panel) el aviso lo da la página de arriba
     if (!enMarco) {
         setTimeout(function () { revisarVersion(true); }, VER_MIN);
         setInterval(function () { revisarVersion(false); }, VER_CADA);
-        document.addEventListener("visibilitychange", function () { if (!document.hidden) revisarVersion(false); });
-        window.addEventListener("focus", function () { revisarVersion(false); });
-        window.addEventListener("pageshow", function (e) { if (e.persisted) revisarVersion(true); });     // volvió con Atrás (página guardada)
-        window.addEventListener("storage", function (e) {
-            if (e.key !== LLAVE_VER || !(+e.newValue > VER.publicada) || !(+e.newValue > versionActual())) return;
-            VER.publicada = +e.newValue; intentarVersion();
+        document.addEventListener("visibilitychange", alVolverVersion);
+        window.addEventListener("focus", alVolverVersion);
+        var abrirCanalVersion = function () {
+            if (VER.canal) return;
+            try {
+                VER.canal = new BroadcastChannel("fc-version");
+                VER.canal.onmessage = function (e) { supeDeVersion(e.data && e.data.version); };
+            } catch (e) { VER.canal = null; }                       // navegador sin canal entre pestañas: quedan «storage» y la llave
+        };
+        window.addEventListener("pageshow", function (e) {                                                // volvió con Atrás (página guardada)
+            if (!e.persisted) return;
+            abrirCanalVersion();
+            supeDeVersion(+(leerLS(LLAVE_VER) || 0));
+            revisarVersion(true);
         });
+        // Al irse de la página el canal se cierra: abierto, algunos navegadores no guardan la página para «Atrás»
+        window.addEventListener("pagehide", function () {
+            if (!VER.canal) return;
+            try { VER.canal.close(); } catch (e) { /* ya cerrado */ }
+            VER.canal = null;
+        });
+        window.addEventListener("storage", function (e) { if (e.key === LLAVE_VER) supeDeVersion(e.newValue); });
+        abrirCanalVersion();
         // Para las pruebas de pantalla: revisa ya, sin esperar el minuto
         window.Fiscontable.revisarVersion = function () { return revisarVersion(true); };
     }

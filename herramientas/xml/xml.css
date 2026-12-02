@@ -405,6 +405,39 @@ details.xd-seccion .xd-grupo + .xd-grupo { margin-top: 12px; }
 .xd-meses li span { color: rgb(var(--g-700)); font-variant-numeric: tabular-nums; }
 .xd-vacio--error { border-color: rgb(var(--er-200, 254 202 202)); color: rgb(var(--er-600, 220 38 38)); }
 @media (max-width: 640px) { .xd-grupo header, .xd-grupo footer { padding-left: 14px; padding-right: 14px; } .xd-total { text-align: left; } .xd-ayuda { width: 100%; } }
+/* Pase 47 (1-dic-2026): varias de un jalón (casilla por grupo y barra de selección) y «Reglas de no duplicadas» */
+.xd-grupo header { align-items: flex-start; }
+.xd-grupo header > div:not(.xd-total) { flex: 1 1 220px; min-width: 0; }
+.xd-casilla { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: 2px -2px 0 -6px; border-radius: 8px; cursor: pointer; }
+.xd-casilla:hover { background: rgb(var(--g-100)); }
+.xd-casilla input, .xd-barra__todas input { width: 16px; height: 16px; accent-color: var(--acento, rgb(var(--ac-600))); cursor: pointer; }
+.xd-grupo--sel { border-color: var(--acento, rgb(var(--ac-600))); box-shadow: 0 0 0 1px var(--acento, rgb(var(--ac-600))); }
+.xd-barra { position: sticky; top: -8px; z-index: 2; box-shadow: 0 6px 12px -8px rgb(15 23 42 / .25); display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid rgb(var(--g-200));
+            border-radius: 12px; background: rgb(var(--g-50, 248 250 252)); font-size: 13px; color: rgb(var(--g-800, var(--g-700))); }
+/* la franja entre el encabezado de la ventana y la barra fija: tapada, para que no asome la tarjeta que pasa por detrás */
+.xd-barra::before { content: ""; position: absolute; left: -6px; right: -6px; bottom: 100%; height: 16px; background: rgb(var(--g-0)); pointer-events: none; }
+.xd-barra__todas { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.xd-barra .xd-ayuda { margin: 0; }
+.xd-barra .xml-btn--primario { padding: 7px 14px; font-size: 13px; }
+.xd-ayuda .xml-enlace { margin-left: 4px; }
+.xd-ayuda--ancha { max-width: none; margin: 0; font-size: 13px; }
+.xd-nota { margin: 0; padding: 10px 14px; border: 1px solid rgb(var(--ok-200)); background: rgb(var(--ok-50)); color: rgb(var(--ok-600)); border-radius: 12px; font-size: 13px; line-height: 1.45; }
+.xd-nota .xml-enlace { color: inherit; font-size: inherit; }
+.xd-reglas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.xd-regla { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) auto auto; align-items: center; gap: 6px 18px; padding: 12px 18px; border: 1px solid rgb(var(--g-200));
+            border-radius: 14px; background: rgb(var(--g-0)); font-size: 13px; }
+.xd-regla strong { display: block; font-size: 14px; color: rgb(var(--g-900)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xd-regla small { display: block; margin-top: 2px; font-size: 12px; color: rgb(var(--g-600)); }
+.xd-regla__quien { min-width: 0; }
+.xd-regla__que { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--g-700)); }
+.xd-regla__que small { display: inline; }
+#dlg-dup-reglas[hidden] { display: none; }
+@media (max-width: 640px) {
+    .xd-barra { padding: 10px 12px; }
+    .xd-regla { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; }
+    .xd-regla__quien, .xd-regla__que { grid-column: 1 / -1; }
+    .xd-regla .xd-total { text-align: left; }
+}
 
 /* ---------- La misma tabla abierta como «Recibos de nómina» o «Complementos de pago» (18-nov) ---------- */
 .xml-conc-vista { margin-left: 4px; max-width: 100%; overflow-x: auto; }

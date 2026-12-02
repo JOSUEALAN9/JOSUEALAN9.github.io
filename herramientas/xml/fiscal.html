@@ -25,25 +25,22 @@
             </div>
         </div>
         <div class="ctx">
-            <div class="xml-menu">
-                <button type="button" id="btn-empresa" class="ctx-campo" aria-haspopup="menu">
-                    <span class="ctx-campo__texto"><small id="empresa-etiqueta">Empresa</small><strong id="empresa-titulo">Elegir empresa</strong></span>
-                    <span class="ctx-campo__flecha" aria-hidden="true">▾</span>
-                </button>
-                <div id="menu-empresa" class="xml-menu__lista xml-menu__lista--otra" hidden></div>
-            </div>
-            <select id="sel-mes" class="isn-anio" aria-label="Mes"></select>
-            <select id="sel-anio" class="isn-anio" aria-label="Año"></select>
-            <!-- 25-nov-2026, el dueño: aquí ya no se cierra; se enseña el candado y, a quien puede, el enlace a Configuración -->
+            <!-- 1-dic-2026 (pase 47, el dueño: «quedarnos con lo que ya tenemos en otros módulos»): la empresa y el mes son los de
+                 la barra de arriba; aquí ya no hay selector propio. Y sin el enlace a Configuración («para que se vea más
+                 limpio»): solo se ve si el mes está cerrado o abierto (se cierra y se abre en Configuración › Cierre de meses). -->
             <span id="btn-candado" class="fi-mes-estado" role="status" hidden></span>
-            <button type="button" id="btn-cierres" class="fi-enlace fi-cierres" hidden>Cerrar o abrir en Configuración</button>
             <button type="button" id="btn-config" class="fi-config" title="Reglas de esta empresa: momento de cada impuesto, alcohol, reglas generales y aprendidas">⚙ Reglas</button>
         </div>
     </div>
 
+    <!-- En pantallas angostas la barra de arriba solo enseña íconos: aquí se lee de qué empresa es lo que se ve (no es un selector) -->
+    <p id="ctx-movil" class="fi-contexto" hidden></p>
     <div id="aviso" class="isn-aviso" hidden></div>
     <div id="avisos-cancel" class="fi-alertas" hidden></div>
     <div id="candado" class="fi-candado" hidden></div>
+    <div id="sin-contexto" class="ctx-vacio" hidden></div>
+
+    <div id="contenido">
     <p id="paquete" class="fi-paquete"></p>
 
     <div id="tarjetas" class="fi-tarjetas"></div>
@@ -76,6 +73,7 @@
         <p id="sin-filas" class="xml-vacio xml-vacio--tabla" hidden></p>
     </div>
     <p class="xml-pie">Casi todo se marca automáticamente y dice por qué. Para cambiar una, toca su casilla de ISR, IVA… Para cambiar varias a la vez, palomea sus casillas de la izquierda.</p>
+    </div>
 </main>
 
 <!-- ¿Cuenta o no? (una casilla o varias facturas) -->

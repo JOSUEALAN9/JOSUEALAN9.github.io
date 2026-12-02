@@ -330,6 +330,8 @@
         $("cf-seg-clave").addEventListener("click", function () {
             var f = $("cf-seg-clave-forma"); f.hidden = !f.hidden;
             if (!f.hidden && !campo) campo = Fiscontable.campoClave($("cf-seg-nueva"), { confirmar: true });
+            // 1-dic-2026 (privacidad): al esconder el formulario o volver a abrirlo, la contraseña queda oculta (si se dio «Ver»)
+            else if (campo && campo.ocultar) campo.ocultar();
         });
         $("cf-seg-clave-forma").addEventListener("submit", async function (e) {
             e.preventDefault();
@@ -338,6 +340,8 @@
             try {
                 await enviar("/api/mi-cuenta/clave", "PUT", { actual: ($("cf-seg-actual") || {}).value || null, nueva: campo.valor() });
                 msj.textContent = "✓ Contraseña guardada. Se cerraron tus otras sesiones."; msj.className = "cf-msj";
+                if (campo.limpiar) campo.limpiar();          // guardada: fuera de la pantalla y oculta
+                if ($("cf-seg-actual")) $("cf-seg-actual").value = "";
                 setTimeout(function () { pintarDeNuevo(); }, 1600);
             } catch (er) { msj.textContent = er.message; msj.className = "cf-msj cf-msj--mal"; }
         });

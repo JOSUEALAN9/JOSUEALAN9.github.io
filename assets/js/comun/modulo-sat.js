@@ -413,10 +413,19 @@
         // 19-nov-2026: la casilla de la autorización del titular (se esconde si esa empresa ya la tiene)
         autMsat = window.FcAutorizacion ? window.FcAutorizacion.montar("msat-autoriza", { rfc: elegido.rfc }) : null;
 
-        $("ver-password").addEventListener("click", function () {
-            var c = $("password");
-            c.type = c.type === "password" ? "text" : "password";
-        });
+        // 1-dic-2026 (el dueño, privacidad): el ojito dice su estado y la contraseña vuelve a ocultarse al elegir o cambiar un
+        // archivo de la e.firma (este formulario se arma de nuevo, oculto, cada vez que se elige una empresa)
+        var ponerOjo = function (ver) {
+            var c = $("password"), b = $("ver-password");
+            if (!c || !b) return;
+            c.type = ver ? "text" : "password";
+            b.setAttribute("aria-pressed", String(!!ver));
+            b.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+            b.title = ver ? "Ocultar contraseña" : "Mostrar contraseña";
+        };
+        ponerOjo(false);
+        $("ver-password").addEventListener("click", function () { ponerOjo($("password").type === "password"); });
+        ["cer", "key"].forEach(function (id) { if ($(id)) $(id).addEventListener("change", function () { ponerOjo(false); }); });
 
         // El RFC ya lo eligió el usuario en el paso 1, así que el .cer
         // ahora sirve para CONFIRMAR que corresponde. Antes el RFC salía

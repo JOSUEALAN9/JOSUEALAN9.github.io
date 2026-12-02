@@ -60,6 +60,7 @@
         $("dp-cargando").hidden = true;
         if (!datos.despacho) return pintarSin();
         pintar();
+        if (datos.aprueba && F.alVolver) F.alVolver(refrescarActividad, { cada: 120000 });      // «Conectado» no se queda viejo
     }
 
     function pintarSin() {
@@ -209,6 +210,30 @@
                     ruta: rutaFoto(m, "grande"), previa: fotos[m.correo + "|" + m.foto] || null, volverA: boton });
     }
 
+    /* 1-dic-2026 (pase 47, el dueño): junto a cada integrante, «Conectado» (pidió algo en los últimos 5 minutos) o «Última vez:
+       hoy 10:42 / ayer 18:05 / 28 nov» (o «Nunca ha entrado»), en hora del centro. El texto ya viene armado del servidor y
+       solo le llega al titular y a quien aprueba solicitudes; se pone al día al volver a la pestaña (ver abajo). */
+    function textoActividad(m) {
+        var a = m.actividad;
+        if (!a || !a.texto) return "";
+        return '<small class="dp-quien-act' + (a.conectado ? " dp-quien-act--conectado" : "") + '" data-actividad="' + esc(m.correo) + '">' + esc(a.texto) + "</small>";
+    }
+    async function refrescarActividad() {
+        if (!datos || !datos.despacho || !datos.aprueba || document.querySelector("dialog[open]")) return;
+        var r;
+        try { r = await pedir("/api/despacho"); } catch (e) { return; }
+        if (!r || !r.despacho || !datos) return;
+        (r.equipo || []).forEach(function (n) {
+            var m = miembroDe(n.correo);
+            if (!m) return;
+            m.actividad = n.actividad;
+            var el = [].filter.call($("dp-equipo").querySelectorAll("[data-actividad]"), function (x) { return x.dataset.actividad === n.correo; })[0];
+            if (!el || !n.actividad) return;
+            el.textContent = n.actividad.texto;
+            el.classList.toggle("dp-quien-act--conectado", !!n.actividad.conectado);
+        });
+    }
+
     function pintarEquipo() {
         var lista = datos.equipo;
         $("dp-n-equipo").textContent = lista.length + (lista.length === 1 ? " persona" : " personas");
@@ -219,7 +244,8 @@
                 '<span class="dp-quien"><strong>' + esc(m.nombre || m.correo) + (m.correo === datos.yo.correo ? " (tú)" : "") + "</strong>" +
                 // 25-nov-2026 (paquete dpe): quien no es titular no ve el resumen de permisos: sin el « · » suelto tras el correo
                 "<small>" + (m.nombre ? esc(m.correo) + (datos.titular ? " · " : "") : "") + (datos.titular ? esc(resumenPermisos(m)) : "") + "</small>" +
-                (datos.titular && textoMiEspacio(m) ? '<small class="dp-quien-me">' + esc(textoMiEspacio(m)) + "</small>" : "") + "</span>" +
+                (datos.titular && textoMiEspacio(m) ? '<small class="dp-quien-me">' + esc(textoMiEspacio(m)) + "</small>" : "") +
+                textoActividad(m) + "</span>" +
                 '<span class="dp-lado">' + estado + (datos.titular ? chipMiEspacio(m) : "") + '<span class="dp-etiqueta dp-etiqueta--' + esc(m.papel) + '">' + esc(m.nombre_papel) + "</span>" +
                 // 21-nov-2026 (auditoría M1): a quien se le venció el enlace de 72 h (o no le llegó) se le manda uno nuevo
                 (datos.titular && m.estado === "invitado" ? '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-reenviar="' + esc(m.correo) +

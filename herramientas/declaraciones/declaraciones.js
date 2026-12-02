@@ -49,10 +49,20 @@
     selDesde.addEventListener("change", function () { alCambiarAnios("desde"); });
     selHasta.addEventListener("change", function () { alCambiarAnios("hasta"); });
 
-    document.getElementById("ver-password").addEventListener("click", function () {
-        var c = document.getElementById("password");
-        c.type = c.type === "password" ? "text" : "password";
-        this.setAttribute("aria-label", c.type === "password" ? "Mostrar contraseña" : "Ocultar contraseña");
+    // 1-dic-2026 (el dueño, privacidad): si se dio «ver» a la contraseña de la e.firma, vuelve a ocultarse al elegir otra
+    // empresa, al limpiar, al elegir o cambiar el .cer o el .key y al mandar la petición (el campo es el mismo para todas)
+    function ponerOjo(ver) {
+        var c = document.getElementById("password"), b = document.getElementById("ver-password");
+        c.type = ver ? "text" : "password";
+        b.setAttribute("aria-pressed", String(!!ver));
+        b.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+        b.title = ver ? "Ocultar contraseña" : "Mostrar contraseña";
+    }
+    ponerOjo(false);
+    document.getElementById("ver-password").addEventListener("click", function () { ponerOjo(document.getElementById("password").type === "password"); });
+    ["cer", "key"].forEach(function (id) {
+        var x = document.getElementById(id);
+        if (x) x.addEventListener("change", function () { ponerOjo(false); });
     });
 
     function alerta(mensaje) {
@@ -80,6 +90,7 @@
 
     function alElegir(quien) {
         elegido = quien;
+        ponerOjo(false);
         sinAlerta();
         fEfirma.hidden = quien.efirmaGuardada;
         if (window.FcAutorizacion && !quien.efirmaGuardada) {        // 19-nov-2026: la autorización del titular
@@ -183,6 +194,7 @@
 
     function alLimpiar() {
         elegido = null;
+        ponerOjo(false);
         almacen = null;
         document.getElementById("btn-guardadas").hidden = true;
         fEfirma.hidden = true;
@@ -241,6 +253,7 @@
            (doble clic, u otra persona del despacho), la une a esa: no se lanzan dos robots al SAT por lo mismo. */
         btnBuscar.disabled = true;
         btnBuscar.textContent = "Pidiendo…";
+        ponerOjo(false);
         try {
             var resp = await fetch(API + ruta, { method: "POST", credentials: "include", body: cuerpo });
             if (!resp.ok) { alerta(await leerError(resp)); return; }
