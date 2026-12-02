@@ -208,7 +208,9 @@
 
     /* ================================================================ sesión del portal */
     // Como en Mi Admin: se entra una vez y las siguientes búsquedas del mismo RFC (emitidas o
-    // recibidas) usan esa sesión, sin contraseña ni captcha, hasta "Cerrar sesión" o 30 min sin uso.
+    // recibidas) usan esa sesión, sin contraseña ni captcha, hasta "Cerrar sesión" o 13 min sin uso (2-dic-2026, pase 48 A4;
+    // antes 30). (A4) Si otra persona de la cuenta ya tiene abierta una sesión con esta empresa, el servidor la da como
+    // «compartida»: tu búsqueda se atiende ahí (sin contraseña ni captcha) y «Cerrar sesión» no es tuyo.
 
     function sesionUsable() {
         var s = E.sesion;
@@ -219,7 +221,7 @@
         var q = E.elegido, s = E.sesion || {}, caja = $("sesion-portal");
         var portal = E.modo === "portal" && !!q;
         var mia = portal && (s.abierta || s.entrando) && s.rfc === q.rfc;
-        var otro = portal && s.abierta && s.rfc !== q.rfc;
+        var otro = portal && s.abierta && s.rfc !== q.rfc && !s.compartida;
         caja.hidden = !(mia || otro);
         if (caja.hidden) return;
         caja.className = "dm-sesion" + (s.entrando ? " dm-sesion--entrando" : "") + (otro ? " dm-sesion--otro" : "");
@@ -231,6 +233,10 @@
         if (otro) {
             texto = "Sesión iniciada en el SAT con otra empresa (" + s.rfc + ").";
             detalle = "Es de tu búsqueda anterior. Al buscar con esta empresa, la sesión cambia sola.";
+        } else if (s.compartida) {
+            // 2-dic-2026 (pase 48 A4): la abrió otra persona de tu despacho con esta empresa; no se dice quién
+            texto = s.entrando ? "Iniciando sesión en el SAT con esta empresa…" : "Sesión iniciada en el SAT con esta empresa.";
+            detalle = "La abrió alguien de tu despacho. Tu búsqueda la usa sin contraseña ni captcha; se cierra sola tras 13 min sin uso.";
         } else if (s.entrando) texto = "Iniciando sesión en el SAT…";
         else {
             texto = "Sesión iniciada en el SAT.";
@@ -238,7 +244,7 @@
         }
         $("sesion-texto").textContent = texto;
         caja.title = detalle;
-        $("sesion-cerrar").hidden = !s.abierta;
+        $("sesion-cerrar").hidden = !s.abierta || !!s.compartida;
         if (mia && s.abierta) {                          // no hace falta volver a entrar
             $("acceso-portal").hidden = true;
             $("campos-ciec").hidden = true;
@@ -248,7 +254,8 @@
 
     async function cargarSesion() {
         if (E.modo !== "portal") return;
-        try { E.sesion = await api("/api/descarga-xml/portal/sesion"); }
+        // (A4) con la empresa elegida: si alguien de tu despacho ya tiene abierta una sesión con ella, se usa esa
+        try { E.sesion = await api("/api/descarga-xml/portal/sesion" + (E.elegido ? "?rfc=" + encodeURIComponent(E.elegido.rfc) : "")); }
         catch (e) { E.sesion = { abierta: false, entrando: false }; }
         pintarAcceso();
     }
@@ -751,8 +758,10 @@
             irASolicitudes();                 // la solicitud nueva queda a la vista en la tabla de abajo
             if (E.modo === "portal") cargarSesion();
             // 2-dic-2026 (pase 48): sin lugar en el servidor (o con tu otra búsqueda en curso) queda «En fila» y empieza sola
+            // 2-dic-2026 (pase 48 A4): esa misma búsqueda ya iba en tu despacho: te unimos a ella (no se pide dos veces al SAT)
             toast(E.modo === "portal"
-                ? (respuesta && respuesta.en_fila ? "Quedó en fila: empieza sola en cuanto haya lugar."
+                ? (respuesta && respuesta.unido ? respuesta.aviso
+                   : respuesta && respuesta.en_fila ? "Quedó en fila: empieza sola en cuanto haya lugar."
                    : conSesion ? "Buscando con la sesión abierta del portal…"
                    : E.acceso === "ciec" ? "Entrando al portal… en un momento te pide el captcha." : "Entrando al portal con la e.firma…")
                 : cuerpos.length > 1 ? "Se enviaron dos solicitudes al SAT: emitidas y recibidas." : "Solicitud enviada al SAT.", "Ver solicitudes", irASolicitudes);
@@ -892,7 +901,10 @@
                     var a = "";
                     if (x.estado === "captcha" && x.tuya !== false) a += '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-captcha="' + esc(x.id) + '">Escribir el captcha</button>';
                     if (x.estado === "completado") a += '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-ver="' + esc(x.id) + '">Ver resultados</button>';
-                    if (ACTIVOS.indexOf(x.estado) >= 0) a += '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-detener="' + esc(x.id) + '">Detener</button>';
+                    // 2-dic-2026 (pase 48 A4): la del portal la detiene solo quien la pidió (quien se unió a ella no la corta).
+                    // (revisión) Solo las del portal: la solicitud del web service de alguien del despacho se sigue pudiendo
+                    // detener como antes (el servidor solo lo impide en las del portal).
+                    if (ACTIVOS.indexOf(x.estado) >= 0 && (x.tuya !== false || x.origen !== "portal")) a += '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-detener="' + esc(x.id) + '">Detener</button>';
                     return '<span class="dm-sol__acciones">' + a + "</span>";
                 }
                 return null;
@@ -915,10 +927,13 @@
         tablaSolicitudes().ponerDatos(E.solicitudes.map(function (s) {
             var activa = ACTIVOS.indexOf(s.estado) >= 0;
             var detalle = enFila(activa ? (s.progreso || s.mensaje || "") : (s.mensaje || ""));
+            var enFilaYa = enFilaAhora(s, detalle);
+            // 2-dic-2026 (pase 48 A4): como en Declaraciones, la que ya iba y a la que te uniste
+            if (activa && s.unido) detalle = "Te uniste a esta búsqueda: la pidió alguien de tu despacho. " + detalle;
             if (s.estado === "descargando" && s.origen !== "portal" && s.paquetes) {
                 detalle = "Paquete " + Math.min(s.paquetes_bajados + 1, s.paquetes) + " de " + s.paquetes + ". " + detalle;
             }
-            return Object.assign({}, s, { que: descripcion(s), origen_txt: origenTexto(s), estado_txt: enFilaAhora(s, detalle) ? "En fila" : (ESTADO_TXT[s.estado] || s.estado), avance: detalle,
+            return Object.assign({}, s, { que: descripcion(s), origen_txt: origenTexto(s), estado_txt: enFilaYa ? "En fila" : (ESTADO_TXT[s.estado] || s.estado), avance: detalle,
                                           grupo: activa ? "curso" : s.estado === "completado" ? "listas" : "otras" });
         }));
     }
