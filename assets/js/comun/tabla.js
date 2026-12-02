@@ -21,6 +21,11 @@
  *                          o.alAbrirPanel(caja) se avisa al abrir el panel (1-dic-2026: «Hojas del reporte completo» de
  *                          Conciliación)
  *
+ *   Filas hijas (2-dic-2026, pase 48 G: Listas del SAT «Por proveedor»): una fila con f._padre = la clave (claveFila) de otra
+ *   va siempre debajo de ella (al ordenar por columna se ordenan las de arriba y cada una arrastra a sus hijas), sin casilla, y
+ *   no cuenta en el pie (ni en «Total (n)» ni en las sumas). Opcional o.totalDe(fila, clave): lo que esa fila suma en el pie
+ *   (si no, su valor tal cual).
+ *
  *   FCTabla.menuVistas({boton, menu, etiqueta, tabla, listar, guardar, borrar})
  *       Menú "Vista ▾": la vista «Fiscontable» (la que viene puesta), vistas guardadas, ★ predeterminada.
  *       24-nov-2026 (decisión A.6 del dueño, 23-nov): nada se llama «de fábrica» en los menús de vistas.
@@ -82,16 +87,24 @@
             }).filter(Boolean);
         }
 
+        function esHija(f) { return f._padre !== undefined && f._padre !== null; }
         function ordenar() {
             if (!T.orden.clave) return;
             var k = T.orden.clave, d = T.orden.dir, tipo = (colPorClave(k) || {}).tipo;
-            T.datos.sort(function (a, b) {
+            function cmp(a, b) {
                 var x = a[k], y = b[k];
                 if (x == null || x === "") return 1;
                 if (y == null || y === "") return -1;
                 if (tipo === "moneda" || tipo === "numero") return (x - y) * d;
                 return String(x).localeCompare(String(y), "es") * d;
-            });
+            }
+            if (!T.datos.some(esHija)) { T.datos.sort(cmp); return; }
+            // (pase 48 G) se ordenan las de arriba; cada hija vuelve debajo de su fila, en su orden
+            var hijas = {}, arriba = [];
+            T.datos.forEach(function (f) { if (esHija(f)) (hijas[f._padre] = hijas[f._padre] || []).push(f); else arriba.push(f); });
+            arriba.sort(cmp);
+            T.datos = [];
+            arriba.forEach(function (f) { T.datos.push(f); (hijas[f[claveFila]] || []).forEach(function (h) { T.datos.push(h); }); });
         }
 
         function celda(c, f, fija) {
@@ -117,13 +130,13 @@
             return "<td" + (clase ? ' class="' + clase.trim() + '"' : "") + estiloFija + (txt.length > 18 ? ' title="' + esc(txt) + '"' : "") + ">" + html + "</td>";
         }
 
-        function contar() { var s = new Set(); T.datos.forEach(function (f) { s.add(f[claveFila]); }); return s.size; }
+        function contar() { var s = new Set(); T.datos.forEach(function (f) { if (!esHija(f)) s.add(f[claveFila]); }); return s.size; }
 
         function pintar() {
             var cols = visibles();
             colgroup.innerHTML = '<col style="width:36px">' + cols.map(function (c) { return '<col style="width:' + c.ancho + 'px">'; }).join("");
             tabla.style.width = (36 + cols.reduce(function (s, c) { return s + c.ancho; }, 0)) + "px";
-            var todas = T.datos.length > 0 && T.datos.every(function (f) { return T.seleccion.has(f[claveFila]); });
+            var todas = T.datos.length > 0 && T.datos.every(function (f) { return esHija(f) || T.seleccion.has(f[claveFila]); });
             thead.innerHTML = "<tr>" +
                 '<th class="xml-check xml-fija" style="left:0"><input type="checkbox" data-todas' + (todas ? " checked" : "") + ' title="Seleccionar todo lo filtrado"></th>' +
                 cols.map(function (c, i) {
@@ -137,7 +150,7 @@
                 if (i === 0) return '<td class="xml-fija xml-fija--ultima" style="left:36px">Total (' + contar() + ")</td>";
                 if (c.tipo !== "moneda" || c.sinTotal) return "<td></td>";
                 var s = 0;
-                for (var j = 0; j < T.datos.length; j++) s += T.datos[j][c.clave] || 0;
+                for (var j = 0; j < T.datos.length; j++) if (!esHija(T.datos[j])) s += (o.totalDe ? o.totalDe(T.datos[j], c.clave) : T.datos[j][c.clave]) || 0;
                 return '<td class="xml-num' + (s < -0.005 ? " fc-negativo" : "") + '">' + fmtMoneda.format(s) + "</td>";
             }).join("") + "</tr>" : "";
             vacio.hidden = T.datos.length > 0;
@@ -155,11 +168,11 @@
             var h = [];
             if (inicio > 0) h.push('<tr aria-hidden="true" style="height:' + (inicio * alto) + 'px"><td colspan="' + (cols.length + 1) + '" style="padding:0;border:0"></td></tr>');
             for (var i = inicio; i < fin; i++) {
-                var f = T.datos[i], sel = T.seleccion.has(f[claveFila]);
+                var f = T.datos[i], hija = esHija(f), sel = !hija && T.seleccion.has(f[claveFila]);
                 var extra = o.claseFila ? o.claseFila(f) : "";
                 var clases = (sel ? "xml-sel " : "") + (extra || "");
                 h.push('<tr data-i="' + i + '"' + (o.alClic ? ' tabindex="0"' : "") + (clases.trim() ? ' class="' + clases.trim() + '"' : "") + ">" +
-                    '<td class="xml-check xml-fija" style="left:0"><input type="checkbox" data-sel="' + i + '"' + (sel ? " checked" : "") + "></td>" +
+                    '<td class="xml-check xml-fija" style="left:0">' + (hija ? "" : '<input type="checkbox" data-sel="' + i + '"' + (sel ? " checked" : "") + ">") + "</td>" +
                     cols.map(function (c, j) { return celda(c, f, j === 0); }).join("") + "</tr>");
             }
             if (fin < T.datos.length) h.push('<tr aria-hidden="true" style="height:' + ((T.datos.length - fin) * alto) + 'px"><td colspan="' + (cols.length + 1) + '" style="padding:0;border:0"></td></tr>');
@@ -229,7 +242,7 @@
             if (e.target.closest("[data-asa]")) return;
             if (e.target.matches("[data-todas]")) {
                 var marcar = e.target.checked;
-                T.datos.forEach(function (f) { if (marcar) T.seleccion.add(f[claveFila]); else T.seleccion.delete(f[claveFila]); });
+                T.datos.forEach(function (f) { if (esHija(f)) return; if (marcar) T.seleccion.add(f[claveFila]); else T.seleccion.delete(f[claveFila]); });
                 pintarFilas(true); avisarSeleccion();
                 return;
             }
@@ -410,9 +423,13 @@
                                                                con lo que se ve: columnas en su orden, filtros, búsqueda o solo lo
                                                                marcado; en la barra sale un solo botón «Descargar Excel»
            vacio: { titulo, texto }, extra: [elementos que van junto a los botones]
+           armar: function (filtradas) { return filas },   2-dic-2026 (pase 48 G): el buscador y los filtros van sobre los datos
+                                                           (los CFDI) y esto arma lo que se ve (un renglón por proveedor y, abajo,
+                                                           sus hijas: ver «Filas hijas» arriba); alFiltrar recibe lo filtrado
+           totalDe: function (fila, clave) { return número }   lo que suma esa fila en el pie (ver arriba)
        });
        t.ponerDatos(filas)  t.cargando()  t.error(mensaje, reintentar)  t.visibles()  t.filtrar(clave, valor)  t.tabla
-       t.quitarSeleccion()   alClic(fila, filasVisibles, evento) */
+       t.quitarSeleccion()   alClic(fila, filasVisibles, evento)   t.estadoFiltros() / t.ponerFiltros(x) (pase 48 G) */
     function estandar(o) {
         var raiz = o.contenedor;
         var F = { datos: [], buscar: "", filtros: {}, rapido: null };
@@ -443,7 +460,7 @@
 
         var tabla = crear({
             caja: caja, id: o.id, catalogo: o.catalogo, predeterminadas: o.predeterminadas, sellos: o.sellos, etiquetas: o.etiquetas, anchoClave: o.anchoClave,
-            claveFila: o.claveFila, celda: o.celda, claseFila: o.claseFila, alSeleccionar: o.alSeleccionar, ligaFila: o.ligaFila,
+            claveFila: o.claveFila, celda: o.celda, claseFila: o.claseFila, alSeleccionar: o.alSeleccionar, ligaFila: o.ligaFila, totalDe: o.totalDe,
             alClic: o.alClic ? function (f, ev) { o.alClic(f, tabla.filas(), ev); } : null,
             alCambiarColumnas: function () { vistas.pintar(); }
         });
@@ -524,7 +541,7 @@
                 estado.innerHTML = '<div class="ui-vacio">' + Fiscontable.icono("documento") + "<b>" + esc(o.vacio.titulo || "Sin datos") + "</b><span>" + esc(o.vacio.texto || "") + "</span></div>";
                 estado.hidden = false; caja.hidden = true;
             }
-            tabla.ponerFilas(vis);
+            tabla.ponerFilas(o.armar ? o.armar(vis) : vis);       // (pase 48 G) o.armar: de lo filtrado, las filas que se ven (agrupadas)
             pintarRapidos(); pintarChips(); if (menuF && !menuF.hidden) pintarMenuFiltros();
             var bx = q("[data-fct=descargar]") || q(".fct-excel-unico");
             if (bx && !bx.dataset.ocupado) { bx.disabled = !vis.length; bx.title = vis.length ? "Como ves la tabla: sus columnas, tus filtros o lo marcado" : "No hay renglones que descargar"; }
@@ -643,6 +660,12 @@
             filtrar: function (clave, valor) { if (valor === null || valor === "") delete F.filtros[clave]; else F.filtros[clave] = String(valor); aplicar(); },
             rapido: function (valor) { F.rapido = valor === null ? null : String(valor); aplicar(); },
             limpiar: function () { F.filtros = {}; F.rapido = null; F.buscar = ""; if (bus) bus.value = ""; },
+            // 2-dic-2026 (pase 48 G): pasar la búsqueda y los filtros a otra tabla de la misma pantalla (sin repintar)
+            estadoFiltros: function () { return { buscar: F.buscar, texto: bus ? bus.value : "", filtros: Object.assign({}, F.filtros), rapido: F.rapido }; },
+            ponerFiltros: function (x) {
+                x = x || {}; F.buscar = x.buscar || ""; F.rapido = x.rapido === undefined ? null : x.rapido;
+                F.filtros = Object.assign({}, x.filtros || {}); if (bus) bus.value = x.texto || "";
+            },
             exportar: function () { return exportar(); },
             quitarSeleccion: function () { tabla.seleccion.clear(); aplicar(); if (o.alSeleccionar) o.alSeleccionar(tabla.seleccion); },
             cargando: function (texto) {

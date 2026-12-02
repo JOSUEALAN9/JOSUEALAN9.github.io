@@ -97,3 +97,18 @@
 .ls-fechas__aviso { color: rgb(var(--er-600)) !important; font-weight: 700; }
 .ls-actualizacion { flex-wrap: wrap; justify-content: flex-end; }
 .mod-pagina [hidden], .xml-pagina [hidden] { display: none !important; }
+
+/* 2-dic-2026 (pase 48 G): «Por proveedor». El renglón del proveedor lleva la flecha de los grupos (fc-docs-grupo__flecha, de
+   common.css) y sus CFDI desplegados van abajo, con sangría y fondo tenue */
+.ls-grupo td { font-weight: 600; }
+.ls-grupo__nombre { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; }
+.ls-grupo__nombre b { overflow: hidden; text-overflow: ellipsis; }
+.ls-grupo--abierto .fc-docs-grupo__flecha { transform: rotate(45deg); }
+.xml-tabla tbody tr.ls-fila--hija td { background: rgb(var(--g-50)); font-weight: 400; }
+.xml-tabla tbody tr.ls-fila--hija:hover td { background: rgb(var(--ac-50)); }
+.ls-hija { padding-left: 18px; color: rgb(var(--g-700)); }
+.ls-fila--cancelada .ls-hija { color: rgb(var(--g-500)); }
+.ls-sin-tc { display: block; text-align: right; font-size: 11.5px; font-weight: 700; color: rgb(var(--av-600)); }   /* (revisión) a la derecha, como los importes */
+.ls-nota-pesos { color: rgb(var(--g-500)); }
+.ls-nota-pesos--aviso { color: rgb(var(--av-600)); font-weight: 600; }
+#tabla-prov .ls-sellos { cursor: zoom-in; }
