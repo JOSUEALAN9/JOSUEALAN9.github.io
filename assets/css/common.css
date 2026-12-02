@@ -1368,6 +1368,12 @@ html:has(dialog.fc-modal[open]) body { overflow: hidden; }
     border: 1px solid var(--linea); border-radius: var(--radio-chico); image-rendering: auto; }
 .fc-captcha .fc-captcha__texto { text-transform: none; letter-spacing: .08em; font-size: 16px; }
 .fc-captcha__error { font-size: 12.5px; line-height: 1.45; color: rgb(var(--er-600)); margin-top: -8px; }
+/* ---------- CIEC de respaldo: «Intentar con contraseña (pide captcha)» (assets/js/comun/con-contrasena.js; 2-dic-2026, pase 48 D).
+   La ventana «Con contraseña» no tiene estilos propios: fc-modal, campo, ficha__nota, fc-enlace-chico y fc-captcha__error. ---------- */
+.fc-ciec-respaldo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 13px;
+    line-height: 1.45; color: rgb(var(--av-600)); }
+.fc-ciec-respaldo[hidden] { display: none !important; }
+.fc-ciec-respaldo__texto { flex: 1 1 220px; min-width: 0; }
 
 /* ---------- importar clientes desde XML (componente común) ---------- */
 .fc-ic-fuentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }

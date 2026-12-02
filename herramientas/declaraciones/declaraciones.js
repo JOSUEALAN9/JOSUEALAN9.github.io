@@ -272,6 +272,74 @@
         }
     }
 
+    /* -------------------------------------------------- 2-dic-2026 (pase 48 D): con la contraseña del SAT (CIEC) */
+    async function ciecGuardada(rfc) {
+        try {
+            var r = await fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/efirma-estado", { credentials: "include" });
+            return r.ok ? !!(await r.json()).ciec_guardada : false;
+        } catch (e) { return false; }
+    }
+
+    async function buscarCiec(quien, info) {
+        sinAlerta();
+        quien = quien || (elegido ? { rfc: elegido.rfc, alias: elegido.alias || "" } : null);
+        if (!quien || !window.FcConContrasena) { alerta("Primero indica de quién es el trabajo."); return; }
+        var portales = [];
+        if (document.getElementById("portal-nuevo").checked) portales.push("nuevo");
+        if (document.getElementById("portal-antiguo").checked) portales.push("antiguo");
+        if (!portales.length) { alerta("Marca al menos un portal del SAT."); return; }
+        var anios = aniosElegidos();
+        if (anios.hasta - anios.desde + 1 > MAX_ANIOS) { alerta("Elige hasta " + MAX_ANIOS + " años por búsqueda."); return; }
+        var guardada = info ? !!info.ciec_guardada : await ciecGuardada(quien.rfc);
+        var textoAnios = anios.desde === anios.hasta ? String(anios.desde) : anios.desde + "–" + anios.hasta;
+        FcConContrasena.abrir({
+            rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Declaraciones " + textoAnios, guardada: guardada,
+            nota: "El SAT pide un captcha: te lo enseñamos aquí. Se buscan y bajan los acuses, como con la e.firma; no se presenta nada.",
+            enviar: async function (ciec) {
+                var d = await FcConContrasena.pedir("/api/declaraciones/ciec", { rfc: quien.rfc, ejercicio: String(anios.desde),
+                    ejercicio_hasta: anios.hasta !== anios.desde ? String(anios.hasta) : "", portales: portales,
+                    forzar: document.getElementById("forzar").checked, ciec: ciec });
+                seguir(d.job_id, { job_id: d.job_id, rfc: quien.rfc, alias: quien.alias, anios: textoAnios, estado: "corriendo",
+                                   progreso: "Abriendo el SAT…", propia: true, puede_detener: true });
+                if (d.aviso) avisoBreve(d.aviso);
+                Fiscontable.refrescarDescargas();
+                return [d.job_id];
+            }
+        });
+    }
+    document.getElementById("btn-buscar-ciec").addEventListener("click", function () { buscarCiec(null, null); });
+
+    /* La DIOT con contraseña: SOLO consultar (los acuses del año de «Impresión de acuse» que falten). Presentar la DIOT sigue
+       con la e.firma, la vista previa y el PIN (botón «DIOT en ceros»). */
+    async function diotCiec() {
+        sinAlerta();
+        if (!elegido || !window.FcConContrasena) { alerta("Primero indica de quién es el trabajo."); return; }
+        var quien = { rfc: elegido.rfc, alias: elegido.alias || "" }, anio = aniosElegidos().hasta;
+        var guardada = await ciecGuardada(quien.rfc);
+        FcConContrasena.abrir({
+            rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Acuses de la DIOT " + anio, guardada: guardada,
+            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
+            enviar: async function (ciec) {
+                var d = await FcConContrasena.pedir("/api/declaraciones/diot/ciec", { rfc: quien.rfc, ejercicio: anio, acuses: true, ciec: ciec });
+                return [d.job_id];
+            },
+            alEmpezar: function (jobs) {
+                avisoBreve("Consultando la DIOT de " + (quien.alias || quien.rfc) + " con la contraseña. Escribe el captcha cuando aparezca.");
+                var reloj = setInterval(async function () {
+                    try {
+                        var r = await fetch(API + "/api/trabajos/" + encodeURIComponent(jobs[0]), { credentials: "include" });
+                        var t = r.ok ? await r.json() : { estado: "error", mensaje_error: await leerError(r) };
+                        if (t.estado === "procesando") return;
+                        clearInterval(reloj);
+                        if (t.estado === "completado") { avisoBreve(t.progreso || "Listo."); if (elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc); }
+                        else if (t.estado !== "cancelado") alerta(t.mensaje_error || "No se pudo consultar la DIOT con la contraseña.");
+                    } catch (e) { clearInterval(reloj); }
+                }, 3000);
+            }
+        });
+    }
+    document.getElementById("btn-diot-ciec").addEventListener("click", diotCiec);
+
     // Una línea que dice qué pasó con lo que se acaba de pedir (y se va sola); los errores siguen en la alerta de arriba
     var relojAviso = null;
     function avisoBreve(texto) {
@@ -434,6 +502,14 @@
             v.type = "button"; v.textContent = "Ver las de " + (b.alias || b.rfc);
             v.addEventListener("click", function () { verResultado(b, v); });
             caja.appendChild(v);
+        }
+        if (!bien && b.estado !== "cancelado" && window.FcConContrasena) {
+            // 2-dic-2026 (pase 48 D): si fue la e.firma (no está, vencida, revocada o el SAT la rechazó), se ofrece la contraseña
+            var resp = document.createElement("div");
+            resp.className = "fc-ciec-respaldo"; resp.hidden = true;
+            FcConContrasena.respaldo(resp, { rfc: b.rfc, tramite: "declaraciones", texto: b.mensaje_error || b.progreso || "",
+                abrir: function (info) { buscarCiec({ rfc: b.rfc, alias: b.alias || "" }, info); } });
+            caja.appendChild(resp);
         }
         var x = document.createElement("button");
         x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Cerrar aviso"); x.style.textDecoration = "none";

@@ -170,11 +170,15 @@
                     <button type="button" role="menuitem" data-leer="facturas,nomina_patron"><b>Facturas y nómina</b><small>Los dos visores</small></button>
                     <button type="button" role="menuitem" data-leer="facturas"><b>Solo facturas</b><small>Emitidas y recibidas · varios minutos</small></button>
                     <button type="button" role="menuitem" data-leer="nomina_patron"><b>Solo nómina</b><small>Nómina del patrón · segundos</small></button>
+                    <!-- 2-dic-2026 (pase 48 D): con la contraseña del SAT (un visor a la vez; pide captcha) -->
+                    <button type="button" role="menuitem" data-leer-ciec="facturas"><b>Facturas con contraseña</b><small>Sin e.firma · pide captcha</small></button>
+                    <button type="button" role="menuitem" data-leer-ciec="nomina_patron"><b>Nómina con contraseña</b><small>Sin e.firma · pide captcha</small></button>
                 </div>
             </div>
         </div>
     </div>
     <p id="vn-estado" class="vn-estado" role="status"></p>
+    <div class="fc-ciec-respaldo" id="vn-respaldo" hidden></div>
 
     <div id="vi-sin" class="ctx-vacio" hidden></div>
     <div id="vi-cuerpo" hidden>
@@ -224,6 +228,8 @@
 
 <script src="/assets/js/comun/tabla.js?v=202612012104"></script>
 <script src="/herramientas/visores/visores.js?v=202612012104"></script>
+<script src="/assets/js/comun/captcha.js?v=202612012104"></script>
+<script src="/assets/js/comun/con-contrasena.js?v=202612012104"></script>
 <script src="/herramientas/visores/visores-sat.js?v=202612012104"></script>
 <script src="/herramientas/visores/visores-panel.js?v=202612012104"></script>
 </body>

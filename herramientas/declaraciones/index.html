@@ -105,6 +105,9 @@
         <p class="ficha__nota" id="nota-anios" style="margin-top:4px" hidden>Hasta 10 años. Se entra una sola vez a cada portal del SAT y se recorren los años. Los años de hace dos o más que ya se revisaron completos en los últimos 30 días no se vuelven a buscar; para revisarlos en el SAT, búscalos de un solo año.</p>
 
         <button type="button" id="btn-buscar" class="boton-principal">Buscar y descargar</button>
+        <!-- 2-dic-2026 (pase 48 D): la misma búsqueda con la contraseña del SAT (pide captcha) -->
+        <p class="ficha__nota" style="margin-top:10px">¿Sin e.firma o no entra? <button type="button" class="fc-enlace-chico" id="btn-buscar-ciec">Buscar con contraseña (pide captcha)</button>
+            · <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT con contraseña</button></p>
 
         <div id="resultado" hidden></div>
     </section>
@@ -116,6 +119,8 @@
 <script src="/assets/js/comun/paso-cliente.js?v=202612012104"></script>
 <script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
 <script src="/assets/js/comun/documentos-guardados.js?v=202612012104"></script>
+<script src="/assets/js/comun/captcha.js?v=202612012104"></script>
+<script src="/assets/js/comun/con-contrasena.js?v=202612012104"></script>
 <script src="/herramientas/declaraciones/declaraciones.js?v=202612012104"></script>
 <script src="/herramientas/declaraciones/diot.js?v=202612012104"></script>
 <script src="/assets/js/comun/acciones.js?v=202612012104"></script>

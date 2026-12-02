@@ -237,6 +237,52 @@
         $("btn-revisar-una").title = !e.efirma ? "Primero guarda la e.firma de esta empresa en Clientes" : (E.trabajo ? "Ya hay una revisión en curso" : "");
         pintarPestanas();
         pintarSeccion();
+        // 2-dic-2026 (pase 48 D): CIEC de respaldo si la e.firma no está o falla (el backend dice si se ofrece)
+        if (window.FcConContrasena) FcConContrasena.respaldo($("buzon-respaldo"), { rfc: E.rfc, tramite: "buzon",
+            texto: e.estado === "error" ? e.mensaje : "", abrir: function (info) { revisarCiec(info); } });
+    }
+
+    // ------------------------------------------------------------------ 2-dic-2026 (pase 48 D): con contraseña
+    async function ciecGuardada(rfc) {
+        try {
+            var r = await fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/efirma-estado", { credentials: "include" });
+            return r.ok ? !!(await r.json()).ciec_guardada : false;
+        } catch (e) { return false; }
+    }
+
+    async function revisarCiec(info) {
+        if (!E.rfc || !window.FcConContrasena) return;
+        var rfc = E.rfc, emp = (E.panel.empresas.filter(function (x) { return x.rfc === rfc; })[0]) || {};
+        var guardada = info ? !!info.ciec_guardada : await ciecGuardada(rfc);
+        FcConContrasena.abrir({
+            rfc: rfc, nombre: emp.alias || rfc, que: "Buzón: solo leer", guardada: guardada,
+            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo se leen comunicados y notificaciones; ninguna se abre.",
+            enviar: async function (ciec) {
+                var r = await FcConContrasena.pedir("/api/buzon/revisar-ciec", { rfcs: [rfc], ciec: ciec });
+                return (r.trabajos || []).map(function (t) { return t.job_id; });
+            },
+            alEmpezar: function (jobs) {
+                aviso("Revisando el Buzón de " + esc(emp.alias || rfc) + " con la contraseña. Escribe el captcha cuando aparezca.", "ok");
+                $("btn-revisar-ciec").disabled = true;
+                vigilarCiec(jobs[0], rfc);
+            }
+        });
+    }
+
+    function vigilarCiec(jobId, rfc) {
+        if (!jobId) return;
+        var reloj = setInterval(async function () {
+            try {
+                var t = await api("/api/trabajos/" + encodeURIComponent(jobId));
+                if (t.estado === "procesando") return;
+                clearInterval(reloj);
+                $("btn-revisar-ciec").disabled = false;
+                if (t.estado === "completado") aviso(esc(t.progreso || "Listo."), "ok");
+                else if (t.estado !== "cancelado") aviso(esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error");
+                await cargarPanel();
+                if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
+            } catch (e) { clearInterval(reloj); $("btn-revisar-ciec").disabled = false; }
+        }, 3000);
     }
 
     // El SAT a veces manda dos comunicados iguales de la misma solicitud: se juntan por folio(s) y plazo
@@ -646,6 +692,7 @@
         });
         $("btn-revisar").addEventListener("click", function () { revisar(elegidas()); });
         $("btn-revisar-una").addEventListener("click", function () { if (E.rfc) revisar([E.rfc]); });
+        $("btn-revisar-ciec").addEventListener("click", function () { revisarCiec(null); });
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
         $("empresa").addEventListener("change", function () {

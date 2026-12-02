@@ -333,6 +333,7 @@
             if (!P.empresa || d.rfc !== P.empresa.rfc) return;
             P.datos = d; pintar();
             if ((d.en_curso || []).length) P.reloj = setTimeout(vigilar, 8000);     // mientras lee, se actualiza solo
+            else respaldo("");                   // 2-dic-2026 (pase 48 D): sin e.firma o si falla, se ofrece la contraseña
         } catch (e) {
             $("vn-estado").innerHTML = '<span class="vn-punto vn-punto--viejo"></span>' + esc(e.message);
         }
@@ -388,11 +389,44 @@
             } catch (e) { errores.push(NOMBRE_VISOR[visor] + ": " + e.message); }
         }
         $("vn-leer-caja").classList.remove("vn-leer--ocupado");
+        if (errores.length) respaldo(errores.join(" · "));        // 2-dic-2026 (pase 48 D): si fue la e.firma, la contraseña
         if (errores.length) Fiscontable.toast(errores.join(" · "));
         else Fiscontable.toast("Leyendo " + visores.map(function (v) { return NOMBRE_VISOR[v]; }).join(" y ") + " del SAT" +
             (visores.length > 1 ? ", uno después del otro" : "") + ". Al terminar se actualizan aquí todas las pestañas y te llega a la campana.");
         $("vn-leer").disabled = false;
         cargar();
+    }
+
+    /* 2-dic-2026 (pase 48 D): un visor con la contraseña del SAT (pide captcha) y la CIEC de respaldo cuando la e.firma falla */
+    function respaldo(texto) {
+        if (!window.FcConContrasena || !P.empresa) return;
+        FcConContrasena.respaldo($("vn-respaldo"), { rfc: P.empresa.rfc, tramite: "visores", texto: texto || "",
+            abrir: function (info) { leerCiec("facturas", info); } });
+    }
+    async function leerCiec(visor, info) {
+        menuLeer(false);
+        if (!P.empresa || !window.FcConContrasena) return;
+        var empresa = P.empresa, ej = anio(), guardada = info ? !!info.ciec_guardada : false;
+        if (!info) {
+            try {
+                var r = await fetch(API + "/api/clientes/" + encodeURIComponent(empresa.rfc) + "/efirma-estado", { credentials: "include" });
+                guardada = r.ok ? !!(await r.json()).ciec_guardada : false;
+            } catch (e) { guardada = false; }
+        }
+        FcConContrasena.abrir({
+            rfc: empresa.rfc, nombre: empresa.alias || empresa.nombre || empresa.rfc, que: (NOMBRE_VISOR[visor] || "visor") + " " + ej, guardada: guardada,
+            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo consulta: se lee el visor y queda guardado aquí, como con la e.firma.",
+            enviar: async function (ciec) {
+                var d = await (await api("/api/visores/sat/leer-ciec", { method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ rfc: empresa.rfc, ejercicio: ej, visor: visor, ciec: ciec }) })).json();
+                return [d.job_id];
+            },
+            alEmpezar: function () {
+                $("vn-respaldo").hidden = true;
+                Fiscontable.toast("Leyendo " + (NOMBRE_VISOR[visor] || "el visor") + " con la contraseña. Escribe el captcha cuando aparezca.");
+                cargar();
+            }
+        });
     }
 
     async function bajar(ruta, nombrePorDefecto) {
@@ -409,6 +443,8 @@
         $("vn-pestanas").addEventListener("click", function (e) { var b = e.target.closest("[data-vn]"); if (b) ver(b.dataset.vn); });
         $("vn-leer").addEventListener("click", function (e) { e.stopPropagation(); menuLeer(!$("vn-leer-caja").classList.contains("vn-leer--abierto")); });
         $("vn-leer-menu").addEventListener("click", function (e) {
+            var c = e.target.closest("[data-leer-ciec]");
+            if (c) { e.stopPropagation(); leerCiec(c.dataset.leerCiec, null); return; }
             var b = e.target.closest("[data-leer]"); if (!b) return;
             e.stopPropagation(); leerAhora(b.dataset.leer.split(","));
         });

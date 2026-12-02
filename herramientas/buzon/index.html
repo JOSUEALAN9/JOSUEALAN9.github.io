@@ -73,8 +73,11 @@
                 <div class="bz-empresa__estado" id="empresa-estado"></div>
                 <span class="bz-espacio"></span>
                 <button type="button" class="bz-btn" id="btn-vistos">Marcar todo como visto</button>
+                <!-- 2-dic-2026 (pase 48 D): «Revisar ahora» con la contraseña del SAT (solo leer; pide captcha) -->
+                <button type="button" class="bz-btn" id="btn-revisar-ciec" title="Revisar con la contraseña del SAT (pide captcha)">Con contraseña</button>
                 <button type="button" class="boton-principal bz-revisar" id="btn-revisar-una">Revisar ahora</button>
             </div>
+            <div class="fc-ciec-respaldo" id="buzon-respaldo" hidden></div>
             <div class="bz-pestanas" id="pestanas" role="tablist" aria-label="Sección"></div>
             <!-- Comunicados y archivados: tabla estándar con detalle en el panel lateral -->
             <div id="tabla-bz" hidden></div>
@@ -105,6 +108,8 @@
 </dialog>
 
 <script src="/assets/js/comun/tabla.js?v=202612012104"></script>
+<script src="/assets/js/comun/captcha.js?v=202612012104"></script>
+<script src="/assets/js/comun/con-contrasena.js?v=202612012104"></script>
 <script src="/herramientas/buzon/buzon.js?v=202612012104"></script>
 </body>
 </html>
