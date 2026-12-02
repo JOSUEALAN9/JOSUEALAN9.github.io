@@ -5,6 +5,6 @@
         tipo: "csf",
         permiso: "constancias",
         nombre: "Constancia",
-        prefijoArchivo: "CSF",
+        archivo: "Constancia_SAT",      // 2-dic-2026 (pase 48): «RFC_Constancia_SAT_AAAA-MM-DD.pdf», como en el servidor
         adicional: "Opinión de Cumplimiento (32-D)",
     };

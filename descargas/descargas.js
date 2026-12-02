@@ -34,7 +34,7 @@ function alCambiarControles(que) {
 function grupoTipo(t) {
     t = t || "";
     if (t.startsWith("programada_")) return "programada";
-    if (/csf|opinion/.test(t)) return "constancias";
+    if (/csf|opinion|tramite_paso/.test(t)) return "constancias";     // 2-dic-2026: el trámite de paso también es constancia y opinión
     if (/^envio/.test(t)) return "envios";
     if (/xml/.test(t)) return "xml";
     if (/declarac|voucheo/.test(t)) return "declaraciones";

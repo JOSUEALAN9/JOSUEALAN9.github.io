@@ -507,7 +507,9 @@
             return b || '<span class="cf-texto">' + esc(contacto.texto || "Contacta al administrador.") + "</span>";
         };
         var html = '<div class="cf-tarjeta"><dl class="cf-datos"><dt>Plan</dt><dd>' + esc(pc ? pc.nombre : (perfil.plan_nombre || perfil.rol || "—")) + "</dd>" +
-            (pc ? "<dt>Empresas</dt><dd>" + pc.empresas_usadas + " de " + pc.empresas + (pc.ambito === "despacho" ? " <small>(entre todo el despacho)</small>" : "") + "</dd>" +
+            // 2-dic-2026 (pase 48): con RFC extra del despacho, «50 de 63» y abajo de dónde sale («50 del plan + 13 extra»)
+            (pc ? "<dt>Empresas</dt><dd>" + pc.empresas_usadas + " de " + pc.empresas + (pc.ambito === "despacho" ? " <small>(entre todo el despacho)</small>" : "") +
+                (Number(pc.rfc_extra) > 0 ? "<br><small>" + esc(String(pc.empresas_plan)) + " del plan + " + esc(String(pc.rfc_extra)) + " extra</small>" : "") + "</dd>" +
                 (Number(pc.timbres) > 0 ? "<dt>" + (pc.timbres_periodo === "anio" ? "Timbres incluidos al año" : "Timbres al mes") + "</dt><dd>" + pc.timbres + "</dd>" : "") : "") +
             "<dt>Vigencia</dt><dd>" + esc(vence) + "</dd><dt>Módulos</dt><dd>" + esc(String((perfil.modulos_permitidos || []).length)) + " activos</dd></dl>" +
             // 24-nov-2026 (auditoría contradicciones-7): los créditos solo sirven para Documentos. A quien no lo tiene (Pro,

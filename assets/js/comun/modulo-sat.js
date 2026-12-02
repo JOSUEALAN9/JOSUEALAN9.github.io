@@ -19,7 +19,7 @@
  *       tipo: "csf",              // tipo de documento en el caché
  *       permiso: "constancias",   // clave del permiso
  *       nombre: "Constancia",     // singular, para los mensajes
- *       prefijoArchivo: "CSF",    // nombre del PDF descargado
+ *       archivo: "Constancia_SAT", // el PDF descargado: «RFC_Constancia_SAT_AAAA-MM-DD.pdf» (core/nombres.py)
  *       adicional: "Opinión de Cumplimiento (32-D)",  // el otro documento
  *   };
  */
@@ -97,10 +97,23 @@
         return f.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
     }
 
+    // 2-dic-2026 (pase 48, el dueño: «quita lo de 32d, y pon opinion_sat, al igual en constancia sat»): el archivo se guarda
+    // con el nombre que pone el servidor (core/nombres.documento); antes la página le ponía el suyo («32D_RFC.pdf», «CSF_RFC.pdf»).
+    // nombreArchivo() es solo el de respaldo (sin cabecera) y el del visor: «RFC_Opinion_SAT_AAAA-MM-DD.pdf», con el día de México.
+    function diaMx(iso) {
+        var f = iso ? new Date(String(iso).replace(/Z?$/, "Z")) : new Date();
+        if (isNaN(f)) f = new Date();
+        return f.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+    }
+    function nombreArchivo(rfc, iso, cola) {
+        return String(rfc || "").toUpperCase() + "_" + MODULO.archivo + "_" + diaMx(iso) + (cola || "") + ".pdf";
+    }
+
     async function bajarBlob(url, nombre) {
         var resp = await fetch(API + url, { credentials: "include" });
         if (!resp.ok) throw resp;
-        Fiscontable.guardarArchivo(await resp.blob(), nombre);
+        var m = /filename="?([^";]+)"?/i.exec(resp.headers.get("Content-Disposition") || "");
+        Fiscontable.guardarArchivo(await resp.blob(), (m && m[1]) || nombre);
     }
 
     /* ============================== MODO INDIVIDUAL — paso 2 */
@@ -221,7 +234,7 @@
         t.style.cssText = "flex:1 1 220px;min-width:0;overflow-wrap:anywhere";
         t.textContent = texto;
         caja.appendChild(t);
-        var nombre = MODULO.prefijoArchivo + "_" + seg.rfc + ".pdf", ruta = "/api/trabajos/" + jobId + "/descargar";
+        var nombre = nombreArchivo(seg.rfc), ruta = "/api/trabajos/" + jobId + "/descargar";
         function boton(txt, fn) {
             var b = document.createElement("button");
             b.type = "button"; b.className = "ui-btn ui-btn--secundario ui-btn--32"; b.textContent = txt;
@@ -279,7 +292,7 @@
         if (ant) $("btn-anterior").addEventListener("click", function () {
             Fiscontable.verPdf(API + "/api/documentos/anterior?rfc=" + encodeURIComponent(elegido.rfc) + "&tipo=" + MODULO.tipo,
                 { titulo: MODULO.nombre.charAt(0).toUpperCase() + MODULO.nombre.slice(1) + " anterior · " + elegido.rfc,
-                  nombre: MODULO.prefijoArchivo + "_" + elegido.rfc + "_anterior.pdf" });
+                  nombre: nombreArchivo(elegido.rfc, ant.generado_en, "_anterior") });
         });
         $("btn-enviar-cache").addEventListener("click", function () {
             Fiscontable.enviarCorreo({ titulo: "Enviar " + MODULO.nombre + " de " + (elegido.alias || elegido.rfc), ruta: "/api/documentos/enviar",
@@ -287,7 +300,7 @@
         });
         $("btn-ver-cache").addEventListener("click", function () {
             Fiscontable.verPdf(API + "/api/documentos/descargar?rfc=" + encodeURIComponent(elegido.rfc) + "&tipo=" + MODULO.tipo,
-                { titulo: MODULO.nombre.charAt(0).toUpperCase() + MODULO.nombre.slice(1) + " · " + elegido.rfc, nombre: MODULO.prefijoArchivo + "_" + elegido.rfc + ".pdf" });
+                { titulo: MODULO.nombre.charAt(0).toUpperCase() + MODULO.nombre.slice(1) + " · " + elegido.rfc, nombre: nombreArchivo(elegido.rfc, estado.cache.generado_en) });
         });
 
         $("btn-cache").addEventListener("click", async function () {
@@ -296,7 +309,7 @@
             b.textContent = "Descargando…";
             try {
                 await bajarBlob("/api/documentos/descargar?rfc=" + encodeURIComponent(elegido.rfc) +
-                    "&tipo=" + MODULO.tipo, MODULO.prefijoArchivo + "_" + elegido.rfc + ".pdf");
+                    "&tipo=" + MODULO.tipo, nombreArchivo(elegido.rfc, estado.cache.generado_en));
             } catch (resp) {
                 alerta("error", "No se pudo descargar el documento guardado. Prueba pidiendo uno nuevo.");
             } finally {
@@ -611,7 +624,7 @@
 
             cerrar();
             Fiscontable.refrescarDescargas();
-            var nombreArchivo = t.nombre_descarga || (MODULO.prefijoArchivo + "_" + rfc + ".pdf");
+            var nombreDescarga = t.nombre_descarga || nombreArchivo(rfc);
 
             if (t.estado !== "completado") {
                 var error = t.mensaje_error || "No se pudo generar el documento.";
@@ -632,11 +645,11 @@
                 alerta("bien", nombreDoc() + " disponible en tu equipo.");
                 $("alerta").insertAdjacentElement("afterend", Fiscontable.cajaEnPc(t.en_pc, function (b) {
                     b.disabled = true;
-                    bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreArchivo).finally(function () { b.disabled = false; });
+                    bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreDescarga).finally(function () { b.disabled = false; });
                 }));
             } else {
                 try {
-                    await bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreArchivo);
+                    await bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreDescarga);
                     if (aqui()) alerta("bien", "Listo. El documento ya se descargó.");
                     else { avisoOtra(seg, true, "Ya está la " + MODULO.nombre + " de " + seg.nombre + " (ya se descargó).", jobId); return; }
                 } catch (err) {
