@@ -24,7 +24,7 @@
     var PATRON_RFC = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 
     var E = {
-        modo: "webservice", tipo: "emitidos", acceso: "ciec", elegido: null, ciecOtra: false, puedeGuardar: false,
+        modo: "webservice", tipo: "emitidos", acceso: "ciec", accesoPref: "ciec", elegido: null, ciecOtra: false, puedeGuardar: false,
         periodoGeneral: null, periodoTocado: false,
         solicitudes: [], sondeo: null, captcha: { id: null, turno: null, enviado: false },
         abierta: null, detalle: null, tablas: {}, filas: [],
@@ -91,6 +91,33 @@
     function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
     function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
+    /* 2-dic-2026 (pase 48, el dueño): el método (Web service o Portal) y la entrada al portal (contraseña o e.firma) se
+       recuerdan por PERSONA en el servidor (/api/descarga-xml/preferencias): en otra computadora o en el celular abre igual.
+       El navegador guarda una copia que solo se usa si el servidor no contesta (o si la persona todavía no ha escogido
+       nada desde este cambio). Solo se guarda lo que la persona escoge con un clic; los cambios que hace la pantalla sola
+       (una empresa sin e.firma, «Descargar los que faltan», un enlace) no cambian lo que recuerda. */
+    function guardarPreferencia(cambios) {
+        Object.keys(cambios).forEach(function (k) { guardarLocal("descarga:" + k, cambios[k]); });
+        fetch(API + "/api/descarga-xml/preferencias", { method: "PUT", credentials: "include",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(cambios) }).catch(function () { /* queda el respaldo */ });
+    }
+    async function leerPreferencias() {
+        var p = null;
+        // (revisión) si el servidor tarda, la pantalla no se queda esperando: a los 4 s abre con lo del navegador
+        try {
+            p = await Promise.race([api("/api/descarga-xml/preferencias"),
+                                    new Promise(function (r) { setTimeout(function () { r(null); }, 4000); })]);
+        } catch (e) { p = null; }
+        return {
+            modo: (p && p.modo) || (leerLocal("descarga:modo") === "portal" ? "portal" : "webservice"),
+            acceso: (p && p.acceso) || (leerLocal("descarga:acceso") === "efirma" ? "efirma" : "ciec")
+        };
+    }
+    /* Con «e.firma» recordada y una empresa sin e.firma (ni guardada ni su .cer a la mano), cae a contraseña sin error;
+       con otra empresa que sí la tiene, regresa a e.firma. Con contraseña recordada se queda en contraseña. */
+    function tieneEfirma(q) { return !!(q && (q.efirmaGuardada || q.cer)); }
+    function accesoPara(q) { return E.accesoPref === "efirma" && !tieneEfirma(q) ? "ciec" : E.accesoPref; }
+
     async function api(ruta, opciones) {
         var r = await fetch(API + ruta, Object.assign({ credentials: "include" }, opciones || {}));
         if (!r.ok) throw new Error(await Fiscontable.leerError(r));
@@ -122,7 +149,6 @@
 
     function ponerModo(modo) {
         E.modo = modo;
-        guardarLocal("descarga:modo", modo);
         document.querySelectorAll(".dm-modo").forEach(function (b) {
             b.setAttribute("aria-selected", b.dataset.modo === modo ? "true" : "false");
         });
@@ -247,12 +273,15 @@
     setInterval(function () { if (E.modo === "portal" && E.elegido && !document.hidden) cargarSesion(); }, 60000);
 
     document.querySelectorAll(".dm-modo").forEach(function (b) {
-        b.addEventListener("click", function () { ponerModo(b.dataset.modo); });
+        b.addEventListener("click", function () {
+            if (E.modo !== b.dataset.modo) guardarPreferencia({ modo: b.dataset.modo });
+            ponerModo(b.dataset.modo);
+        });
     });
     document.querySelectorAll("#acceso-portal button").forEach(function (b) {
         b.addEventListener("click", function () {
-            E.acceso = b.dataset.acceso;
-            guardarLocal("descarga:acceso", E.acceso);
+            E.acceso = E.accesoPref = b.dataset.acceso;
+            guardarPreferencia({ acceso: E.acceso });
             pintarAcceso();
         });
     });
@@ -352,9 +381,9 @@
         sinAlerta();
         // Solo el RFC (sin e.firma): se entra por el portal con contraseña y captcha
         if (!quien.cer && !quien.efirmaGuardada && !quien.esCliente && E.modo !== "portal") {
-            E.acceso = "ciec";
             ponerModo("portal");
         }
+        E.acceso = accesoPara(quien);          // 2-dic-2026: la que recuerda la persona; sin e.firma, contraseña
         $("paso-acceso").hidden = false;
         $("paso-filtros").hidden = false;
         pintarAcceso();
@@ -700,10 +729,11 @@
         botones.forEach(function (b) { b.disabled = true; });
         boton.textContent = "Enviando…";
         try {
+            var respuesta = null;
             for (var ci = 0; ci < cuerpos.length; ci++) {
                 if (cuerpos.length > 1) boton.textContent = "Enviando " + (ci + 1) + " de " + cuerpos.length + "…";
                 try {
-                    await api(ruta, { method: "POST", body: cuerpos[ci] });
+                    respuesta = await api(ruta, { method: "POST", body: cuerpos[ci] });
                 } catch (e) {
                     /* El SAT ya rechazó esa contraseña: no se manda sola (cada intento fallido cuenta para que el SAT bloquee la
                        cuenta). «Volver a comprobar» = un solo intento, con la advertencia. */
@@ -712,7 +742,7 @@
                         texto: e.message + " ¿Hacer un solo intento con ella?", si: "Sí, un intento", no: "Escribir otra", peligro: true });
                     if (!otraVez) { $("ciec").focus(); return; }
                     cuerpos[ci].append("comprobar_ciec", "true");
-                    await api(ruta, { method: "POST", body: cuerpos[ci] });
+                    respuesta = await api(ruta, { method: "POST", body: cuerpos[ci] });
                 }
             }
             if (E.modo === "portal" && E.acceso === "ciec") $("ciec").value = "";
@@ -720,8 +750,10 @@
             Fiscontable.refrescarDescargas();
             irASolicitudes();                 // la solicitud nueva queda a la vista en la tabla de abajo
             if (E.modo === "portal") cargarSesion();
+            // 2-dic-2026 (pase 48): sin lugar en el servidor (o con tu otra búsqueda en curso) queda «En fila» y empieza sola
             toast(E.modo === "portal"
-                ? (conSesion ? "Buscando con la sesión abierta del portal…"
+                ? (respuesta && respuesta.en_fila ? "Quedó en fila: empieza sola en cuanto haya lugar."
+                   : conSesion ? "Buscando con la sesión abierta del portal…"
                    : E.acceso === "ciec" ? "Entrando al portal… en un momento te pide el captcha." : "Entrando al portal con la e.firma…")
                 : cuerpos.length > 1 ? "Se enviaron dos solicitudes al SAT: emitidas y recibidas." : "Solicitud enviada al SAT.", "Ver solicitudes", irASolicitudes);
         } catch (e) {
@@ -803,6 +835,9 @@
 
     var EN_FILA = /^En (fila|cola)\b/;
     function enFila(t) { return String(t || "").replace(/\bEn cola\b/g, "En fila"); }
+    /* 2-dic-2026 (pase 48): la búsqueda del portal que espera navegador dice «En fila», igual que las demás filas. Sin
+       lugar (el dueño, 13-nov y 25-nov: la fila no muestra posición). */
+    function enFilaAhora(s, detalle) { return s.estado === "conectando" && EN_FILA.test(detalle || ""); }
     function sello(s) {
         var m = {
             enviando: ["activo", "Enviando al SAT"], en_sat: ["activo", "El SAT la prepara"], descargando: ["activo", "Descargando"],
@@ -811,7 +846,7 @@
         }[s.estado] || ["gris", s.estado];
         // Formada detrás de otra búsqueda (17-nov): dice «En fila», no «Entrando al portal». 25-nov-2026 (el dueño): un solo
         // término, «En fila», con el color de «esperando»; las búsquedas guardadas de antes dicen «En cola»: también cuentan
-        if (s.estado === "conectando" && EN_FILA.test(s.progreso || s.mensaje || "")) m = ["aviso", "En fila"];
+        if (enFilaAhora(s, s.progreso || s.mensaje || "")) m = ["aviso", "En fila"];
         var giro = m[0] === "activo" ? '<span class="dm-giro"></span>' : "";
         return '<span class="dm-estado dm-estado--' + m[0] + '">' + giro + esc(m[1]) + "</span>";
     }
@@ -855,7 +890,7 @@
                 if (c.clave === "avance") return '<span title="' + esc(x.avance) + '">' + esc(x.avance) + "</span>";
                 if (c.clave === "acciones") {
                     var a = "";
-                    if (x.estado === "captcha") a += '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-captcha="' + esc(x.id) + '">Escribir el captcha</button>';
+                    if (x.estado === "captcha" && x.tuya !== false) a += '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-captcha="' + esc(x.id) + '">Escribir el captcha</button>';
                     if (x.estado === "completado") a += '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-ver="' + esc(x.id) + '">Ver resultados</button>';
                     if (ACTIVOS.indexOf(x.estado) >= 0) a += '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-detener="' + esc(x.id) + '">Detener</button>';
                     return '<span class="dm-sol__acciones">' + a + "</span>";
@@ -883,7 +918,7 @@
             if (s.estado === "descargando" && s.origen !== "portal" && s.paquetes) {
                 detalle = "Paquete " + Math.min(s.paquetes_bajados + 1, s.paquetes) + " de " + s.paquetes + ". " + detalle;
             }
-            return Object.assign({}, s, { que: descripcion(s), origen_txt: origenTexto(s), estado_txt: (s.estado === "conectando" && EN_FILA.test(detalle)) ? "En fila" : (ESTADO_TXT[s.estado] || s.estado), avance: detalle,
+            return Object.assign({}, s, { que: descripcion(s), origen_txt: origenTexto(s), estado_txt: enFilaAhora(s, detalle) ? "En fila" : (ESTADO_TXT[s.estado] || s.estado), avance: detalle,
                                           grupo: activa ? "curso" : s.estado === "completado" ? "listas" : "otras" });
         }));
     }
@@ -923,7 +958,8 @@
     /* ================================================================ captcha */
 
     function revisarCaptcha() {
-        var pendiente = E.solicitudes.find(function (s) { return s.estado === "captcha" && s.captcha; });
+        // 2-dic-2026 (pase 48): cada persona tiene su sesión del portal; la ventana del captcha sale solo a quien la pidió
+        var pendiente = E.solicitudes.find(function (s) { return s.estado === "captcha" && s.captcha && s.tuya !== false; });
         if (pendiente) { mostrarCaptcha(pendiente); return; }
         if (!$("modal-captcha").hidden) $("modal-captcha").hidden = true;
     }
@@ -1168,9 +1204,10 @@
         var perfil = await Fiscontable.perfil();
         E.puedeGuardar = !!(perfil && perfil.puede_guardar_efirma);
         E.periodoGeneral = await Fiscontable.periodoActivo();
-        E.acceso = leerLocal("descarga:acceso") === "efirma" ? "efirma" : "ciec";
+        var pref = await leerPreferencias();          // 2-dic-2026: lo que recuerda la persona (servidor; navegador de respaldo)
+        E.acceso = E.accesoPref = pref.acceso;
         prepararPeriodo();
-        ponerModo(leerLocal("descarga:modo") === "portal" ? "portal" : "webservice");
+        ponerModo(pref.modo);
         desdeEnlace();
         // soloRfc: con contraseña y captcha (modo Portal) no hace falta su e.firma
         PasoCliente.montar({ contenedor: "paso-cliente", alElegir: alElegir, alLimpiar: alLimpiar, soloRfc: true,
