@@ -94,6 +94,22 @@
     function avisar(texto, tipo) { Fiscontable.aviso ? Fiscontable.aviso(texto) : Fiscontable.avisar(texto); }
     // 26-nov-2026 (el dueño): lo que salió bien, verde y junto a lo que se pulsó (o a «cerca»); se quita solo
     function listo(texto, cerca) { if (Fiscontable.listo) Fiscontable.listo(texto, cerca); else avisar(texto); }
+    /* 1-dic-2026 (el dueño): «Complementos de pago» es una pestaña de Conciliación de pagos y sigue su lado (recibidas o
+       emitidas): arranca en el de la dirección (?lado=) o en el último que usaste en Conciliación (el mismo «conc:lado» que
+       recuerda esa página); antes arrancaba en «Todos» y el ZIP bajaba también los del otro lado. El lado con el que se abre o
+       que se elige aquí (Recibidos o Emitidos) queda recordado y Conciliación abre igual; «Todos» se puede elegir, pero no se
+       recuerda. */
+    function ladoConciliacion() {
+        var q = Fiscontable.url("lado");
+        if (q === "recibidos" || q === "emitidos") { guardarLadoConciliacion(q); return q; }
+        var v = null;
+        try { v = JSON.parse(localStorage.getItem("conc:lado")); } catch (e) { v = null; }
+        return v === "recibidos" || v === "emitidos" ? v : "emitidos";
+    }
+    function guardarLadoConciliacion(sub) {
+        if (sub === "recibidos" || sub === "emitidos") { try { localStorage.setItem("conc:lado", JSON.stringify(sub)); } catch (e) { /* nada */ } }
+        Fiscontable.url({ lado: sub || null });
+    }
     function guardarLocal(clave, valor) { try { localStorage.setItem("xml:" + clave, JSON.stringify(valor)); } catch (e) { /* nada */ } }
     function leerLocal(clave) { try { return JSON.parse(localStorage.getItem("xml:" + clave)); } catch (e) { return null; } }
     function borrarLocal(clave) { try { localStorage.removeItem("xml:" + clave); } catch (e) { /* nada */ } }
@@ -160,6 +176,7 @@
             $("pestanas").hidden = true;                                   // una sola pestaña: no hace falta la barra
             document.querySelectorAll('[data-excel="completo"]').forEach(function (b) { b.hidden = true; });
             if (VISTA === "pagos" && window.FCPestanasConc) FCPestanasConc.pintar($("conc-vista"), "pagos", null, function () { return E.rfc || ""; });
+            if (VISTA === "pagos") E.sub = ladoConciliacion();
         } else if (tab && MODULOS.some(function (m) { return m.clave === tab; })) E.modulo = tab;
         E.periodoGeneral = await Fiscontable.periodoActivo();
         // Periodo de ESTA página (como en Mi Admin): año + meses, varios a la vez. Arranca en
@@ -577,7 +594,7 @@
         var html = ['<button type="button" class="xml-chip' + (E.sub === "" ? " xml-chip--activo" : "") + '" data-sub="">Todos<span>' + contarUuid(filas) + "</span></button>"];
         subs.forEach(function (s) {
             var n = contarUuid(filas.filter(function (f) { return f._sub === s[0]; }));
-            if (n) html.push('<button type="button" class="xml-chip' + (E.sub === s[0] ? " xml-chip--activo" : "") + '" data-sub="' + s[0] + '">' + s[1] + "<span>" + n + "</span></button>");
+            if (n || E.sub === s[0]) html.push('<button type="button" class="xml-chip' + (E.sub === s[0] ? " xml-chip--activo" : "") + '" data-sub="' + s[0] + '">' + s[1] + "<span>" + n + "</span></button>");
         });
         if (E.modulo === "pagos") {
             html.push('<span class="xml-pagos-por" role="group" aria-label="Periodo de los pagos">Periodo por ' +
@@ -2774,7 +2791,9 @@
             }
             var b = e.target.closest("[data-sub]");
             if (!b) return;
-            E.sub = b.dataset.sub; pintarSubfiltros(); aplicar();
+            E.sub = b.dataset.sub;
+            if (E.modulo === "pagos") guardarLadoConciliacion(E.sub);
+            pintarSubfiltros(); aplicar();
         });
         $("rapidos").addEventListener("click", function (e) {
             var b = e.target.closest("[data-rapido]");

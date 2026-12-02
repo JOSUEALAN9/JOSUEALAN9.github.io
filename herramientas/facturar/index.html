@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612012104">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612010900"></script>
-<script src="/assets/js/barra.js?v=202612010900"></script>
+<script src="/assets/js/nucleo.js?v=202612012104"></script>
+<script src="/assets/js/barra.js?v=202612012104"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -208,6 +208,20 @@
                             <button type="button" id="btn-concepto" class="ui-btn ui-btn--secundario"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Agregar renglón</button>
                             <span class="fa-nota">Se edita un renglón a la vez: toca uno guardado para cambiarlo. Si el precio ya trae impuestos, marca «Incluye impuestos».</span>
                         </div>
+                        <!-- Impuestos locales (complemento implocal 1.0). Solo se ve si la empresa los tiene prendidos en Configuración ›
+                             Impuestos locales (o si la factura ya los trae). Una factura nueva nace SIN líneas: se agregan con un clic
+                             (con un solo guardado, el botón es el atajo con su nombre y sale «Otro…»); sin líneas no se manda nada. -->
+                        <div class="fa-seccion fa-loc" id="caja-locales" hidden>
+                            <div class="fa-seccion__cabeza"><h3>Impuestos locales</h3></div>
+                            <p class="fa-aviso fa-aviso--alerta" id="loc-aviso" hidden>Esta empresa no tiene prendidos los impuestos locales, pero esta factura ya los trae. Revísalos o quítalos.</p>
+                            <div id="loc-lista" class="fa-loc__lista"></div>
+                            <p class="fa-nota" id="loc-vacio" hidden>Esta factura va sin impuestos locales. Si le toca alguno, agrégalo aquí abajo.</p>
+                            <div class="fa-loc__agregar">
+                                <button type="button" id="btn-loc-agregar" class="fa-btn fa-btn--suave fa-btn--chico">+ Impuesto local</button>
+                                <button type="button" id="btn-loc-otro" class="fa-btn fa-btn--chico fa-loc__otro" title="Agrega una línea para escribir otro impuesto local" hidden>Otro…</button>
+                                <button type="button" id="btn-loc-mis" class="fa-link">Administrar los de esta empresa</button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Paso 4 -->
@@ -234,6 +248,8 @@
                         <dt data-fila="descuento" hidden>Descuento</dt><dd data-fila="descuento" id="t-descuento" hidden>$0.00</dd>
                         <dt>IVA trasladado</dt><dd id="t-iva">$0.00</dd>
                         <dt data-fila="retenciones" hidden>Retenciones</dt><dd data-fila="retenciones" id="t-ret" hidden>$0.00</dd>
+                        <dt data-fila="loc-tras" hidden>Traslados locales</dt><dd data-fila="loc-tras" id="t-loc-tras" hidden>$0.00</dd>
+                        <dt data-fila="loc-ret" hidden>Retenciones locales</dt><dd data-fila="loc-ret" id="t-loc-ret" hidden>$0.00</dd>
                         <dt class="fa-total">Total</dt><dd class="fa-total" id="t-total">$0.00</dd>
                     </dl>
                     <p id="t-letra" class="fa-letra"></p>
@@ -338,6 +354,7 @@
             <button type="button" data-sub="manifiesto" aria-selected="false">Manifiesto <span id="punto-manifiesto" class="fa-punto" hidden></span></button>
             <button type="button" data-sub="logo" aria-selected="false">Logo y PDF</button>
             <button type="button" data-sub="productos" aria-selected="false">Productos</button>
+            <button type="button" data-sub="locales" aria-selected="false">Impuestos locales</button>
             <button type="button" data-sub="cotizaciones" aria-selected="false">Cotizaciones</button>
             <button type="button" data-sub="correo" aria-selected="false">Correo</button>
             <button type="button" data-sub="timbres" aria-selected="false">Timbres</button>
@@ -450,6 +467,29 @@
                 <div id="prod-lista" class="fa-lista fa-lista--alta"></div>
             </div>
 
+            <!-- Impuestos locales (1-dic-2026): se prenden por empresa; apagado, Facturar no enseña nada de esto -->
+            <div class="fa-caja fa-loc-config" data-subpanel="locales" hidden>
+                <div class="fa-caja__cabeza"><h2>Impuestos locales</h2></div>
+                <label class="fa-switch"><input type="checkbox" id="c-loc-usa"><span></span><b>Esta empresa factura con impuestos locales</b></label>
+                <p class="fa-nota" style="margin-top:8px">Retenciones o traslados estatales y municipales (Impuesto Sobre Nómina, Hospedaje, 5 al millar…). Prendido, al hacer una factura de esta empresa sale «Impuestos locales» debajo de los conceptos, para agregarlos con un clic a la factura que los lleve (ninguna los trae sola). Apagado, Facturar queda como siempre.</p>
+                <p id="msj-loc-usa" class="fa-nota" role="status"></p>
+                <div id="c-loc-lista" class="fa-loc-config__lista" hidden>
+                    <p class="fa-campo-titulo">Impuestos locales de esta empresa</p>
+                    <p class="fa-nota">Los que eliges al facturar. Si quieres, pon el estado en el nombre (por ejemplo «ISN Quintana Roo»). En un despacho los comparten todos los que ven esta empresa. Cambiar uno aquí no cambia las facturas ya hechas.</p>
+                    <div class="fa-loc-form">
+                        <label class="fa-campo fa-loc-form__nombre"><span>Nombre</span><input id="lg-nombre" maxlength="100" placeholder="Ej. ISN Quintana Roo"></label>
+                        <label class="fa-campo"><span>Tipo</span><select id="lg-tipo"><option value="retencion">Retención</option><option value="traslado">Traslado</option></select></label>
+                        <label class="fa-campo"><span>Tasa %</span><input id="lg-tasa" inputmode="decimal" placeholder="0.00"></label>
+                        <div class="fa-campo fa-al-fondo"><button type="button" id="btn-lg-guardar" class="fa-btn fa-btn--principal">Agregar</button></div>
+                    </div>
+                    <p id="lg-sugerencias" class="fa-nota fa-loc-sug"></p>
+                    <button type="button" id="btn-lg-nuevo" class="fa-link" hidden>Cancelar el cambio</button>
+                    <p id="lg-error" class="fa-error" hidden></p>
+                    <div id="lg-lista" class="fa-loc-guardados"></div>
+                    <p id="lg-vacio" class="fa-nota">Todavía no guardas ninguno. Agrégalo arriba con la tasa de tu estado; al facturar lo eliges de la lista.</p>
+                </div>
+            </div>
+
             <div class="fa-caja" id="caja-correo" data-subpanel="correo" hidden>
                 <div class="fa-caja__cabeza"><h2>Correo a tus receptores</h2><span id="c-correo-estado" class="fa-chip fa-chip--gris"></span></div>
                 <p class="fa-nota">Las facturas salen al correo del receptor con su PDF y XML. Elige de qué correo salen y cómo se ven. <b id="c-correo-todas">Vale para todas tus empresas.</b></p>
@@ -513,6 +553,7 @@
         <div id="conf-resumen" class="fa-resumen"></div>
         <p id="conf-nota" class="fa-nota"></p>
         <label class="fa-interruptor fa-conf-pref" id="conf-pref" hidden><input type="checkbox" id="conf-pref-chk"> <span id="conf-pref-txt"></span></label>
+        <label class="fa-interruptor fa-conf-pref" id="conf-loc" hidden><input type="checkbox" id="conf-loc-chk"> <span id="conf-loc-txt"></span></label>
     </div>
     <div class="fa-dialogo__pie">
         <button type="button" data-cerrar class="fa-btn fa-btn--suave">Revisar otra vez</button>
@@ -710,7 +751,7 @@
             <li><b>Descarga la plantilla de esta empresa</b>, con tu catálogo de productos de hoy.
                 <button type="button" id="btn-xe-plantilla" class="fa-link">Descargar plantilla (.xlsx)</button></li>
             <li><b>Solo elige el producto y la cantidad.</b> Su descripción, claves del SAT, precio e impuesto salen del catálogo. Si cambia algo, escríbelo: otro precio, el total del renglón (se desglosa automáticamente), otro impuesto o una nueva descripción.</li>
-            <li><b>Súbela.</b> También sirve la de Contalink. ¿Producto nuevo? Va en la hoja «Productos nuevos» y se guarda en tu catálogo.</li>
+            <li><b>Súbela.</b> ¿Producto nuevo? Va en la hoja «Productos nuevos» y se guarda en tu catálogo.</li>
         </ol>
         <label class="fa-zona" id="xe-zona"><input type="file" id="xe-archivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
             <b>Arrastra tu Excel aquí</b><span>o haz clic para elegirlo</span></label>
@@ -783,10 +824,10 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202612010900"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612010900"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202612010900"></script>
-<script src="/assets/js/comun/compartir.js?v=202612010900"></script>
-<script src="/herramientas/facturar/facturar.js?v=202612010900"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612012104"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612012104"></script>
+<script src="/assets/js/comun/compartir.js?v=202612012104"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612012104"></script>
 </body>
 </html>

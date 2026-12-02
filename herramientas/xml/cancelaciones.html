@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cancelaciones · Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/isn/isn.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/xml/fiscal.css?v=202612010900">
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/isn/isn.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/xml/fiscal.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
 </head>
 <body class="bg-slate-50">
 <div id="app-header" data-modulo="cancelaciones" data-titulo="Cancelaciones" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612010900"></script>
-<script src="/assets/js/barra.js?v=202612010900"></script>
+<script src="/assets/js/nucleo.js?v=202612012104"></script>
+<script src="/assets/js/barra.js?v=202612012104"></script>
 
 <main class="xml-pagina">
     <div class="xml-cabeza">
@@ -25,21 +25,16 @@
                 <button type="button" role="tab" data-vista="historial" aria-selected="false">Historial <b id="n-proc"></b></button>
             </div>
         </div>
-        <div class="ctx">
-            <div class="xml-menu">
-                <button type="button" id="btn-empresa" class="ctx-campo" aria-haspopup="menu">
-                    <span class="ctx-campo__texto"><small id="empresa-etiqueta">Empresa</small><strong id="empresa-titulo">Elegir empresa</strong></span>
-                    <span class="ctx-campo__flecha" aria-hidden="true">▾</span>
-                </button>
-                <div id="menu-empresa" class="xml-menu__lista xml-menu__lista--otra" hidden></div>
-            </div>
-            <select id="sel-mes" class="isn-anio" aria-label="Mes" hidden></select>
-            <select id="sel-anio" class="isn-anio" aria-label="Año" hidden></select>
-        </div>
     </div>
+    <!-- 1-dic-2026 (pase 47, el dueño): la empresa y el mes son los de la barra de arriba; aquí ya no hay selector propio -->
 
+    <!-- En pantallas angostas la barra de arriba solo enseña íconos: aquí se lee de qué empresa es lo que se ve (no es un selector) -->
+    <p id="ctx-movil" class="fi-contexto" hidden></p>
     <div id="aviso" class="isn-aviso" hidden></div>
     <div id="estado" class="ca-estado" hidden></div>
+    <div id="sin-contexto" class="ctx-vacio" hidden></div>
+
+    <div id="contenido">
 
     <!-- Por responder: cancelaciones que pide un proveedor (como receptor) -->
     <section id="v-recibidas">
@@ -59,8 +54,11 @@
     <!-- Cancelar emitidas -->
     <section id="v-emitidas" hidden>
         <div class="ca-cabeza">
-            <p class="ca-texto" data-globo="#buscar" data-globo-nombre="Qué facturas se pueden cancelar">Cualquier factura emitida por esta empresa, aunque no se haya timbrado en Fiscontable. Se firma con su CSD.</p>
+            <p class="ca-texto" data-globo="#buscar" data-globo-nombre="Qué facturas se pueden cancelar">Cualquier factura emitida por esta empresa en el mes de la barra de arriba, aunque no se haya timbrado en Fiscontable. Se firma con su CSD.</p>
             <input id="buscar" class="fi-buscar" type="search" placeholder="Buscar folio, cliente, RFC o UUID">
+            <!-- (revisión) el mes que se ve es un botón: abre el selector de la barra de arriba (antes de este pase aquí había un selector
+                 de mes que nacía en el mes en curso; quien viene a cancelar una factura de hoy con la barra en otro mes lo cambia de un toque) -->
+            <button type="button" id="emit-mes" class="fi-mes-estado ca-mes" data-elegir="fc-btn-periodo" title="Es el mes de la barra de arriba. Toca para cambiarlo." hidden></button>
         </div>
         <div class="xml-tabla-caja isn-tabla-caja">
             <table class="xml-tabla fi-tabla">
@@ -90,6 +88,7 @@
             </table>
         </div>
     </section>
+    </div>
 </main>
 
 <!-- Cancelar una emitida -->
@@ -128,6 +127,6 @@
     </div>
 </div>
 
-<script src="/herramientas/xml/cancelaciones.js?v=202612010900"></script>
+<script src="/herramientas/xml/cancelaciones.js?v=202612012104"></script>
 </body>
 </html>

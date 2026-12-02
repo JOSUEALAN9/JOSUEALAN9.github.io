@@ -13,7 +13,7 @@
     var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
     var TIPOS = { I: "Ingreso", E: "Egreso", P: "Pago", N: "Nómina", T: "Traslado" };
     var q = new URLSearchParams(location.search);
-    var E = { empresas: [], rfc: null, anio: null, mes: null, vista: ["emitidas", "historial"].indexOf(q.get("vista")) >= 0 ? q.get("vista") : "recibidas",
+    var E = { empresa: null, rfc: null, periodo: null, anio: null, mes: null, vista: ["emitidas", "historial"].indexOf(q.get("vista")) >= 0 ? q.get("vista") : "recibidas",
               datos: null, emitidas: null, buscar: "", actual: null, ocupado: false };
 
     async function api(ruta, opciones) {
@@ -46,53 +46,83 @@
     }
 
     /* ------------------------------------------------------------ inicio */
+    /* 1-dic-2026 (pase 47, el dueño: «quedarnos con lo que ya tenemos en otros módulos, unificarlos»). La empresa y el mes
+       («Cancelar emitidas» va por mes) son los de la barra de arriba, como en Administración de XML y Conciliación: cambiarlos
+       allá recarga esta página y se recuerdan igual. Ya no hay selector propio. Un enlace con empresa o mes (…?rfc=&anio=&mes=,
+       desde el detalle de la factura, Facturar o el Buzón) los pone como los de arriba y los quita de la dirección. */
+    function mesDeUrl() {
+        var anio = q.get("anio"), mes = q.get("mes");
+        return /^\d{4}$/.test(anio || "") && +mes >= 1 && +mes <= 12 ? anio + "-" + ("0" + (+mes)).slice(-2) : null;
+    }
     async function iniciar() {
         if (!(await Fiscontable.exigirModulo("cancelaciones"))) return;
-        try { E.empresas = await api("/api/xml/contribuyentes"); } catch (e) { E.empresas = []; }
-        var activa = await Fiscontable.empresaActiva();
-        E.rfc = (q.get("rfc") || (activa && activa.rfc) || (E.empresas[0] && E.empresas[0].rfc) || "").toUpperCase() || null;
-        var hoy = new Date();
-        E.anio = +(q.get("anio") || hoy.getFullYear());
-        E.mes = +(q.get("mes") || hoy.getMonth() + 1);
-        var anios = []; for (var a = hoy.getFullYear(); a >= hoy.getFullYear() - 5; a--) anios.push(a);
-        $("sel-anio").innerHTML = anios.map(function (x) { return "<option" + (x === E.anio ? " selected" : "") + ">" + x + "</option>"; }).join("");
-        $("sel-mes").innerHTML = MESES.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === E.mes ? " selected" : "") + ">" + n + "</option>"; }).join("");
+        var activa = await Fiscontable.empresaActiva(), periodo = await Fiscontable.periodoActivo();
+        var pedida = (q.get("rfc") || "").toUpperCase(), pedido = mesDeUrl();
+        if (pedida && (!activa || activa.rfc !== pedida)) {
+            try { await Fiscontable.elegirEmpresa(pedida); activa = await Fiscontable.empresaActiva(); } catch (e) { /* se queda la activa */ }
+        }
+        if (pedido && pedido !== periodo) {
+            try { await Fiscontable.elegirPeriodo(pedido); periodo = await Fiscontable.periodoActivo(); } catch (e) { /* se queda el de arriba */ }
+        }
+        if (q.get("rfc") || q.get("anio") || q.get("mes")) Fiscontable.url({ rfc: null, anio: null, mes: null });
+        ponerContexto(activa, periodo);
         eventos();
-        titulo();
         ponerVista(E.vista);
+        // Si cambias de empresa o de mes en la barra de arriba, la página se vuelve a cargar con eso
+        window.addEventListener("fiscontable:empresa", function (e) {
+            ponerContexto(e.detail, E.periodo);
+            if (E.ocupado) return;          // a medio envío al SAT: al terminar, ese envío vuelve a cargar (ya con la empresa nueva)
+            cerrarVentanas(); cargar();
+        });
+        window.addEventListener("fiscontable:periodo", function (e) {
+            ponerContexto(E.empresa, e.detail);
+            if (E.vista === "emitidas" && E.rfc) { if (!E.ocupado) cerrarVentanas(); cargarEmitidas(); } else E.emitidas = null;
+        });
         await cargar();
     }
 
-    function nombreEmpresa(rfc) {
-        var c = E.empresas.find(function (x) { return x.rfc === rfc; });
-        return (c && (c.alias || c.nombre)) || rfc;
+    function ponerContexto(empresa, periodo) {
+        E.empresa = empresa || null;
+        E.rfc = (empresa && empresa.rfc) || null;
+        E.periodo = /^\d{4}-\d{2}$/.test(periodo || "") ? periodo : null;
+        E.anio = E.periodo ? +E.periodo.slice(0, 4) : null;
+        E.mes = E.periodo ? +E.periodo.slice(5, 7) : null;
     }
-    function titulo() {
-        $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
-        $("empresa-titulo").textContent = E.rfc ? nombreEmpresa(E.rfc) : "Elegir empresa";
-    }
-    function pintarMenu() {
-        $("menu-empresa").innerHTML = '<div class="xml-otra__grupo">Empresas con XML</div>' + (E.empresas.length ? E.empresas.map(function (c) {
-            return '<button type="button" data-rfc="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" + esc(c.alias || c.nombre || c.rfc) +
-                " <span>" + esc(c.rfc) + "</span></button>";
-        }).join("") : '<p class="xml-otra__nota">Carga primero sus XML en Administración de XML.</p>');
+    function cerrarVentanas() { $("modal-cancelar").hidden = true; $("modal-responder").hidden = true; }
+    // Sin empresa en la barra de arriba: se dice y un botón abre ese selector
+    function pintarSinContexto() {
+        var caja = $("sin-contexto");
+        $("ctx-movil").hidden = !E.rfc;
+        $("ctx-movil").textContent = E.rfc ? ((E.empresa && (E.empresa.alias || E.empresa.nombre)) || E.rfc) + " · " + E.rfc : "";
+        caja.hidden = !!E.rfc;
+        $("contenido").hidden = !E.rfc;
+        if (E.rfc) return;
+        $("estado").hidden = true;
+        caja.innerHTML = '<p class="ctx-vacio__titulo">¿De qué empresa?</p><p>Elígela en la barra de arriba. Cancelaciones trabaja con la empresa de la barra.</p>' +
+            '<div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario" data-elegir="fc-btn-empresa">Elegir empresa</button></div>';
     }
 
     function ponerVista(v) {
         E.vista = v;
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.vista === v ? "true" : "false"); });
         ["recibidas", "emitidas", "historial"].forEach(function (k) { $("v-" + k).hidden = k !== v; });
-        $("sel-mes").hidden = $("sel-anio").hidden = v !== "emitidas";
-        var u = new URL(location.href); u.searchParams.set("vista", v); if (E.rfc) u.searchParams.set("rfc", E.rfc); history.replaceState(null, "", u);
-        if (v === "emitidas" && E.rfc && !E.emitidas) cargarEmitidas();
+        Fiscontable.url({ vista: v });
+        // (al abrir la página las pide cargar(), ya con los datos de la empresa: antes podían llegar primero y «Cancelar…» del
+        // enlace del detalle fallaba por no tener todavía los motivos)
+        if (v === "emitidas" && E.rfc && E.listo && !E.emitidas) cargarEmitidas();
     }
 
     /* ------------------------------------------------------------ datos */
     async function cargar() {
         E.emitidas = null;
-        if (!E.rfc) { aviso("Elige una empresa."); return; }
-        try { E.datos = await api(base()); aviso(""); }
-        catch (e) { E.datos = null; aviso(esc(e.message), true); }
+        var turno = E.turno = (E.turno || 0) + 1;          // si cambian de empresa a media carga, cuenta la última
+        pintarSinContexto();
+        if (!E.rfc) { E.datos = null; E.listo = true; aviso(""); return; }
+        var datos = null;
+        try { datos = await api(base()); if (turno === E.turno) aviso(""); }
+        catch (e) { if (turno === E.turno) aviso(esc(e.message), true); }
+        if (turno !== E.turno) return;
+        E.datos = datos; E.listo = true;
         pintarEstado();
         pintarPendientes();
         pintarHistorial();
@@ -100,12 +130,26 @@
     }
 
     async function cargarEmitidas() {
+        $("emit-mes").hidden = !E.periodo;
+        $("emit-mes").textContent = E.periodo ? MESES[E.mes - 1] + " " + E.anio : "";
+        if (!E.periodo) {           // sin mes en la barra de arriba: se pide ahí (un botón abre ese selector)
+            E.emitidas = null;
+            $("tb-emit").innerHTML = '<tr><td colspan="7" class="xml-vacio">Elige el mes en la barra de arriba para ver sus facturas emitidas. ' +
+                '<button type="button" class="xml-enlace" data-elegir="fc-btn-periodo">Elegir mes</button></td></tr>';
+            return;
+        }
+        var turno = E.turnoEmit = (E.turnoEmit || 0) + 1, rfc = E.rfc, filas = [];
         $("tb-emit").innerHTML = '<tr><td colspan="7" class="xml-vacio">Cargando…</td></tr>';
-        try { E.emitidas = (await api(base() + "/emitidas?anio=" + E.anio + "&mes=" + E.mes)).filas; }
-        catch (e) { E.emitidas = []; aviso(esc(e.message), true); }
+        try { filas = (await api(base() + "/emitidas?anio=" + E.anio + "&mes=" + E.mes)).filas; }
+        catch (e) { if (turno === E.turnoEmit) aviso(esc(e.message), true); }
+        if (turno !== E.turnoEmit || rfc !== E.rfc) return;
+        E.emitidas = filas;
         pintarEmitidas();
         var pedido = (q.get("cancelar") || "").toUpperCase();
-        if (pedido && !E.yaAbierto && E.emitidas.some(function (x) { return x.uuid === pedido; })) { E.yaAbierto = true; abrirCancelar(pedido); }
+        if (pedido && !E.yaAbierto && E.datos && E.emitidas.some(function (x) { return x.uuid === pedido; })) {
+            E.yaAbierto = true; abrirCancelar(pedido);
+            Fiscontable.url({ cancelar: null });          // ya se abrió: con F5 no vuelve a salir sola
+        }
     }
 
     function pintarEstado() {
@@ -216,13 +260,15 @@
 
     /* ------------------------------------------------------------ acciones */
     async function buscarPendientes() {
-        var b = $("btn-buscar"); b.disabled = true; b.textContent = "Buscando…";
+        var b = $("btn-buscar"), rfc = E.rfc; b.disabled = true; b.textContent = "Buscando…";
         try {
             var r = await enviar(base() + "/pendientes");
+            // (revisión del pase 47) cambiaron de empresa en la barra a media consulta: esto es de la anterior, no se pinta
+            if (rfc !== E.rfc || !E.datos) { b.disabled = false; b.textContent = "Buscar en el SAT"; return; }
             E.datos.pendientes = r.pendientes; E.datos.consultado_en = r.consultado_en; E.datos.respuesta_sat = r.respuesta_sat;
             aviso(r.pendientes.length ? r.pendientes.length + " solicitud(es) esperan tu respuesta." : "No hay solicitudes de cancelación esperando tu respuesta.");
             pintarEstado(); pintarPendientes();
-        } catch (e) { aviso(esc(e.message), true); }
+        } catch (e) { if (rfc === E.rfc) aviso(esc(e.message), true); }
         b.disabled = false; b.textContent = "Buscar en el SAT";
     }
 
@@ -245,15 +291,26 @@
         $("mc-enviar").disabled = !mot || !$("mc-confirmo").checked || (mot === "01" && $("mc-sust").value.trim().length < 36) || E.ocupado;
     }
     async function enviarCancelar() {
-        var x = E.actual; if (!x || E.ocupado) return;
+        var x = E.actual, rfc = E.rfc; if (!x || E.ocupado) return;
         E.ocupado = true; validarCancelar(); $("mc-enviar").textContent = "Enviando…";
         try {
             var r = await enviar(base() + "/cancelar", { uuid: x.uuid, motivo: $("mc-motivo").value, uuid_sustitucion: $("mc-sust").value.trim() || null, confirmo: true });
             $("modal-cancelar").hidden = true;
             aviso(esc(r.mensaje));
             await cargar();
-        } catch (e) { $("mc-error").textContent = e.message; $("mc-error").hidden = false; }
+        } catch (e) { $("mc-error").textContent = e.message; $("mc-error").hidden = false; var fallo = e.message; }
         E.ocupado = false; $("mc-enviar").textContent = "Cancelar factura"; validarCancelar();
+        alTerminarEnvio(rfc, fallo);
+    }
+
+    /* (revisión del pase 47) Si mientras se enviaba al SAT cambiaron de empresa en la barra de arriba, la ventana que quedara
+       abierta es de la empresa ANTERIOR: se cierra y se carga la nueva (un segundo «Cancelar factura» iría con la ruta de
+       la empresa nueva y el folio de la otra). */
+    function alTerminarEnvio(rfc, fallo) {
+        if (rfc === E.rfc) return;
+        E.actual = null;
+        cerrarVentanas();
+        cargar().then(function () { if (fallo) aviso("No se envió lo de " + esc(rfc) + ": " + esc(fallo), true); });
     }
 
     function abrirResponder(uuid, acepta) {
@@ -274,15 +331,16 @@
         $("modal-responder").hidden = false;
     }
     async function enviarRespuesta() {
-        var a = E.actual; if (!a || E.ocupado) return;
+        var a = E.actual, rfc = E.rfc; if (!a || E.ocupado) return;
         E.ocupado = true; $("mr-enviar").disabled = true; $("mr-enviar").textContent = "Enviando…";
         try {
             var r = await enviar(base() + "/responder", { uuid: a.uuid, acepta: a.acepta, confirmo: true });
             $("modal-responder").hidden = true;
             aviso(esc(r.mensaje));
             await cargar();
-        } catch (e) { $("mr-error").textContent = e.message; $("mr-error").hidden = false; $("mr-enviar").disabled = false; }
+        } catch (e) { $("mr-error").textContent = e.message; $("mr-error").hidden = false; $("mr-enviar").disabled = false; var fallo = e.message; }
         E.ocupado = false; $("mr-enviar").textContent = a.acepta ? "Aceptar" : "Rechazar";
+        alTerminarEnvio(rfc, fallo);
     }
 
     async function revisar(id, boton) {
@@ -303,14 +361,16 @@
     }
 
     function eventos() {
-        $("btn-empresa").addEventListener("click", function (e) { e.stopPropagation(); var mn = $("menu-empresa"); if (mn.hidden) pintarMenu(); mn.hidden = !mn.hidden; });
-        $("menu-empresa").addEventListener("click", function (e) { e.stopPropagation(); var b = e.target.closest("[data-rfc]"); if (!b) return; $("menu-empresa").hidden = true; E.rfc = b.dataset.rfc; titulo(); ponerVista(E.vista); cargar(); });
-        document.addEventListener("click", function () { $("menu-empresa").hidden = true; });
+        // «Elegir empresa» / «Elegir mes»: abre el selector de la barra de arriba (el clic no sigue, para que no lo cierre)
+        document.querySelector(".xml-pagina").addEventListener("click", function (e) {
+            var b = e.target.closest("[data-elegir]"), de = b && document.getElementById(b.dataset.elegir);
+            if (!de) return;
+            e.stopPropagation();
+            de.click();
+        });
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.addEventListener("click", function () { ponerVista(b.dataset.vista); }); });
         ["h-buscar", "h-desde", "h-hasta", "h-estado"].forEach(function (id) { $(id).addEventListener("input", pintarHistorial); $(id).addEventListener("change", pintarHistorial); });
         $("h-excel").addEventListener("click", exportarHistorial);
-        $("sel-anio").addEventListener("change", function () { E.anio = +this.value; cargarEmitidas(); });
-        $("sel-mes").addEventListener("change", function () { E.mes = +this.value; cargarEmitidas(); });
         $("buscar").addEventListener("input", function () { E.buscar = this.value; pintarEmitidas(); });
         $("btn-buscar").addEventListener("click", buscarPendientes);
         $("tb-emit").addEventListener("click", function (e) { var b = e.target.closest("[data-cancelar]"); if (b) abrirCancelar(b.dataset.cancelar); });

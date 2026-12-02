@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clientes | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
 </head>
 <body class="min-h-screen flex flex-col relative">
 
     <!-- TOP NAV -->
     <div id="app-header" data-modulo="clientes" data-titulo="Clientes" data-migas=""></div>
-<script src="/assets/js/nucleo.js?v=202612010900"></script>
-<script src="/assets/js/barra.js?v=202612010900"></script>
+<script src="/assets/js/nucleo.js?v=202612012104"></script>
+<script src="/assets/js/barra.js?v=202612012104"></script>
 
     <!-- ÁREA DE TRABAJO -->
     <main class="flex-grow w-full mod-pagina" style="max-width:1180px">
@@ -143,7 +143,7 @@
                             <p id="alta-cer-info" class="alta-info" hidden></p>
                             <label class="block"><span class="alta-etiqueta">Contraseña de la e.firma</span>
                                 <span class="relative block"><input type="password" id="alta-password" autocomplete="new-password" class="alta-control pr-10">
-                                <button type="button" class="alta-ojo" data-ojo="alta-password" aria-label="Mostrar contraseña">👁</button></span></label>
+                                <button type="button" class="alta-ojo" data-ojo="alta-password" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span></label>
                             <p id="alta-nota-demo" class="text-xs text-slate-500" hidden>En la versión de prueba la e.firma solo se usa para sacar el RFC; no se guarda.</p>
                         </div>
                     </div>
@@ -151,7 +151,7 @@
                         <h3 class="text-[15px] font-bold text-slate-800">Contraseña del SAT (CIEC) <small class="font-medium text-slate-500">opcional</small></h3>
                         <p class="text-[13px] text-slate-500 mt-1 mb-4 leading-relaxed">Para descargar sus XML del portal sin escribirla cada vez. Se guarda cifrada.</p>
                         <span class="relative block"><input type="password" id="alta-ciec" autocomplete="new-password" class="alta-control pr-10" placeholder="La del portal del SAT">
-                        <button type="button" class="alta-ojo" data-ojo="alta-ciec" aria-label="Mostrar contraseña">👁</button></span>
+                        <button type="button" class="alta-ojo" data-ojo="alta-ciec" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span>
                     </div>
                 </section>
 
@@ -179,7 +179,7 @@
                             </div>
                             <label class="block"><span class="alta-etiqueta">Contraseña del CSD</span>
                                 <span class="relative block"><input type="password" id="alta-csd-pass" autocomplete="new-password" class="alta-control pr-10">
-                                <button type="button" class="alta-ojo" data-ojo="alta-csd-pass" aria-label="Mostrar contraseña">👁</button></span></label>
+                                <button type="button" class="alta-ojo" data-ojo="alta-csd-pass" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span></label>
                         </div>
                     </div>
                     <!-- 24-nov-2026: opcional y plegado mientras el administrador no lo exija (clientes.js, pintarManifiestoAlta) -->
@@ -340,7 +340,7 @@
                             </div>
                             <label class="block"><span class="alta-etiqueta">Contraseña de la e.firma</span>
                                 <span class="relative block"><input type="password" id="editar-password" autocomplete="new-password" class="alta-control pr-10">
-                                <button type="button" class="alta-ojo" data-ojo="editar-password" aria-label="Mostrar contraseña">👁</button></span></label>
+                                <button type="button" class="alta-ojo" data-ojo="editar-password" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span></label>
                             <p id="editar-mensaje-efirma" class="text-xs hidden"></p>
                             <div class="flex gap-2">
                                 <button data-fc-clic="guardarEfirma" id="btn-guardar-efirma" class="flex-grow bg-violet-600 hover:bg-violet-500 text-white font-bold py-2.5 rounded-lg transition text-sm">Guardar e.firma</button>
@@ -361,7 +361,7 @@
                     </div>
                     <div class="flex gap-2">
                         <span class="relative block flex-grow"><input type="password" id="editar-ciec-valor" autocomplete="new-password" class="alta-control pr-10" placeholder="Contraseña del portal del SAT">
-                        <button type="button" class="alta-ojo" data-ojo="editar-ciec-valor" aria-label="Mostrar contraseña">👁</button></span>
+                        <button type="button" class="alta-ojo" data-ojo="editar-ciec-valor" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span>
                         <button data-fc-clic="guardarCiec" id="btn-guardar-ciec" class="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 rounded-lg transition text-sm flex-none">Guardar</button>
                         <button data-fc-clic="olvidarCiec" id="btn-olvidar-ciec" class="hidden bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold px-3 rounded-lg transition text-sm flex-none">Olvidar</button>
                     </div>
@@ -396,7 +396,7 @@
                         </div>
                         <label class="block"><span class="alta-etiqueta">Contraseña del CSD</span>
                             <span class="relative block"><input type="password" id="csd-pass" autocomplete="new-password" class="alta-control pr-10">
-                            <button type="button" class="alta-ojo" data-ojo="csd-pass" aria-label="Mostrar contraseña">👁</button></span></label>
+                            <button type="button" class="alta-ojo" data-ojo="csd-pass" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button></span></label>
                     </div>
                     <p id="editar-mensaje-csd" class="text-xs mb-2 hidden"></p>
                     <div class="flex flex-wrap items-center gap-3">
@@ -547,9 +547,9 @@
         </div>
     </div>
 
-<script src="/assets/js/comun/leer-cer.js?v=202612010900"></script>
-<script src="/assets/js/comun/zona-archivos.js?v=202612010900"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612010900"></script>
+<script src="/assets/js/comun/leer-cer.js?v=202612012104"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612012104"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
 <style>
 /* Entregas de empresas y «Pasar todas al despacho» (15-nov) */
 .cli-traspasos { display: grid; gap: 8px; margin: 0 0 14px; }
@@ -756,6 +756,8 @@
     .suc-propuesta { border: 1px dashed rgb(var(--ac-500)); background: rgb(var(--ac-50, 236 253 245)); color: var(--acento); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
     .suc-propuesta small { font-weight: 500; color: rgb(var(--g-500)); }
     .alta-ojo { position: absolute; top: 0; bottom: 0; right: 8px; border: 0; background: none; cursor: pointer; opacity: .55; font-size: 15px; }
+    /* 1-dic-2026: el ojito dice su estado (viendo la contraseña = resaltado); siempre vuelve a «oculto» al abrir o cerrar */
+    .alta-ojo[aria-pressed="true"] { opacity: 1; filter: drop-shadow(0 0 2px rgb(var(--ac-600))); }
     .alta-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: rgb(var(--g-100)); border-radius: 12px; }
     .alta-modo__op { border: 0; background: none; border-radius: 9px; padding: 9px 8px; font: inherit; font-size: 13px; font-weight: 700; color: rgb(var(--g-600)); cursor: pointer; }
     .alta-modo__op small { display: block; font-size: 10.5px; font-weight: 600; color: rgb(var(--ac-600)); }
@@ -772,7 +774,7 @@
     .alta-despacho { margin-top: 8px; font-size: 13px; line-height: 1.45; border-radius: 10px; padding: 9px 12px; background: rgb(var(--in-50)); border: 1px solid rgb(var(--in-200)); color: rgb(var(--g-800)); }
     .alta-error { font-size: 13px; font-weight: 600; border-radius: 10px; padding: 10px 12px; background: rgb(var(--er-50)); border: 1px solid rgb(var(--er-200)); color: rgb(var(--er-600)); }
 </style>
-<script src="/assets/js/comun/importar-clientes.js?v=202612010900"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612012104"></script>
 <!-- Varias constancias a la vez: obligaciones federales y alta de los que falten -->
 <dialog id="dlg-constancias" class="ui-modal" style="width:min(640px, calc(100vw - 32px))">
     <div class="ui-modal__cuerpo">
@@ -784,6 +786,6 @@
     </div>
     <div class="ui-modal__pie"><button type="button" class="ui-btn ui-btn--secundario" data-cerrar>Cerrar</button></div>
 </dialog>
-<script src="/clientes/clientes.js?v=202612010900"></script>
+<script src="/clientes/clientes.js?v=202612012104"></script>
 </body>
 </html>

@@ -17,6 +17,9 @@
  *   t.columnas() / t.ponerColumnas([{clave, ancho}])
  *   t.seleccion            Set con las claves seleccionadas
  *   t.abrirPanelColumnas()
+ *   t.panelExtra()         la caja de abajo del panel de columnas (vacía y oculta), para que el módulo ponga lo suyo; con
+ *                          o.alAbrirPanel(caja) se avisa al abrir el panel (1-dic-2026: «Hojas del reporte completo» de
+ *                          Conciliación)
  *
  *   FCTabla.menuVistas({boton, menu, etiqueta, tabla, listar, guardar, borrar})
  *       Menú "Vista ▾": la vista «Fiscontable» (la que viene puesta), vistas guardadas, ★ predeterminada.
@@ -260,9 +263,11 @@
             '<input type="search" placeholder="Buscar columna…" data-buscar>' +
             '<p class="xml-panel__sub">Visibles <span class="xml-tenue">(arrastra para ordenar)</span></p><ol class="xml-lista" data-visibles></ol>' +
             '<p class="xml-panel__sub">Disponibles</p><div class="fc-disponibles" data-disponibles></div>' +
+            '<div class="fc-panel-extra" data-extra hidden></div>' +
             '<div class="xml-panel__pie"><button type="button" class="xml-enlace" data-fabrica>Regresar a la vista Fiscontable</button></div>';
         document.body.appendChild(panel);
-        var pBuscar = panel.querySelector("[data-buscar]"), pVis = panel.querySelector("[data-visibles]"), pDisp = panel.querySelector("[data-disponibles]");
+        var pBuscar = panel.querySelector("[data-buscar]"), pVis = panel.querySelector("[data-visibles]"), pDisp = panel.querySelector("[data-disponibles]"),
+            pExtra = panel.querySelector("[data-extra]");
 
         function pintarPanel() {
             var q = pBuscar.value.trim().toLowerCase();
@@ -332,7 +337,8 @@
             },
             marcarVista: function (nombre) { T.vista = nombre || ""; guardarCols(); },
             limpiarSeleccion: function () { T.seleccion.clear(); pintarFilas(true); pintar(); avisarSeleccion(); },
-            abrirPanelColumnas: function () { panel.hidden = false; pintarPanel(); },
+            abrirPanelColumnas: function () { panel.hidden = false; pintarPanel(); if (o.alAbrirPanel) o.alAbrirPanel(pExtra); },
+            panelExtra: function () { return pExtra; },
             etiqueta: function (clave) { var c = colPorClave(clave); return c ? c.etiqueta : clave; },
             formato: formato
         };

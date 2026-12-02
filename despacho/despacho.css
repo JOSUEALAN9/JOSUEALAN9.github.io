@@ -33,6 +33,11 @@ button.dp-inicial:hover, button.dp-inicial:focus-visible { box-shadow: 0 0 0 2px
 .dp-quien { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dp-quien strong { font-size: 14px; color: rgb(var(--g-900)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dp-quien small { font-size: 12.5px; color: rgb(var(--g-600)); overflow-wrap: anywhere; }
+/* 1-dic-2026 (pase 47): «Conectado» / «Última vez: hoy 10:42» junto a cada integrante (titular y quien aprueba) */
+.dp-quien small.dp-quien-act { display: inline-flex; align-items: center; gap: 6px; }
+.dp-quien small.dp-quien-act::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--g-300)); flex: none; }
+.dp-quien small.dp-quien-act--conectado { color: rgb(var(--ok-600)); font-weight: 600; }
+.dp-quien small.dp-quien-act--conectado::before { background: rgb(var(--ok-600)); }
 .dp-etiqueta { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
     background: rgb(var(--g-100)); color: rgb(var(--g-700)); white-space: nowrap; }
 .dp-etiqueta--titular { background: #FBF0E1; color: #8A5A22; }

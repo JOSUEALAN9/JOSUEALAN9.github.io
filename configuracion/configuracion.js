@@ -330,6 +330,8 @@
         $("cf-seg-clave").addEventListener("click", function () {
             var f = $("cf-seg-clave-forma"); f.hidden = !f.hidden;
             if (!f.hidden && !campo) campo = Fiscontable.campoClave($("cf-seg-nueva"), { confirmar: true });
+            // 1-dic-2026 (privacidad): al esconder el formulario o volver a abrirlo, la contraseña queda oculta (si se dio «Ver»)
+            else if (campo && campo.ocultar) campo.ocultar();
         });
         $("cf-seg-clave-forma").addEventListener("submit", async function (e) {
             e.preventDefault();
@@ -338,6 +340,8 @@
             try {
                 await enviar("/api/mi-cuenta/clave", "PUT", { actual: ($("cf-seg-actual") || {}).value || null, nueva: campo.valor() });
                 msj.textContent = "✓ Contraseña guardada. Se cerraron tus otras sesiones."; msj.className = "cf-msj";
+                if (campo.limpiar) campo.limpiar();          // guardada: fuera de la pantalla y oculta
+                if ($("cf-seg-actual")) $("cf-seg-actual").value = "";
                 setTimeout(function () { pintarDeNuevo(); }, 1600);
             } catch (er) { msj.textContent = er.message; msj.className = "cf-msj cf-msj--mal"; }
         });
@@ -1003,7 +1007,7 @@
             });
             c.innerHTML = '<div class="cf-tarjeta"><p class="cf-texto">Cada mes, de madrugada y con la e.firma de cada empresa: <b>constancia y opinión el día ' + esc(dia("csf", 1)) +
                 // 30-nov-2026 (paquete opt): las declaraciones ya no son «el día 17»: el hábil siguiente, el 22 y el 26, y solo lo que falta
-                "</b> y <b>declaraciones el día hábil siguiente al " + esc(dia("declaraciones", 17)) + ", el 22 y el 26</b> (solo lo que falta). Las fechas las define Fiscontable; aquí eliges qué empresas y si se le manda a su cliente.</p>" +
+                "</b> y <b>declaraciones el día hábil siguiente al " + esc(dia("declaraciones", 17)) + ", el 22 y el 26</b> (solo lo que falta). En febrero y marzo, cada búsqueda repasa también todo el ejercicio anterior. Las fechas las define Fiscontable; aquí eliges qué empresas y si se le manda a su cliente.</p>" +
                 (nv ? '<label class="ui-check cf-nuevas"><input type="checkbox" id="cf-prog-nuevas"' + (nv.activa ? " checked" : "") + "> " +
                     "<span><b>Programar todas mis empresas con e.firma</b><small>Las nuevas entran solas. Si lo apagas, se quedan solo las que ya tienes encendidas.</small></span></label>" : "") +
                 "</div>" +
@@ -1147,11 +1151,16 @@
                 var expl = "Cuadre con la lista del SAT: el mes en curso cada noche (del 1 al 5, también el que acaba de cerrar); los dos anteriores cada semana y los viejos cada mes. Se compara UUID por UUID desde «Desde»; lo que falte se pide solo y los que pasen a cancelados se avisan.";
                 if (!q) return '<small class="cf-auto__cuadre" title="' + esc(expl + " Empieza cuando terminen de bajar sus XML.") + '">Cuadre SAT: en espera</small>';
                 var det = [expl, "Última revisión: " + (q.ultima ? dia(q.ultima) : "—")];
-                if (q.faltaban) det.push("faltaban " + q.faltaban + (q.pedidos ? " (se pidieron " + q.pedidos + ")" : ""));
+                // 1-dic-2026 (pase 47 D): los recibidos cancelados que el SAT lista pero no entrega no son faltantes (el mes va al día);
+                // lo que falte de más (una revisión de antes que no los pidió) sí, y el mes queda «con faltantes»
+                var canc = q.cancelados_sin_xml || 0, deMas = q.de_mas || 0, faltaban = Math.max(0, (q.faltaban || 0) - canc);
+                if (faltaban) det.push("faltaban " + faltaban + (q.pedidos ? " (se pidieron " + q.pedidos + ")" : ""));
+                if (canc) det.push(canc + (canc === 1 ? " recibido cancelado no se puede bajar" : " recibidos cancelados no se pueden bajar") + " (el SAT los lista pero no los entrega): no cuentan como faltantes");
+                if (deMas) det.push((deMas === 1 ? "falta 1 que la lista del SAT no daba por cancelado" : "faltan " + deMas + " que la lista del SAT no daba por cancelados") + ": su lista se vuelve a pedir sola");
                 // 19-nov: un mes cuenta cuando ya no espera XML; se vuelve a contar en cuanto termina de bajar lo que faltaba
                 if (q.esperando) det.push(q.esperando + " mes(es) esperando los XML que faltaban" + (q.por_llegar ? " (" + q.por_llegar + " por llegar)" : "") + ": cuentan en cuanto terminen de bajar");
                 // 24-nov-2026 (auditoría de Fable): vigentes que el SAT lista y no se pudieron bajar: el mes queda «con faltantes» (no cuenta)
-                if (q.con_faltantes) det.push(q.con_faltantes + " mes(es) con faltantes: el SAT lista " + (q.sin_bajar || 0) + " vigente(s) que no se pudieron bajar; no cuentan como al día");
+                if (q.con_faltantes && (q.sin_bajar || !deMas)) det.push(q.con_faltantes + " mes(es) con faltantes: el SAT lista " + (q.sin_bajar || 0) + " vigente(s) que no se pudieron bajar; no cuentan como al día");
                 if (q.cancelados_nuevos) det.push(q.cancelados_nuevos + " pasaron a cancelados");
                 if (q.errores) det.push(q.errores + " mes(es) por volver a pedir");
                 return '<small class="cf-auto__cuadre" data-cuadre title="' + esc(det.join(" · ")) + '">Cuadre SAT: ' + q.cuadrados + " de " + q.total + " meses" +
@@ -1162,6 +1171,9 @@
             var historial = function (e) {
                 var h = e.historial;
                 if (!h) return "";
+                // 2-dic-2026 (pase 47 D, revisión): en «solo por el portal» el historial no avanza (solo existe por Web service): se dice
+                if (e.solo_portal && !e.solo_portal_a_prueba) return '<small class="cf-auto__historial" title="El historial solo se baja por el Web service: espera a que el SAT vuelva a aceptar su e.firma ahí.">Historial en espera: ' +
+                    h.hechos + " de " + h.total + " meses</small>";
                 return '<small class="cf-auto__historial" title="Lo de meses anteriores se baja de noche en noche, después de lo del día.">Cargando historial: ' +
                     h.hechos + " de " + h.total + " meses</small>";
             };
@@ -1173,7 +1185,9 @@
                las marcadas («N empresas · Descargar ahora · ✕»), con una sola confirmación para todas. */
             var proxima = function (e, x) {
                 // 30-nov-2026 (paquete opt): una empresa de descarga diaria sin facturas en 30 días baja lunes y jueves; se dice aquí
+                // 1-dic-2026 (pase 47 D): «solo por el portal» (el SAT rechaza su e.firma en el Web service; regresa sola si la vuelve a aceptar)
                 return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="Vuelve a diario en cuanto entra una factura nueva">' + esc(e.nota_proxima) + "</small>" : "") +
+                    (e.solo_portal ? '<small class="cf-auto__historial" title="' + esc(e.solo_portal + " Sus XML del día se piden por el portal del SAT en la madrugada; lo que solo existe por Web service (retenciones, historial) espera.") + '">' + (e.solo_portal_a_prueba ? "A prueba por el Web service" : "Solo por el portal" + (e.retenciones ? " · retenciones en espera" : "")) + "</small>" : "") +
                     (e.ultima ? "<small>Última: " + esc(dia(e.ultima)) + "</small>" : "") + historial(e) + cuadre(e) : "—";
             };
             var bzFrec = bz ? '<label class="cf-campo cf-campo--corto cf-auto__buzon"><span>Revisar los buzones</span><select id="cf-buzon-frec">' +

@@ -606,3 +606,60 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 
 /* 29-nov-2026: en el servidor de respaldo no se factura: sin el panel «Activar facturación», su «primero completa lo que falta» ni la nota y el chip de «Modo de pruebas» */
 .fa-en-respaldo #activar, .fa-en-respaldo #falta-config, .fa-en-respaldo #chip-modo, .fa-en-respaldo .fa-bloqueo { display: none !important; }
+
+/* Impuestos locales (1-dic-2026, pase «loc»): una tarjeta por línea. Segunda vuelta: primero se ELIGE (desplegable con los
+   de la empresa y «Otro»), después tipo · nombre · tasa · base · importe; la sección solo se ve si la empresa los usa. */
+.fa-loc { border-top: 1px solid rgb(var(--g-200)); padding-top: 16px; }
+.fa-loc [hidden], .fa-loc-config [hidden], #conf-loc[hidden] { display: none !important; }
+.fa-loc .fa-aviso { margin-bottom: 12px; }
+.fa-loc__lista { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.fa-loc__lista:empty { display: none; }
+#loc-vacio { margin-bottom: 12px; }
+/* flex con salto de renglón: se acomoda al ancho real del panel (con o sin el menú lateral abierto) */
+.fa-loc__linea { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end;
+    border: 1px solid rgb(var(--g-200)); border-radius: 14px; padding: 12px 14px; background: rgb(var(--g-0)); }
+/* renglones: elegir · quitar / tipo · nombre · tasa · base · importe (se parten solos si no caben) */
+.fa-loc__elegir { order: 0; flex: 1 1 calc(100% - 32px - 12px); min-width: 0; } .fa-loc__quitar { order: 1; flex: none; }
+.fa-loc__elegir select { font-weight: 700; }
+.fa-loc__tipo { order: 2; flex: 0 0 124px; } .fa-loc__nombre { order: 3; flex: 1 1 220px; min-width: 0; } .fa-loc__tasa { order: 4; flex: 0 0 100px; }
+.fa-loc__base { order: 5; flex: 0 0 150px; } .fa-loc__imp { order: 6; flex: 1 0 110px; }
+.fa-loc__cambio { order: 7; flex: 1 1 100%; margin: -2px 0 0; } .fa-loc__de { order: 8; } .fa-loc__conc { order: 9; }
+.fa-loc__linea.fa-loc__linea--mal { border-color: rgb(var(--er-600)); }
+.fa-loc__imp output { display: block; padding: 9px 0; font-weight: 800; color: rgb(var(--g-900)); text-align: right; white-space: nowrap; }
+.fa-loc__quitar { align-self: center; margin-top: 18px; }
+.fa-loc__de { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px; color: rgb(var(--g-600)); }
+.fa-loc__de .fa-link[aria-pressed="true"] { color: rgb(var(--g-900)); text-decoration: underline; text-underline-offset: 3px; }
+.fa-loc__conc { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.fa-loc__conc label { min-width: 0; max-width: 100%; }
+.fa-loc__conc label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.fa-loc__agregar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.fa-loc__agregar .fa-link { margin-left: auto; font-weight: 600; }
+/* el atajo lleva el nombre del guardado (hasta 100 letras): se parte en renglones, nunca se corta ni ensancha la página */
+.fa-loc__agregar .fa-btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.25; }
+.fa-loc__otro { background: none; color: rgb(var(--ac-800)); box-shadow: inset 0 0 0 1px rgb(var(--g-200)); flex: none; }
+.fa-loc__otro:hover { background: rgb(var(--ac-50)); }
+/* Configuración › Impuestos locales: el interruptor de la empresa y, debajo, su lista */
+.fa-loc-config .fa-switch b { color: rgb(var(--g-900)); font-size: 14px; }
+.fa-loc-config__lista { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; padding-top: 18px; border-top: 1px solid rgb(var(--g-200)); }
+.fa-loc-form { display: grid; grid-template-columns: minmax(0, 1fr) 140px 100px auto; gap: 16px; align-items: end; }
+.fa-loc-sug { margin-top: -6px; } .fa-loc-sug .fa-link { font-size: 12.5px; }
+.fa-loc-guardados { display: flex; flex-direction: column; border: 1px solid rgb(var(--g-200)); border-radius: 12px; overflow: hidden; }
+.fa-loc-guardados:empty { display: none; }
+.fa-loc-guardados > div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid rgb(var(--g-100)); min-width: 0; }
+.fa-loc-guardados > div:first-child { border-top: 0; }
+.fa-loc-guardados b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fa-loc-guardados small { color: rgb(var(--g-600)); white-space: nowrap; }
+@media (max-width: 640px) {
+    /* celular: elegir · quitar / nombre / tipo · tasa / base · importe */
+    .fa-loc__linea { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; padding: 12px; }
+    .fa-loc__elegir { grid-column: 1 / 3; } .fa-loc__quitar { grid-column: 3; grid-row: 1; }
+    .fa-loc__nombre { order: 2; grid-column: 1 / -1; } .fa-loc__tipo { order: 3; grid-column: 1; } .fa-loc__tasa { order: 4; grid-column: 2 / -1; }
+    .fa-loc__base { grid-column: 1; } .fa-loc__imp { grid-column: 2 / -1; }
+    .fa-loc__imp output { text-align: left; }
+    .fa-loc__cambio, .fa-loc__de, .fa-loc__conc { grid-column: 1 / -1; }
+    .fa-loc__agregar .fa-link { margin-left: 0; }
+    .fa-loc-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .fa-loc-form__nombre { grid-column: 1 / -1; }
+    /* la lista de la empresa: el nombre en su renglón; abajo tipo · tasa y los botones */
+    .fa-loc-guardados > div { flex-wrap: wrap; gap: 4px 12px; } .fa-loc-guardados b { flex-basis: 100%; } .fa-loc-guardados small { margin-right: auto; }
+}

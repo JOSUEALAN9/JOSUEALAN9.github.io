@@ -37,13 +37,21 @@
         }
         a.addEventListener("input", pintar);
         if (b) b.addEventListener("input", pintar);
-        caja.querySelector(".fcc__ver").addEventListener("click", function () {
-            var ver = a.type === "password";
+        // 1-dic-2026 (el dueño, privacidad): quien reusa el campo (un formulario que se esconde y vuelve a salir) lo deja
+        // oculto con ocultar() o vacío y oculto con limpiar(); «Ver» dice su estado
+        var boton = caja.querySelector(".fcc__ver");
+        function ponerVer(ver) {
             a.type = ver ? "text" : "password"; if (b) b.type = a.type;
-            this.textContent = ver ? "Ocultar" : "Ver";
-        });
+            boton.textContent = ver ? "Ocultar" : "Ver";
+            boton.setAttribute("aria-pressed", String(!!ver));
+            boton.setAttribute("aria-label", ver ? "Ocultar la contraseña" : "Ver la contraseña");
+        }
+        ponerVer(false);
+        boton.addEventListener("click", function () { ponerVer(a.type === "password"); });
         return {
             entrada: a,
+            ocultar: function () { ponerVer(false); },
+            limpiar: function () { a.value = ""; if (b) b.value = ""; ponerVer(false); pintar(); },
             valor: function () { return a.value; },
             /** Mensaje de lo que falta, o "" si cumple. */
             revisar: function () {

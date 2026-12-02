@@ -402,17 +402,22 @@
             (d.tipos || []).forEach(function (t) {
                 var falta = t.por_llegar !== undefined ? t.por_llegar > 0 : t.faltaban > 0;          // 19-nov: lo que sigue por llegar (se vuelve a contar al bajar)
                 // 24-nov-2026 (auditoría de Fable, decisión del dueño): vigentes que el SAT lista y no se pudieron bajar = «con faltantes» (no al día)
-                var conFaltantes = !falta && t.sin_bajar > 0;
+                // 1-dic-2026 (pase 47 D): también lo que falta «de más» (una revisión de antes dio por cancelados más de los que
+                // la lista traía): eso sí es faltante. Los recibidos cancelados que el SAT no entrega no lo son (van al día).
+                var deMas = t.de_mas || 0;
+                var conFaltantes = !falta && (t.sin_bajar > 0 || deMas > 0);
                 if (falta) faltan += t.por_llegar !== undefined ? t.por_llegar : t.faltaban;
-                else if (conFaltantes) faltan += t.sin_bajar;
+                else if (conFaltantes) faltan += (t.sin_bajar || 0) + deMas;
                 resumen += ' <span class="dm-cuadre__det">· ' + (t.tipo === "emitidos" ? "Emitidos " : "Recibidos ") + miles(t.en_sat) + "</span>";
                 html += '<div class="dm-cuadre__t"><span class="dm-cuadre__et">' + (t.tipo === "emitidos" ? "Emitidos" : "Recibidos") + "</span>" +
                     '<span class="dm-cuadre__n">' + miles(t.en_sat) + " <small>en el SAT</small></span>" +
                     '<span class="dm-cuadre__det">' + miles(t.vigentes) + " vigentes · " + miles(t.cancelados) + " cancelados</span>" +
                     '<span class="dm-cuadre__estado' + (falta || conFaltantes ? " dm-cuadre__estado--falta" : "") + '">' +
                     (falta ? "Faltan " + miles(t.por_llegar !== undefined ? t.por_llegar : t.faltaban) + " por llegar: ya se pidieron al SAT" :
+                        conFaltantes && !t.sin_bajar ? "Con faltantes: " + (deMas === 1 ? "falta 1 que la lista del SAT no daba por cancelado" : "faltan " + miles(deMas) + " que la lista del SAT no daba por cancelados") + "; vuelve a revisar ese mes contra el SAT" :
                         conFaltantes ? "Con faltantes: el SAT lista " + miles(t.sin_bajar) + " vigente" + (t.sin_bajar === 1 ? "" : "s") + " que no se " + (t.sin_bajar === 1 ? "pudo" : "pudieron") + " bajar" :   // revisión de Fable: en plural decía «pudo bajarron»; y el portal no siempre lo intentó
                         "Ya los tienes todos") + "</span>" +
+                    (t.cancelados_sin_xml ? '<span class="dm-cuadre__det">' + miles(t.cancelados_sin_xml) + (t.cancelados_sin_xml === 1 ? " recibido cancelado no se puede bajar" : " recibidos cancelados no se pueden bajar") + " (no cuenta" + (t.cancelados_sin_xml === 1 ? "" : "n") + " como faltante" + (t.cancelados_sin_xml === 1 ? "" : "s") + ")</span>" : "") +
                     (t.cancelados_nuevos ? '<span class="dm-cuadre__det">' + miles(t.cancelados_nuevos) + " pasaron de vigente a cancelado</span>" : "") + "</div>";
             });
             html += "</div>";
@@ -542,8 +547,9 @@
                     " · se pidieron: " + miles(t.se_pidieron) + (t.por_llegar ? " · por llegar: " + miles(t.por_llegar) : "") +
                     (t.sin_bajar ? " · con faltantes: " + miles(t.sin_bajar) + " no se pudieron bajar" : "") +
                     (t.cuadrado_en ? ' <span class="dm-cuadre__det">(' + esc(cuandoFue(t.cuadrado_en)) + ")</span>" : "") +
-                    (porque ? '<span class="dm-revisar-aviso__porque">' + esc(porque) + ".</span>" : ""));
-                if (t.por_llegar || t.sin_bajar || (t.faltaban && !porque && t.faltaban > (t.se_pidieron || 0))) todoBien = false;
+                    (porque ? '<span class="dm-revisar-aviso__porque">' + esc(porque) + ".</span>" : "") +
+                    (t.de_mas_texto ? '<span class="dm-revisar-aviso__porque">' + esc(t.de_mas_texto) + "</span>" : ""));
+                if (t.por_llegar || t.sin_bajar || t.de_mas || (t.faltaban && !porque && t.faltaban > (t.se_pidieron || 0))) todoBien = false;
             } else if (t.estado !== "error") todoBien = false;
             // 25-nov-2026 (análisis de Fable): si el último pedido falló, se dice aunque ya haya cifras de una revisión anterior
             if (t.estado === "error") {

@@ -42,7 +42,8 @@
         perfil: null, empresa: null, contribuyentes: [], otras: [], rfc: null, otra: null, clientesLista: null,
         lado: leer("lado") || "emitidos", datos: null, regla: leer("regla") || "dof", movsPorFactura: {},
         estado: "", tarjeta: null, rapidos: {}, av: {}, busqueda: "", tablas: {}, filtradas: [], facturaAbierta: null,
-        vistas: null, inicial: {}, vistaSel: {}, puedeCompartir: false, enDespacho: false, f2: null
+        vistas: null, inicial: {}, vistaSel: {}, puedeCompartir: false, enDespacho: false, f2: null,
+        hojasCat: {}, hojasSel: {}          // 1-dic-2026: las hojas del «Reporte completo» (catálogo por lado y vista; lo marcado sin guardar)
     };
 
     /* ============================================================ utilidades */
@@ -247,8 +248,9 @@
                 // 23-nov-2026 (decisión E): el folio es un enlace real a la factura (Ctrl+clic o clic medio: otra pestaña)
                 ligaFila: function (f) { return puede("validador") && Fiscontable.urlFactura ? Fiscontable.urlFactura(E.rfc, f.uuid) : ""; },
                 alSeleccionar: pintarSeleccion,
-                alCambiarColumnas: alCambiarColumnas
+                alCambiarColumnas: alCambiarColumnas, alAbrirPanel: pintarHojas
             });
+            if (t.tabla.panelExtra) t.tabla.panelExtra().addEventListener("change", alMarcarHoja);
             t.tabla.iniciarColumnas(null);
         }
         if (!t.lista) { t.lista = true; vistaAlAbrir(); }
@@ -277,6 +279,7 @@
         try {
             var d = await apiJSON("/api/conciliacion/vistas?con_estado=1");
             E.vistas = d.vistas || []; E.inicial = d.inicial || {}; E.puedeCompartir = !!d.puede_compartir;
+            if (d.hojas) E.hojasCat = d.hojas;
         } catch (e) { E.vistas = []; E.inicial = {}; E.puedeCompartir = false; }
     }
     function selActual() { return E.vistaSel[E.lado] || { tipo: "fiscontable" }; }
@@ -300,7 +303,7 @@
             .filter(function (c) { return !!c.clave; });
     }
     function firma(cols) { return cols.map(claveDe).join("|"); }
-    function conCambios() {
+    function columnasCambiaron() {
         var t = tabla();
         if (!t || (baseActual() === "formato2" && !f2Listo())) return false;
         var hay = {};
@@ -308,7 +311,68 @@
         var esperadas = columnasDeVista(selActual()).filter(function (c) { return t.etiqueta(c.clave) !== c.clave || hay[c.clave]; });
         return firma(t.columnas()) !== firma(esperadas);
     }
-    function recordar() { guardar("vista3:" + E.lado, { sel: selActual(), cambios: conCambios() }); }
+    function conCambios() { return columnasCambiaron() || hojasCambiaron(); }
+
+    /* 1-dic-2026 (el dueño, pase 47): las hojas del «Reporte completo» van en la VISTA, como las columnas. En el panel de
+       columnas, «Hojas del reporte completo» con una casilla por hoja; quitar o poner deja la vista «(con cambios)» y se
+       guarda con la vista. El menú dice «Reporte completo (N hojas)» y baja esas sin preguntar. De fábrica, todas; sin
+       ninguna no deja guardar ni bajar. Una vista guardada antes (sin hojas) = todas. */
+    function hojasCatalogo() { return ((E.hojasCat[E.lado] || {})[baseActual()]) || []; }
+    function hojasDeVista(s) {
+        var todas = hojasCatalogo().map(function (h) { return h.clave; });
+        var v = s && s.tipo === "guardada" ? vistaGuardada(s.id) : null, suyas = v && v.hojas;
+        var quedan = suyas ? todas.filter(function (k) { return suyas.indexOf(k) !== -1; }) : [];
+        return quedan.length ? quedan : todas;
+    }
+    function hojasActuales() {
+        var todas = hojasCatalogo().map(function (h) { return h.clave; }), marcadas = E.hojasSel[E.lado];
+        if (!marcadas) return hojasDeVista(selActual());
+        var quedan = todas.filter(function (k) { return marcadas.indexOf(k) !== -1; });
+        // (revisión) lo que este navegador recordaba era de la otra vista de base (la vista cambió de «Fiscontable» a «Formato 2»
+        // en otro equipo): ninguna aplica aquí, así que valen las de la vista, no «ninguna»
+        return marcadas.length && !quedan.length ? hojasDeVista(selActual()) : quedan;
+    }
+    function hojasCambiaron() { return !!E.hojasSel[E.lado] && hojasActuales().join("|") !== hojasDeVista(selActual()).join("|"); }
+    function pintarHojas(caja) {
+        if (!caja) return;
+        var cat = hojasCatalogo();
+        caja.hidden = !cat.length;
+        if (!cat.length) return;
+        // Plegable (de fábrica cerrada, para no quitarle lugar a «Disponibles»); dice cuántas van y se recuerda si se abrió
+        var van = hojasActuales(), abierta = E.hojasAbierta || !van.length;
+        // (revisión) la sección se vuelve a pintar al marcar una casilla: quien va con el teclado no pierde su lugar
+        var enfocada = caja.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.hoja : null;
+        caja.innerHTML = '<details class="conc-hojas-caja"' + (abierta ? " open" : "") + '><summary class="xml-panel__sub conc-hojas__titulo">Hojas del reporte completo ' +
+            '<span class="xml-tenue">(' + van.length + " de " + cat.length + ")</span></summary>" +
+            '<div class="conc-hojas">' + cat.map(function (h) {
+                return '<label class="xml-disp"><input type="checkbox" data-hoja="' + esc(h.clave) + '"' + (van.indexOf(h.clave) !== -1 ? " checked" : "") + "> " + esc(h.nombre) + "</label>";
+            }).join("") + "</div>" +
+            (van.length ? "" : '<p class="conc-hojas__error" role="alert">Marca al menos una hoja: sin ninguna no se puede guardar la vista ni bajar el reporte.</p>') +
+            "</details>";
+        caja.querySelector("details").addEventListener("toggle", function (e) { E.hojasAbierta = e.target.open; });
+        if (enfocada) { var casilla = caja.querySelector('[data-hoja="' + enfocada + '"]'); if (casilla) casilla.focus(); }
+    }
+    function pintarHojasPaneles() {
+        var t = E.tablas[E.lado];
+        if (!t) return;
+        [t.tabla, t.f2].forEach(function (x) { if (x && x.panelExtra) pintarHojas(x.panelExtra()); });
+        var b = document.querySelector('.mod-acciones [data-excel="completo"]');
+        if (b && !b.disabled) {
+            var n = hojasActuales().length;
+            b.innerHTML = "<b>▤</b>Reporte completo" + (hojasCatalogo().length ? " (" + n + " hoja" + (n === 1 ? "" : "s") + ")" : "");
+            b.classList.toggle("conc-accion--apagada", hojasCatalogo().length > 0 && !n);
+        }
+    }
+    function alMarcarHoja(e) {
+        var k = e.target && e.target.dataset ? e.target.dataset.hoja : null;
+        if (!k) return;
+        var van = hojasActuales().slice();
+        if (e.target.checked) { if (van.indexOf(k) === -1) van.push(k); } else van = van.filter(function (x) { return x !== k; });
+        E.hojasSel[E.lado] = hojasCatalogo().map(function (h) { return h.clave; }).filter(function (x) { return van.indexOf(x) !== -1; });
+        if (!hojasCambiaron() && E.hojasSel[E.lado].length) E.hojasSel[E.lado] = null;          // regresó a las de la vista
+        recordar(); pintarVistas();
+    }
+    function recordar() { guardar("vista3:" + E.lado, { sel: selActual(), cambios: columnasCambiaron(), hojas: E.hojasSel[E.lado] || null }); }
     function alCambiarColumnas() { recordar(); pintarVistas(); }
 
     /* Al abrir un lado: lo que este navegador recuerda; si no, «Abrir siempre con esta vista» (de la persona); si no,
@@ -325,6 +389,7 @@
         }
         if (s.tipo === "guardada" && !vistaGuardada(s.id)) { s = { tipo: "fiscontable" }; cambios = false; }
         E.vistaSel[E.lado] = s;
+        E.hojasSel[E.lado] = local && Array.isArray(local.hojas) && local.sel === s ? local.hojas : null;          // lo marcado sin guardar
         if (!cambios && baseActual() === "fiscontable") E.tablas[E.lado].tabla.aplicarVista({ columnas: columnasDeVista(s), nombre: nombreVistaActual() });
         E.tablas[E.lado].cambiosAlAbrir = cambios;
     }
@@ -334,6 +399,7 @@
         var s = selActual(), cambios = conCambios(), v = s.tipo === "guardada" ? vistaGuardada(s.id) : null;
         $("nombre-vista").textContent = "Vista: " + nombreVistaActual() + (cambios ? " (con cambios)" : "");
         $("btn-guardar-vista").hidden = !cambios;
+        pintarHojasPaneles();
         function item(accion, valor, texto, clase, titulo) {
             return '<button type="button" role="menuitem" data-accion="' + accion + '" data-valor="' + esc(String(valor)) + '"' + (clase ? ' class="' + clase + '"' : "") +
                 (titulo ? ' title="' + esc(titulo) + '"' : "") + ">" + texto + "</button>";
@@ -360,6 +426,7 @@
 
     async function elegirVista(s) {
         E.vistaSel[E.lado] = s;
+        E.hojasSel[E.lado] = null;          // las hojas de la vista elegida
         guardar("vista3:" + E.lado, { sel: s, cambios: false });
         if (baseActual() === "formato2" && !f2Listo()) { pintarVistas(); await pedirF2(); }
         var t = tabla();
@@ -399,8 +466,10 @@
             t.f2 = FCTabla.crear({
                 caja: t.cajaF2, id: "conc-f2-" + lado, catalogo: d.columnas, predeterminadas: d.columnas.map(function (c) { return c.clave; }),
                 claveFila: "uuid", alClic: abrirFactura, alSeleccionar: pintarSeleccion, alCambiarColumnas: alCambiarColumnas,
+                alAbrirPanel: pintarHojas,
                 claseFila: function (f) { return f.estado_conciliacion === "Cancelada" ? "fila-cancelada" : ""; }
             });
+            if (t.f2.panelExtra) t.f2.panelExtra().addEventListener("change", alMarcarHoja);
             t.f2.iniciarColumnas(null);
             if (!t.cambiosAlAbrir) t.f2.aplicarVista({ columnas: columnasDeVista(selActual()), nombre: nombreVistaActual() });
         }
@@ -420,7 +489,9 @@
         $("vista-error").hidden = true;
         $("vista-compartir-caja").hidden = !(E.puedeCompartir && E.enDespacho);
         $("vista-compartir").checked = false;
-        $("dlg-vista-sub").textContent = "Con las columnas que ves ahora, en su orden (" + tabla().columnas().length + "). «Fiscontable» y «Formato 2» no cambian.";
+        var nh = hojasActuales().length;
+        $("dlg-vista-sub").textContent = "Con las columnas que ves ahora, en su orden (" + tabla().columnas().length + ")" +
+            (hojasCatalogo().length ? ", y " + nh + " hoja" + (nh === 1 ? "" : "s") + " en el reporte completo" : "") + ". «Fiscontable» y «Formato 2» no cambian.";
         return new Promise(function (resolver) {
             var hecho = false;
             function terminar(valor) { if (hecho) return; hecho = true; dlg.removeEventListener("click", clic); dlg.removeEventListener("close", cerro); if (dlg.open) dlg.close(); resolver(valor); }
@@ -441,11 +512,15 @@
     }
 
     async function guardarVista(cuerpo) {
+        var hojas = hojasActuales();
+        if (hojasCatalogo().length && !hojas.length) { avisar("Marca al menos una hoja del reporte completo (en «Columnas»)."); return; }
         try {
             var r = await (await enviar("/api/conciliacion/vistas", Object.assign({ lado: E.lado, base: baseActual(),
-                columnas: tabla().columnas().map(function (c) { return { clave: c.clave, ancho: c.ancho || 0 }; }) }, cuerpo), "PUT")).json();
+                columnas: tabla().columnas().map(function (c) { return { clave: c.clave, ancho: c.ancho || 0 }; }),
+                hojas: hojasCatalogo().length ? hojas : null }, cuerpo), "PUT")).json();
             await cargarVistas();
             E.vistaSel[E.lado] = { tipo: "guardada", id: r.vista.id };
+            E.hojasSel[E.lado] = null;          // ya son las de la vista
             tabla().marcarVista(r.vista.nombre);
             recordar(); pintarVistas();
             var txt = "Vista «" + r.vista.nombre + "» guardada" + (r.vista.compartida ? " y compartida con el despacho." : ".");
@@ -460,6 +535,7 @@
         if (accion === "vista") return elegirVista({ tipo: "guardada", id: +valor });
         if (accion === "deshacer") return elegirVista(s);
         if (accion === "nueva") {
+            if (hojasCatalogo().length && !hojasActuales().length) { avisar("Marca al menos una hoja del reporte completo (en «Columnas»)."); return; }
             var r = await preguntarNombreVista();
             if (r) await guardarVista({ nombre: r.nombre, compartida: r.compartida || null, nueva: true });
             return;
@@ -682,11 +758,10 @@
         var base = $("sel-base").value;
         document.querySelectorAll("#base [data-base]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.base === base)); });
         $("base-pago").textContent = textoLado("Fecha de cobro", "Fecha de pago");
-        $("ayuda-base").innerHTML = base === "pago"
-            ? "Entra lo <strong>" + textoLado("cobrado", "pagado") + " en el periodo</strong>, según la fecha de pago del complemento (las PUE, su fecha de emisión), aunque la factura sea de otro mes. " +
-              "Es la que conviene para el <strong>IVA</strong>."
-            : "Entran las <strong>facturas emitidas en el periodo</strong>, con todos sus pagos hasta hoy. Es la que conviene para saber qué " +
-              textoLado("facturaste y qué te deben", "te facturaron y qué debes") + "; para el IVA usa «" + textoLado("Fecha de cobro", "Fecha de pago") + "».";
+        // 1-dic-2026 (el dueño): una frase corta, sin más explicación
+        $("ayuda-base").textContent = base === "pago"
+            ? textoLado("Lo cobrado en el mes. Para el IVA.", "Lo pagado en el mes. Para el IVA.")
+            : textoLado("Lo facturado en el mes y lo que te deben.", "Lo facturado en el mes y lo que debes.");
     }
 
     /* Lo pendiente de lo FACTURADO en el periodo (siempre por fecha de emisión) y el IVA cobrado (siempre por fecha
@@ -1277,6 +1352,11 @@
             if (sel.size) cuerpo.marcadas = Array.from(sel);
             cuerpo.filtros = filtrosDePantalla();
         } else {
+            // 1-dic-2026 (pase 47): las hojas de la vista (lo marcado en «Hojas del reporte completo», aunque no esté guardado)
+            if (hojasCatalogo().length) {
+                cuerpo.hojas = hojasActuales();
+                if (!cuerpo.hojas.length) { avisar("Marca al menos una hoja del reporte completo (en «Columnas»)."); return; }
+            }
             if (sel.size) cuerpo.marcadas = Array.from(sel);
             cuerpo.filtros = filtrosDePantalla();
         }
@@ -1293,6 +1373,7 @@
             descargarBlob(await resp.blob(), m ? m[1] : "conciliacion.xlsx");
         } catch (e) { avisar(e.message); }
         boton.disabled = false; boton.innerHTML = texto;
+        pintarHojasPaneles();
     }
 
     /* ============================================================ eventos */

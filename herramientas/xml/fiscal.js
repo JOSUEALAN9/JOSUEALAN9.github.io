@@ -10,7 +10,7 @@
     var $ = function (id) { return document.getElementById(id); };
     var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
     var q = new URLSearchParams(location.search);
-    var E = { cat: null, empresas: [], rfc: null, anio: null, mes: null, lado: q.get("lado") === "recibidos" ? "recibidos" : "emitidos",
+    var E = { cat: null, empresa: null, rfc: null, anio: null, mes: null, lado: q.get("lado") === "recibidos" ? "recibidos" : "emitidos",
               datos: null, filtro: q.get("filtro") === "revisar" ? "revisar" : "todos", sel: new Set(), buscar: "" };
 
     async function api(ruta, opciones) {
@@ -24,50 +24,78 @@
     function nombre(imp) { return (E.cat && E.cat.impuestos[imp]) || imp; }
 
     /* ------------------------------------------------------------ inicio */
+    /* 1-dic-2026 (pase 47, el dueño: «quedarnos con lo que ya tenemos en otros módulos, unificarlos»). La empresa y el mes son
+       los de la barra de arriba (Fiscontable.empresaActiva y periodoActivo), como en Administración de XML y Conciliación:
+       cambiarlos allá recarga esta página (eventos «fiscontable:empresa» y «fiscontable:periodo») y se recuerdan igual. Ya no
+       hay selector propio. Un enlace que trae empresa o mes (…?rfc=&anio=&mes=, desde el detalle de la factura, el IVA,
+       Impuestos estatales o Administración de XML) los pone como los de arriba y los quita de la dirección; si no se puede
+       (esa empresa no es de tu directorio), se queda lo que diga la barra. */
+    function mesDeUrl() {
+        var anio = q.get("anio"), mes = q.get("mes") || (q.get("meses") || "").split(",")[0].slice(-2);
+        return /^\d{4}$/.test(anio || "") && +mes >= 1 && +mes <= 12 ? anio + "-" + ("0" + (+mes)).slice(-2) : null;
+    }
     async function iniciar() {
         if (!(await Fiscontable.exigirModulo("marcas"))) return;
         try { E.cat = await api("/api/fiscal/catalogos"); } catch (e) { aviso(esc(e.message), true); return; }
-        try { E.empresas = await api("/api/xml/contribuyentes"); } catch (e) { E.empresas = []; }
-        var activa = await Fiscontable.empresaActiva();
-        E.rfc = (q.get("rfc") || q.get("empresa") || (activa && activa.rfc) || (E.empresas[0] && E.empresas[0].rfc) || "").toUpperCase() || null;
-        var hoy = new Date(); hoy.setDate(1); hoy.setMonth(hoy.getMonth() - 1);
-        E.anio = +(q.get("anio") || hoy.getFullYear());
-        E.mes = +(q.get("mes") || (q.get("meses") || "").split(",")[0].slice(-2) || hoy.getMonth() + 1);
-        var anios = []; for (var a = new Date().getFullYear(); a >= new Date().getFullYear() - 5; a--) anios.push(a);
-        $("sel-anio").innerHTML = anios.map(function (x) { return "<option" + (x === E.anio ? " selected" : "") + ">" + x + "</option>"; }).join("");
-        $("sel-mes").innerHTML = MESES.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === E.mes ? " selected" : "") + ">" + n + "</option>"; }).join("");
+        var activa = await Fiscontable.empresaActiva(), periodo = await Fiscontable.periodoActivo();
+        var pedida = (q.get("rfc") || q.get("empresa") || "").toUpperCase(), pedido = mesDeUrl();
+        if (pedida && (!activa || activa.rfc !== pedida)) {
+            try { await Fiscontable.elegirEmpresa(pedida); activa = await Fiscontable.empresaActiva(); } catch (e) { /* se queda la activa */ }
+        }
+        if (pedido && pedido !== periodo) {
+            try { await Fiscontable.elegirPeriodo(pedido); periodo = await Fiscontable.periodoActivo(); } catch (e) { /* se queda el de arriba */ }
+        }
+        if (q.get("rfc") || q.get("empresa") || q.get("anio") || q.get("mes") || q.get("meses")) Fiscontable.url({ rfc: null, empresa: null, anio: null, mes: null, meses: null });
         eventos();
         if (Fiscontable.alVolver) Fiscontable.alVolver(revisarCandado);
         if (q.get("uuid")) { E.buscar = q.get("uuid"); $("buscar").value = E.buscar; }      // desde el detalle de la factura
         ponerLado(E.lado, true);
         ponerFiltro(E.filtro, true);
-        titulo();
+        ponerContexto(activa, periodo);
+        // Si cambias de empresa o de mes en la barra de arriba, la página se vuelve a cargar con eso
+        window.addEventListener("fiscontable:empresa", function (e) { cerrarVentanas(); ponerContexto(e.detail, E.periodo); cargar(); });
+        window.addEventListener("fiscontable:periodo", function (e) { cerrarVentanas(); ponerContexto(E.empresa, e.detail); cargar(); });
         await cargar();
         if (q.get("config") === "1") abrirConfig();          // desde Configuración → Impuestos por empresa
     }
 
-    function nombreEmpresa(rfc) {
-        var c = E.empresas.find(function (x) { return x.rfc === rfc; });
-        return (c && (c.alias || c.nombre)) || rfc;
+    function ponerContexto(empresa, periodo) {
+        E.empresa = empresa || null;
+        E.rfc = (empresa && empresa.rfc) || null;
+        E.periodo = /^\d{4}-\d{2}$/.test(periodo || "") ? periodo : null;
+        E.anio = E.periodo ? +E.periodo.slice(0, 4) : null;
+        E.mes = E.periodo ? +E.periodo.slice(5, 7) : null;
     }
-    function titulo() {
-        $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
-        $("empresa-titulo").textContent = E.rfc ? nombreEmpresa(E.rfc) : "Elegir empresa";
-    }
-    function pintarMenu() {
-        $("menu-empresa").innerHTML = '<div class="xml-otra__grupo">Empresas con XML</div>' + (E.empresas.length ? E.empresas.map(function (c) {
-            return '<button type="button" data-rfc="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" + esc(c.alias || c.nombre || c.rfc) +
-                " <span>" + esc(c.rfc) + "</span></button>";
-        }).join("") : '<p class="xml-otra__nota">Carga primero sus XML en Administración de XML.</p>');
+    function cerrarVentanas() { $("modal-marcar").hidden = true; $("modal-config").hidden = true; }
+    function nombreEmpresa() { return (E.empresa && (E.empresa.alias || E.empresa.nombre || E.empresa.rfc)) || E.rfc || ""; }
+
+    // Sin empresa o sin mes en la barra de arriba: se dice cuál falta y un botón abre ese selector (el de arriba)
+    function pintarSinContexto() {
+        var caja = $("sin-contexto"), falta = !E.rfc ? "empresa" : !E.periodo ? "periodo" : "";
+        $("ctx-movil").hidden = !E.rfc;
+        $("ctx-movil").textContent = E.rfc ? nombreEmpresa() + " · " + E.rfc : "";
+        caja.hidden = !falta;
+        $("contenido").hidden = !!falta;
+        if (!falta) return;
+        caja.innerHTML = falta === "empresa"
+            ? '<p class="ctx-vacio__titulo">¿De qué empresa?</p><p>Elígela en la barra de arriba. Marcas fiscales trabaja con la empresa y el mes de la barra.</p>' +
+              '<div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario" data-elegir="fc-btn-empresa">Elegir empresa</button></div>'
+            : '<p class="ctx-vacio__titulo">¿De qué mes?</p><p>Elige el mes en la barra de arriba. Marcas fiscales trabaja un mes a la vez: el de la barra.</p>' +
+              '<div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario" data-elegir="fc-btn-periodo">Elegir mes</button></div>';
     }
 
     /* ------------------------------------------------------------ datos */
     async function cargar(quieto) {
         E.sel.clear();
-        if (!E.rfc) { E.datos = null; pintar(); return; }
+        var turno = E.turno = (E.turno || 0) + 1;          // si cambian la empresa o el mes a media carga, cuenta la última
+        pintarSinContexto();
+        if (!E.rfc || !E.periodo) { E.datos = null; pintar(); return; }
         if (!quieto) $("tbody").innerHTML = '<tr><td colspan="8" class="xml-vacio">Calculando…</td></tr>';
-        try { E.datos = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/mes?anio=" + E.anio + "&mes=" + E.mes + "&lado=" + E.lado); }
-        catch (e) { E.datos = null; aviso(esc(e.message), true); }
+        var datos = null;
+        try { datos = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/mes?anio=" + E.anio + "&mes=" + E.mes + "&lado=" + E.lado); }
+        catch (e) { if (turno === E.turno) aviso(esc(e.message), true); }
+        if (turno !== E.turno) return;
+        E.datos = datos;
         pintar();
     }
 
@@ -112,15 +140,16 @@
     }
 
     /* 25-nov-2026, el dueño: «que no se pueda cerrar desde Marcas fiscales». Aquí solo se ve si el mes está cerrado o abierto;
-       se cierra y se abre en Configuración › Cierre de meses (con PIN). El enlace solo sale a quien puede (en una cuenta
-       individual, su dueño; en un despacho, el titular: puede_cerrar del servidor). */
+       se cierra y se abre en Configuración › Cierre de meses (con PIN).
+       1-dic-2026 (pase 47, el dueño: «para que se vea más limpio»): se quitó el botón «Cerrar o abrir en Configuración» y el
+       enlace del aviso; queda dicho con palabras dónde se hace. La etiqueta trae el mes que se ve (el de la barra de arriba). */
     function pintarCandado() {
         var c = E.datos && E.datos.candado, b = $("btn-candado"), puede = !!(E.datos && E.datos.puede_cerrar);
+        var mes = E.mes ? MESES[E.mes - 1] + " " + E.anio : "Mes";
         b.hidden = !E.datos;
-        b.textContent = c ? "🔒 Mes cerrado" : "🔓 Mes abierto";
+        b.textContent = (c ? "🔒 " : "🔓 ") + mes + (c ? " · cerrado" : " · abierto");
         b.classList.toggle("fi-mes-estado--cerrado", !!c);
         b.title = c ? "Sus marcas ya no se cambian. Se abre en Configuración › Cierre de meses." : "Sus marcas se pueden cambiar. Se cierra en Configuración › Cierre de meses.";
-        $("btn-cierres").hidden = !E.datos || !puede;
         $("candado").hidden = !c;
         if (c) $("candado").innerHTML = "🔒 <b>" + MESES[E.mes - 1] + " " + E.anio + " está cerrado</b>" +
             // 26-nov-2026 (el dueño): al integrante el servidor ya no le dice quién lo cerró; sí desde cuándo
@@ -130,13 +159,10 @@
                 return t ? " (" + t + ")." : ".";
             })()) +
             " Las marcas se ven pero no se cambian." +
-            (puede ? ' Si hay que corregir, <button type="button" class="fi-enlace" data-cierres>ábrelo en Configuración</button>.'
+            (puede ? " Si hay que corregir, se abre en Configuración › Cierre de meses."
                    : " Solo quien cierra los meses (en un despacho, el titular) lo puede abrir, en Configuración › Cierre de meses.") + congelado();
-        var vc = $("candado").querySelector("[data-cierres]");
-        if (vc) vc.addEventListener("click", abrirCierres);
         document.body.classList.toggle("fi-cerrado", !!c);
     }
-    function abrirCierres() { Fiscontable.abrirConfiguracion("cierres", E.rfc ? E.rfc + ":" + E.anio : null); }
 
     // 23-nov-2026 (auditoría conc_visores-3): el mes cerrado se calcula con las marcas del cierre; se dice qué cambiaría
     // con las reglas y marcas de hoy y cuántos CFDI llegaron después (esos sí cuentan)
@@ -251,7 +277,7 @@
                 '<td class="fi-motivo">' + motivoCorto(f, imps) + "</td></tr>";
         }).join("");
         $("sin-filas").hidden = filas.length > 0;
-        $("sin-filas").textContent = !E.rfc ? "Elige una empresa." : !E.datos ? "" :
+        $("sin-filas").textContent = !E.datos ? "" :
             E.datos.filas.length ? "Nada con este filtro." : "No hay CFDI " + (E.lado === "emitidos" ? "emitidos ni cobrados" : "recibidos ni pagados") + " en " + MESES[E.mes - 1] + " " + E.anio + ". Cárgalos en Administración de XML.";
         pintarSeleccion();
     }
@@ -331,11 +357,12 @@
         }
         var cuerpo = { uuids: E.mk.uuids, cuenta: cuenta, pct: conceptos ? null : pct, motivo: $("mk-motivo").value.trim() || null, siempre: siempre || null, anio: E.anio, mes: E.mes };
         $("mk-aplicar").disabled = true;
+        var rfc = E.rfc;          // (revisión del pase 47) la empresa de estas facturas: si cambian la de la barra a media vuelta, no se mezcla
         try {
             var aprendidas = 0;
             for (var i = 0; i < imps.length; i++) {
                 var porConcepto = conceptos && (imps[i] === "isr" || imps[i] === "iva");
-                var r = await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/marcar", "POST",
+                var r = await enviar("/api/fiscal/" + encodeURIComponent(rfc) + "/marcar", "POST",
                     Object.assign({ impuesto: imps[i] }, cuerpo, porConcepto ? { conceptos: conceptos } : {}));
                 aprendidas += r.reglas;
             }
@@ -392,9 +419,17 @@
 
     /* ------------------------------------------------------------ reglas de la empresa */
     async function abrirConfig() {
-        if (!E.datos) return;
-        var c = E.datos.config;
-        $("cf-titulo").textContent = "Reglas · " + nombreEmpresa(E.rfc);
+        if (!E.rfc) return;
+        var d = E.datos;
+        if (!d) {
+            // Sin mes en la barra de arriba (o si el mes no cargó): las reglas son de la empresa, no del mes. Se leen con el mes
+            // anterior, solo para saber su configuración (no se enseña nada de ese mes).
+            var h = new Date(); h.setDate(1); h.setMonth(h.getMonth() - 1);
+            try { d = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/mes?anio=" + h.getFullYear() + "&mes=" + (h.getMonth() + 1) + "&lado=" + E.lado); }
+            catch (e) { aviso(esc(e.message), true); return; }
+        }
+        var c = d.config;
+        $("cf-titulo").textContent = "Reglas · " + nombreEmpresa();
         $("cf-paquete").textContent = "Paquete por su régimen" + (c.regimen ? " (" + c.regimen + ")" : "") + ": " + c.paquete + ".";
         var momentos = [["isr", "ISR"], ["iva", "IVA"], ["prof", "Profesiones"], ["alc", "Alcohol"]];
         $("cf-momentos").innerHTML = momentos.map(function (x) {
@@ -447,11 +482,13 @@
         if (!inicio) pintarTabla();
     }
     function eventos() {
-        $("btn-empresa").addEventListener("click", function (e) { e.stopPropagation(); var mn = $("menu-empresa"); if (mn.hidden) pintarMenu(); mn.hidden = !mn.hidden; });
-        $("menu-empresa").addEventListener("click", function (e) { e.stopPropagation(); var b = e.target.closest("[data-rfc]"); if (!b) return; $("menu-empresa").hidden = true; E.rfc = b.dataset.rfc; titulo(); cargar(); });
-        document.addEventListener("click", function () { $("menu-empresa").hidden = true; });
-        $("sel-anio").addEventListener("change", function () { E.anio = +this.value; cargar(); });
-        $("sel-mes").addEventListener("change", function () { E.mes = +this.value; cargar(); });
+        // «Elegir empresa» / «Elegir mes» del aviso de arriba: abre el selector de la barra (el clic no sigue, para que no lo cierre)
+        $("sin-contexto").addEventListener("click", function (e) {
+            var b = e.target.closest("[data-elegir]"), de = b && document.getElementById(b.dataset.elegir);
+            if (!de) return;
+            e.stopPropagation();
+            de.click();
+        });
         document.querySelectorAll("[data-lado]").forEach(function (b) { b.addEventListener("click", function () { ponerLado(b.dataset.lado); }); });
         document.querySelectorAll("[data-filtro]").forEach(function (b) { b.addEventListener("click", function () { ponerFiltro(b.dataset.filtro); }); });
         $("buscar").addEventListener("input", function () { E.buscar = this.value; pintarTabla(); });
@@ -489,9 +526,9 @@
         document.querySelectorAll(".fi-mk__si-no [data-cuenta]").forEach(function (b) { b.addEventListener("click", function () { elegirCuenta(b.dataset.cuenta); }); });
         $("mk-auto").addEventListener("click", automaticoDelModal);
         $("btn-config").addEventListener("click", abrirConfig);
-        $("btn-cierres").addEventListener("click", abrirCierres);
-        // al cerrar la ventana de Configuración › Cierre de meses, el mes se vuelve a leer (pudo cerrarse o abrirse)
-        window.addEventListener("fiscontable:config", function (ev) { if (ev.detail && ev.detail.seccion === "cierres") cargar(); });
+        // si la ventana de Configuración › Cierre de meses se abre encima de esta página por otro camino y se cierra, el mes se
+        // vuelve a leer (pudo cerrarse o abrirse); aquí ya no hay botón que la abra (revisión del pase 47: no se quitó el aviso)
+        window.addEventListener("fiscontable:config", function (ev) { if (ev.detail && ev.detail.seccion === "cierres") cargar(true); });
         $("cf-cancelar").addEventListener("click", function () { $("modal-config").hidden = true; });
         $("cf-guardar").addEventListener("click", function () { guardarConfig(false); });
         $("cf-restablecer").addEventListener("click", async function () { if (await Fiscontable.preguntar("¿Volver al paquete de su régimen? Lo aprendido se queda.")) guardarConfig(true); });

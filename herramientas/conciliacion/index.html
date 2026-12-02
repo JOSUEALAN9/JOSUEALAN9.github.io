@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Conciliación de pagos · Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612010900">
-    <link rel="stylesheet" href="/herramientas/conciliacion/conciliacion.css?v=202612010900">
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612010900">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
+    <link rel="stylesheet" href="/herramientas/conciliacion/conciliacion.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
 </head>
 <body class="bg-slate-50">
 <div id="app-header" data-modulo="conciliacion" data-titulo="Conciliación de pagos" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612010900"></script>
-<script src="/assets/js/barra.js?v=202612010900"></script>
+<script src="/assets/js/nucleo.js?v=202612012104"></script>
+<script src="/assets/js/barra.js?v=202612012104"></script>
 
 <main class="xml-pagina">
     <!-- Una sola fila: qué módulo, de quién, qué periodo y las acciones -->
@@ -44,7 +44,7 @@
                  con el mismo tipo de cambio que la tabla (26-nov-2026: el del XML; antes el del DOF) y, si el mes ya cerró, al
                  cierre (sin preguntar moneda ni hojas) -->
             <p class="mod-acciones__grupo">Descargar Excel</p>
-            <button type="button" class="mod-accion" data-excel="completo" title="Todas las hojas de la conciliación con la vista activa. Cada hoja sigue los filtros de su pestaña; con facturas marcadas, solo esas y lo suyo"><b>▤</b>Reporte completo</button>
+            <button type="button" class="mod-accion" data-excel="completo" title="Las hojas de la conciliación que tiene la vista activa (se eligen en «Columnas» › «Hojas del reporte completo»). Cada hoja sigue los filtros de su pestaña; con facturas marcadas, solo esas y lo suyo"><b>▤</b>Reporte completo</button>
             <button type="button" class="mod-accion" data-excel="tabla" title="Una hoja con lo que ves: las columnas de la vista, tus filtros o lo marcado con la casilla"><b>▦</b>Esta tabla</button>
             <p id="acciones-alcance" class="mod-acciones__nota"></p>
             <p class="mod-acciones__grupo">Con este periodo</p>
@@ -109,7 +109,7 @@
                     <button type="button" id="btn-vistas" class="xml-btn" aria-haspopup="menu" title="Fiscontable, Formato 2 o tus vistas guardadas"><span id="nombre-vista">Vista: Fiscontable</span> ▾</button>
                     <div id="menu-vistas" class="xml-menu__lista xml-menu__lista--vistas" role="menu" hidden></div>
                 </div>
-                <button type="button" id="btn-guardar-vista" class="xml-btn xml-btn--activo" title="Moviste, quitaste o agregaste columnas: guárdalas con un nombre para usarlas después" hidden>Guardar como vista nueva</button>
+                <button type="button" id="btn-guardar-vista" class="xml-btn xml-btn--activo" title="Cambiaste columnas u hojas del reporte completo: guárdalas con un nombre para usarlas después" hidden>Guardar como vista nueva</button>
             </div>
         </div>
 
@@ -187,10 +187,10 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/periodo-meses.js?v=202612010900"></script>
-<script src="/assets/js/comun/pestanas-conciliacion.js?v=202612010900"></script>
-<script src="/assets/js/comun/tabla.js?v=202612010900"></script>
-<script src="/assets/js/comun/bandeja-xml.js?v=202612010900"></script>
-<script src="/herramientas/conciliacion/conciliacion.js?v=202612010900"></script>
+<script src="/assets/js/comun/periodo-meses.js?v=202612012104"></script>
+<script src="/assets/js/comun/pestanas-conciliacion.js?v=202612012104"></script>
+<script src="/assets/js/comun/tabla.js?v=202612012104"></script>
+<script src="/assets/js/comun/bandeja-xml.js?v=202612012104"></script>
+<script src="/herramientas/conciliacion/conciliacion.js?v=202612012104"></script>
 </body>
 </html>

@@ -95,3 +95,20 @@ a.xml-btn { text-decoration: none; }
 /* 22-nov-2026 (barrido de botones): aquí «Cambiar empresa ▾» queda pegado a la orilla derecha (después de las pestañas) y su menú
    de 340 px, abierto hacia la derecha, se salía de la pantalla y la página crecía a lo ancho. Se abre hacia la izquierda. */
 @media (min-width: 701px) { .conc-vista ~ .ctx .xml-menu__lista--otra { left: auto; right: 0; } }
+
+/* 1-dic-2026 (pase 47): «Hojas del reporte completo» en el panel de columnas (las hojas van en la vista) */
+.fc-panel-extra { flex: none; }
+/* (revisión) en una pantalla bajita (laptop chica, celular acostado) con la sección de hojas abierta, «Disponibles» se quedaba
+   sin lugar y el pie del panel se salía de la pantalla sin poder llegar a él: la lista conserva un mínimo y el panel se desliza */
+.xml-panel { overflow-y: auto; overscroll-behavior: contain; }
+.fc-disponibles { min-height: 76px; }
+.xml-panel .xml-lista { min-height: 96px; flex: none; }
+.fc-panel-extra[hidden] { display: none !important; }
+.conc-hojas__titulo { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 4px; }
+.conc-hojas__titulo::-webkit-details-marker { display: none; }
+.conc-hojas__titulo::after { content: "▾"; margin-left: auto; font-size: 12px; transition: transform .15s ease; }
+.conc-hojas-caja[open] > .conc-hojas__titulo::after { transform: rotate(180deg); }
+.conc-hojas { border: 1px solid rgb(var(--g-200)); border-radius: 10px; padding: 4px 0; margin-top: 6px; }
+.conc-hojas .xml-disp { padding: 4px 10px; }
+.conc-hojas__error { font-size: 12.5px; font-weight: 600; color: rgb(var(--er-600)); margin: 6px 2px 0; }
+.mod-accion.conc-accion--apagada { opacity: .5; }

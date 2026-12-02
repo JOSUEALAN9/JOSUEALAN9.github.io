@@ -68,7 +68,16 @@
     }
     function avisar(clave) { var m = MENSAJES[clave]; if (m) avisarTexto(m[0], m[1]); }
 
+    // 1-dic-2026 (el dueño, privacidad): una contraseña a la que se le dio «Ver» vuelve a ocultarse al cambiar de panel
+    function ocultarClaves() {
+        document.querySelectorAll("[data-ver]").forEach(function (b) {
+            var i = b.parentNode.querySelector("input");
+            if (i) i.type = "password";
+            b.textContent = "Ver"; b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-label", "Ver la contraseña");
+        });
+    }
     function panel(nombre, t) {
+        ocultarClaves();
         document.querySelectorAll("[data-panel]").forEach(function (p) { p.hidden = p.dataset.panel !== nombre; });
         var tt = t || TITULOS[nombre] || TITULOS.entrar;
         titulo.textContent = tt[0];
@@ -201,6 +210,8 @@
                 var i = b.parentNode.querySelector("input");
                 i.type = i.type === "password" ? "text" : "password";
                 b.textContent = i.type === "password" ? "Ver" : "Ocultar";
+                b.setAttribute("aria-pressed", String(i.type !== "password"));
+                b.setAttribute("aria-label", i.type === "password" ? "Ver la contraseña" : "Ocultar la contraseña");
             });
         });
         formas.entrar.addEventListener("submit", async function (e) {
