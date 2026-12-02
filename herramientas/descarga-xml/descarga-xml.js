@@ -236,7 +236,7 @@
         } else if (s.compartida) {
             // 2-dic-2026 (pase 48 A4): la abrió otra persona de tu despacho con esta empresa; no se dice quién
             texto = s.entrando ? "Iniciando sesión en el SAT con esta empresa…" : "Sesión iniciada en el SAT con esta empresa.";
-            detalle = "La abrió alguien de tu despacho. Tu búsqueda la usa sin contraseña ni captcha; se cierra sola tras 13 min sin uso.";
+            detalle = "La abrió alguien de tu despacho; tu búsqueda la usa sin captcha. Se cierra tras 13 min sin uso.";
         } else if (s.entrando) texto = "Iniciando sesión en el SAT…";
         else {
             texto = "Sesión iniciada en el SAT.";

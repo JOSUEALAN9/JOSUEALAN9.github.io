@@ -8,10 +8,11 @@
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { datos: null, corrida: null, reloj: null, marcadas: null };
+    var E = { datos: null, corrida: null, reloj: null, marcadas: null, cap: { reloj: null, mostrado: null, enviados: {} }, con: new Set() };
     // 25-nov-2026: «El SAT no contestó» (ni al volver a probar al final de la corrida) va aparte de «Falló»: no es de Fiscontable
-    var ICONO = { ok: "✔", falla: "✘", sin_sat: "⚠", no_aplica: "–", pendiente: "⏳", corriendo: "↻", espera: "·", detenida: "–" };
-    var TEXTO = { ok: "Bien", falla: "Falló", sin_sat: "El SAT no contestó", no_aplica: "No aplica", pendiente: "Pendiente del SAT", corriendo: "Probando…", espera: "En espera", detenida: "No se probó" };
+    // 2-dic-2026 (pase 48 F): «Sin captcha» (nadie lo escribió a tiempo) tampoco es «Falló»
+    var ICONO = { ok: "✔", falla: "✘", sin_sat: "⚠", sin_captcha: "✎", no_aplica: "–", pendiente: "⏳", corriendo: "↻", espera: "·", detenida: "–" };
+    var TEXTO = { ok: "Bien", falla: "Falló", sin_sat: "El SAT no contestó", sin_captcha: "Sin captcha", no_aplica: "No aplica", pendiente: "Pendiente del SAT", corriendo: "Probando…", espera: "En espera", detenida: "No se probó" };
     var ESTADO = { en_curso: ["aviso", "En curso"], terminada: ["ok", "Terminada"], detenida: ["aviso", "Detenida"], interrumpida: ["error", "Interrumpida"], error: ["error", "Con error"] };
 
     async function api(ruta, opciones) {
@@ -59,7 +60,8 @@
             var suyas = t.pruebas.map(function (c) { return por[c]; }).filter(Boolean);
             return '<details class="pt-tema" data-tema="' + esc(t.clave) + '"><summary><b>' + esc(t.nombre) + "</b>" +
                 '<small data-tema-cuenta></small></summary><div class="pt-pruebas__lista">' + suyas.map(function (p) {
-                    return '<label class="pt-prueba" title="' + esc(p.texto) + '"><input type="checkbox" name="pt-prueba" value="' + esc(p.clave) + '" checked><span>' + esc(p.nombre) + "</span></label>";
+                    // 2-dic-2026 (pase 48 F): las del pase 48 (manuales) no vienen marcadas
+                    return '<label class="pt-prueba" title="' + esc(p.texto) + '"><input type="checkbox" name="pt-prueba" value="' + esc(p.clave) + '"' + (p.por_empresa ? " data-manual" : "") + (p.apagada ? "" : " checked") + "><span>" + esc(p.nombre) + "</span></label>";
                 }).join("") + "</div></details>";
         }).join("");
         contarTemas();
@@ -75,6 +77,24 @@
             d.querySelector("[data-tema-cuenta]").textContent = marcadas.length === todas.length ? (todas.length === 1 ? "1 prueba" : "las " + todas.length)
                 : marcadas.length + " de " + todas.length;
         });
+    }
+    // 2-dic-2026 (pase 48 F, el dueño: «que se marquen para las empresas que yo ponga; es manual la prueba»): las pruebas del
+    // pase 48 (por_empresa) no vienen marcadas y, al marcar alguna, se elige con cuáles de las empresas de arriba van (E.con).
+    function manualesMarcadas() {
+        var m = {};
+        E.datos.pruebas.forEach(function (p) { if (p.por_empresa) m[p.clave] = 1; });
+        return pruebasMarcadas().filter(function (p) { return m[p]; });
+    }
+    function pintarCon() {
+        var hay = manualesMarcadas().length > 0;
+        $("pt-con").hidden = !hay;
+        Array.from(E.con).forEach(function (c) { if (!E.marcadas || !E.marcadas.has(c)) E.con.delete(c); });
+        if (!hay) return;
+        var lista = E.datos.empresas.filter(function (e) { return E.marcadas.has(e.clave); });
+        $("pt-con-empresas").innerHTML = lista.length ? lista.map(function (e) {
+            return '<label class="pt-emp"><input type="checkbox" value="' + esc(e.clave) + '"' + (E.con.has(e.clave) ? " checked" : "") + ">" +
+                "<b>" + esc(e.alias) + "</b><small>" + esc(e.rfc) + "</small></label>";
+        }).join("") : '<div class="ui-vacio" style="padding:var(--e-4)"><span>Marca primero la empresa arriba.</span></div>';
     }
     function pruebasMarcadas() { return [].map.call(document.querySelectorAll('input[name="pt-prueba"]:checked'), function (x) { return x.value; }); }
     function pintarAvisos() {
@@ -103,7 +123,7 @@
         var c = {}; Object.keys(pruebas || {}).forEach(function (k) { var e = pruebas[k].estado || "espera"; c[e] = (c[e] || 0) + 1; }); return c;
     }
     function chips(c, todas) {
-        var orden = ["ok", "falla", "sin_sat", "pendiente", "no_aplica", "corriendo", "espera", "detenida"];
+        var orden = ["ok", "falla", "sin_sat", "sin_captcha", "pendiente", "no_aplica", "corriendo", "espera", "detenida"];
         return '<span class="pt-chips">' + orden.filter(function (k) { return c[k] && (todas || k !== "espera"); }).map(function (k) {
             return '<span class="pt-chip pt-chip--' + k + '" title="' + esc(TEXTO[k]) + '">' + ICONO[k] + " " + c[k] + "</span>";
         }).join("") + "</span>";
@@ -126,7 +146,7 @@
                 : '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-hacer="reporte">Descargar reporte</button>') + "</span></div>";
         Object.keys(c.resultados).forEach(function (k, i) {
             var e = c.resultados[k], p = e.pruebas || {}, n = cuenta(p);
-            var abierto = vivo ? Object.keys(p).some(function (x) { return p[x].estado === "corriendo"; }) || (i === 0 && !hechas) : !!(n.falla || n.sin_sat || n.pendiente) || i === 0;
+            var abierto = vivo ? Object.keys(p).some(function (x) { return p[x].estado === "corriendo"; }) || (i === 0 && !hechas) : !!(n.falla || n.sin_sat || n.sin_captcha || n.pendiente) || i === 0;
             html += '<details class="pt-bloque" data-bloque="' + esc(k) + '"' + (abierto ? " open" : "") + "><summary><b>" + esc(e.alias) + "</b>" + chips(n, true) +
                 "<small>" + esc(e.rfc ? e.rfc + (e.cuenta && e.cuenta !== "Tu cuenta" ? " · " + e.cuenta : "") : "Lo que no es de una empresa") + "</small></summary>" +
                 filasPorTema(k, p) + "</details>";
@@ -160,7 +180,7 @@
             var suyas = claves.filter(function (x) { return (deTema[x] || "otras") === t.clave || (t.clave === "todas"); });
             if (!suyas.length) return "";
             var sub = {}; suyas.forEach(function (x) { sub[x] = p[x]; });
-            var n = cuenta(sub), abrir = !!(n.falla || n.sin_sat || n.pendiente || n.corriendo);
+            var n = cuenta(sub), abrir = !!(n.falla || n.sin_sat || n.sin_captcha || n.pendiente || n.corriendo);
             return '<details class="pt-subtema" data-bloque="' + esc(k + "::" + t.clave) + '"' + (abrir ? " open" : "") + "><summary><span>" + esc(t.nombre) + "</span>" +
                 chips(n, true) + "</summary>" + suyas.map(function (x) { return filaHtml(x, p[x]); }).join("") + "</details>";
         }).join("") + claves.filter(function (x) { return !temasDe().some(function (t) { return t.pruebas.indexOf(x) >= 0 || t.clave === "todas"; }); })
@@ -189,13 +209,63 @@
         clearTimeout(E.reloj);
         if (E.corrida.estado === "en_curso") E.reloj = setTimeout(function () { abrir(cid, true); }, 2000);
         else if (mismo) cargar(true);
+        vigilarCaptcha();
+    }
+
+    // ------------------------------------------------------------------ 2-dic-2026 (pase 48 F): el captcha de las pruebas con contraseña
+    // Mientras corre una corrida con pruebas que piden captcha, pregunta cada 2.5 s por los captchas de ESTA corrida (solo los del
+    // administrador que la corre) y los enseña con la ventana común (assets/js/comun/captcha.js). «No escribirlo» deja esa prueba
+    // «Sin captcha». Preguntar cuenta como «la pantalla está abierta» (si la cierras, la prueba deja de esperar).
+    function conCaptcha(c) {
+        var deCaptcha = {};
+        (E.datos && E.datos.pruebas || []).forEach(function (p) { if (p.captcha) deCaptcha[p.clave] = 1; });
+        return !!(c && c.estado === "en_curso" && (c.pruebas || []).some(function (p) { return deCaptcha[p]; }));
+    }
+    function vigilarCaptcha() {
+        if (!window.FcCaptcha) return;
+        if (!conCaptcha(E.corrida)) {
+            if (E.cap.reloj) { clearInterval(E.cap.reloj); E.cap.reloj = null; }
+            if (E.cap.mostrado && FcCaptcha.abierta()) FcCaptcha.ocultar();
+            E.cap.mostrado = null;
+            return;
+        }
+        if (E.cap.reloj) return;
+        E.cap.reloj = setInterval(vueltaCaptcha, 2500);
+        vueltaCaptcha();
+    }
+    async function vueltaCaptcha() {
+        if (E.cap.ocupado) return;
+        E.cap.ocupado = true;
+        try {
+            var lista = [];
+            try { lista = (await api("/api/admin/probar/captcha")).captchas || []; } catch (e) { lista = []; }
+            var c = lista.find(function (x) { return !E.cap.enviados[x.id]; });
+            if (c && (E.cap.mostrado !== c.id || !FcCaptcha.abierta())) {
+                E.cap.mostrado = c.id;
+                FcCaptcha.mostrar({
+                    imagen: c.imagen, aviso: c.aviso, detener: "No escribirlo",
+                    sub: "Prueba con contraseña de " + c.rfc + (c.que ? " (" + c.que + ")." : "."),
+                    enviar: async function (texto) {
+                        await api("/api/admin/probar/captcha/" + encodeURIComponent(c.id), json("POST", { texto: texto }));
+                        E.cap.enviados[c.id] = 1;
+                    },
+                    alDetener: async function () {
+                        E.cap.enviados[c.id] = 1;
+                        try { await api("/api/admin/probar/captcha/" + encodeURIComponent(c.id) + "/omitir", { method: "POST" }); } catch (e) { /* ya no esperaba */ }
+                    }
+                });
+            } else if (!c && E.cap.mostrado && FcCaptcha.abierta()) {
+                FcCaptcha.ocultar();               // ese captcha ya no espera (se acabó el tiempo o se detuvo la corrida)
+                E.cap.mostrado = null;
+            }
+        } finally { E.cap.ocupado = false; }
     }
     async function cargar(soloLista) {
         try { E.datos = await api("/api/admin/probar"); }
         catch (e) { $("pt").hidden = true; $("pt-aviso").hidden = false; $("pt-aviso").innerHTML = "<b>No se pudo abrir «Probar todo»</b><span>" + esc(e.message) + "</span>"; return; }
         $("pt").hidden = false;
         if (!soloLista) {
-            pintarEmpresas(); pintarPruebas(); pintarSemanal();
+            pintarEmpresas(); pintarPruebas(); pintarSemanal(); pintarCon();
             var pedida = new URLSearchParams(location.search).get("corrida");
             var cual = E.datos.en_curso || pedida || (E.datos.corridas[0] || {}).id;
             if (cual) abrir(cual);
@@ -210,6 +280,7 @@
     $("pt-empresas").addEventListener("change", function (ev) {
         var x = ev.target; if (!x.matches('input[type="checkbox"]')) return;
         if (x.checked) E.marcadas.add(x.value); else E.marcadas.delete(x.value);
+        pintarCon();
         contar();
     });
     $("pt-empresas").addEventListener("click", async function (ev) {
@@ -228,13 +299,20 @@
     });
     $("pt-todas").addEventListener("click", function () {
         var cajas = document.querySelectorAll('input[name="pt-prueba"]'), alguna = [].some.call(cajas, function (x) { return x.checked; });
-        [].forEach.call(cajas, function (x) { x.checked = !alguna; });
+        // (pase 48 F) «Marcar todas» no marca las manuales del pase 48: esas se marcan una por una
+        [].forEach.call(cajas, function (x) { x.checked = !alguna && !x.hasAttribute("data-manual"); });
         this.textContent = alguna ? "Marcar todas" : "Quitar todas";
         contarTemas();
+        pintarCon();
     });
     $("pt-pruebas").addEventListener("change", function () {
         $("pt-todas").textContent = pruebasMarcadas().length ? "Quitar todas" : "Marcar todas";
         contarTemas();
+        pintarCon();
+    });
+    $("pt-con-empresas").addEventListener("change", function (ev) {
+        var x = ev.target; if (!x || x.type !== "checkbox") return;
+        if (x.checked) E.con.add(x.value); else E.con.delete(x.value);
     });
     $("pt-forma").addEventListener("submit", async function (ev) {
         ev.preventDefault();
@@ -242,13 +320,18 @@
         if (!pruebas.length) { Fiscontable.toast("Marca al menos una prueba."); return; }
         var deEmpresa = pruebas.some(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).de_empresa; });
         if (deEmpresa && !empresas.length) { Fiscontable.toast("Elige al menos una empresa."); return; }
-        var sat = pruebas.filter(function (p) { return ["xml_ws", "xml_portal", "constancia", "opinion", "buzon", "declaraciones", "diot"].indexOf(p) >= 0; }).length;
+        var con = manualesMarcadas().length ? Array.from(E.con) : [];
+        if (manualesMarcadas().length && !con.length) { Fiscontable.toast("Elige con qué empresas van las pruebas con contraseña."); return; }
+        var sat = pruebas.filter(function (p) { return ["xml_ws", "xml_portal", "constancia", "opinion", "buzon", "declaraciones", "diot", "paso_efirma"].indexOf(p) >= 0; }).length;
+        // 2-dic-2026 (pase 48 F): las de contraseña piden captcha: hay que tener la pantalla abierta
+        var captcha = pruebas.filter(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).captcha; }).length;
         if (!(await Fiscontable.confirmar({ titulo: "¿Probar ahora?", si: "Probar ahora",
             texto: (deEmpresa ? empresas.length + " empresa(s) y " : "") + pruebas.length + " prueba(s)." + (sat ? " Se entra al SAT con la e.firma de cada empresa, como cuando pides un trámite; puede tardar unos minutos por empresa." : "") +
+                (captcha ? " Las de contraseña (" + con.length + " empresa(s)) piden captcha: deja esta pantalla abierta." : "") +
                 " No tiene efecto fiscal y no le llega nada a ningún cliente." }))) return;
         boton.disabled = true;
         try {
-            var r = await api("/api/admin/probar", json("POST", { empresas: empresas, pruebas: pruebas }));
+            var r = await api("/api/admin/probar", json("POST", { empresas: empresas, pruebas: pruebas, con_contrasena: con }));
             await cargar(true);
             vista("corrida");
             abrir(r.id);

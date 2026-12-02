@@ -44,8 +44,7 @@
         dlg.setAttribute("aria-labelledby", "tp-titulo");
         dlg.innerHTML =
             '<div class="fc-modal__cabeza"><div><h2 id="tp-titulo">Trámite de paso</h2>' +
-            "<p>Constancia y opinión de un RFC sin darlo de alta: no se guarda la e.firma y no cuenta en tu tope de empresas. " +
-            "Los PDF quedan en un ZIP en Mis descargas.</p></div>" +
+            "<p>Constancia y opinión de un RFC sin darlo de alta. No guarda la e.firma ni cuenta en tu tope. El ZIP queda en Mis descargas.</p></div>" +
             '<button type="button" class="fc-modal__cerrar" data-tp-cerrar aria-label="Cerrar">×</button></div>' +
             // las pestañas fuera del cuerpo (no se van con el desplazamiento), como en Mi despacho › Permisos
             '<div style="padding:14px var(--modal-pad) 0;flex:none;overflow-x:auto;scrollbar-width:none">' +
@@ -68,7 +67,7 @@
             '<label class="ui-campo"><span class="ui-etiqueta">Contraseña de la e.firma</span><input class="ui-input" type="password" data-tp="password" autocomplete="new-password"></label></div>' +
             '<div data-tp-con="ciec" hidden style="display:flex;flex-direction:column;gap:18px">' +
             '<label class="ui-campo"><span class="ui-etiqueta">Contraseña del SAT (CIEC)</span><input class="ui-input" type="password" data-tp="ciec" autocomplete="new-password"></label>' +
-            '<p class="ui-ayuda" style="margin:0">El SAT pide un captcha: te lo enseñamos aquí para que lo escribas. La contraseña no se guarda.</p></div>' +
+            '<p class="ui-ayuda" style="margin:0">El SAT pide un captcha. La contraseña no se guarda.</p></div>' +
             casillas("una") + "</div>" +
             '<div data-tp-panel="lote" hidden style="display:flex;flex-direction:column;gap:18px">' +
             '<p class="ui-ayuda" data-tp-con="efirma" style="font-size:13.5px;line-height:1.5;margin:0">La misma carpeta de «Varios a la vez»: la <a href="/assets/plantillas/directorio.xlsx" download ' +

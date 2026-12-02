@@ -294,7 +294,7 @@
         var textoAnios = anios.desde === anios.hasta ? String(anios.desde) : anios.desde + "–" + anios.hasta;
         FcConContrasena.abrir({
             rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Declaraciones " + textoAnios, guardada: guardada,
-            nota: "El SAT pide un captcha: te lo enseñamos aquí. Se buscan y bajan los acuses, como con la e.firma; no se presenta nada.",
+            nota: "El SAT pide un captcha. Se buscan y bajan los acuses; no se presenta nada.",
             enviar: async function (ciec) {
                 var d = await FcConContrasena.pedir("/api/declaraciones/ciec", { rfc: quien.rfc, ejercicio: String(anios.desde),
                     ejercicio_hasta: anios.hasta !== anios.desde ? String(anios.hasta) : "", portales: portales,
@@ -318,7 +318,7 @@
         var guardada = await ciecGuardada(quien.rfc);
         FcConContrasena.abrir({
             rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Acuses de la DIOT " + anio, guardada: guardada,
-            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
+            nota: "El SAT pide un captcha. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
             enviar: async function (ciec) {
                 var d = await FcConContrasena.pedir("/api/declaraciones/diot/ciec", { rfc: quien.rfc, ejercicio: anio, acuses: true, ciec: ciec });
                 return [d.job_id];

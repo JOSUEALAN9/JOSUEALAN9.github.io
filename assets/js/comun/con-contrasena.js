@@ -61,7 +61,7 @@
         actual = o || {};
         q("#ciec-sub").textContent = (actual.nombre || actual.rfc || "") + (actual.que ? " · " + actual.que : "");
         q("#ciec-nota").textContent = actual.nota ||
-            "El SAT pide un captcha: te lo enseñamos aquí para que lo escribas. Solo consulta; la contraseña escrita no se guarda.";
+            "El SAT pide un captcha. Solo consulta; la contraseña escrita no se guarda.";
         q("#ciec-guardada").hidden = !actual.guardada;
         q("#ciec-campo").hidden = !!actual.guardada;
         q("#ciec-valor").value = "";

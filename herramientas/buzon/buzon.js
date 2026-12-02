@@ -256,7 +256,7 @@
         var guardada = info ? !!info.ciec_guardada : await ciecGuardada(rfc);
         FcConContrasena.abrir({
             rfc: rfc, nombre: emp.alias || rfc, que: "Buzón: solo leer", guardada: guardada,
-            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo se leen comunicados y notificaciones; ninguna se abre.",
+            nota: "El SAT pide un captcha. Se lee el Buzón y se bajan los PDF de las ya notificadas; ninguna se abre.",
             enviar: async function (ciec) {
                 var r = await FcConContrasena.pedir("/api/buzon/revisar-ciec", { rfcs: [rfc], ciec: ciec });
                 return (r.trabajos || []).map(function (t) { return t.job_id; });

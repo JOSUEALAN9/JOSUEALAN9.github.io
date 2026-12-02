@@ -363,7 +363,7 @@
         pintarPaso2(
             '<div class="ficha fade-in">' +
               '<h2 class="ficha__titulo">Con la contraseña del SAT</h2>' +
-              '<p class="ficha__nota">El SAT pide un captcha: te lo enseñamos aquí para que lo escribas.' +
+              '<p class="ficha__nota">El SAT pide un captcha.' +
                 (guardada ? " Se usa la contraseña guardada de este cliente." : " La contraseña no se guarda.") + "</p>" +
               (guardada
                 ? '<p class="pc-pista pc-pista--bien" id="ciec-guardada-nota">Contraseña guardada ' +
@@ -375,7 +375,7 @@
               (MODULO.adicional ?
                 '<label class="interruptor"><input type="checkbox" id="chk-adicional-ciec">' +
                 "<span><strong>Traer también la " + esc(MODULO.adicional) + "</strong>" +
-                "<span>En la misma sesión del SAT: casi siempre con el mismo captcha.</span></span></label>" : "") +
+                "<span>En la misma sesión del SAT.</span></span></label>" : "") +
               '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>" +
               (estado && estado.efirma ? '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Mejor con la e.firma guardada</button></p>'
                 : '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Con la e.firma</button></p>') +
@@ -1252,7 +1252,7 @@
         caja.className = "ficha msat-cli"; caja.id = "msat-cli";
         // 2-dic-2026 (pase 48 E, el dueño: «deshabilita masivo para ciec»): los de solo contraseña salen, pero no se marcan
         caja.innerHTML = '<h2 class="ficha__titulo" id="msat-cli-titulo">Todos tus clientes con e.firma guardada</h2>' +
-            '<p class="ficha__nota" data-globo-en="#msat-cli-titulo" data-globo-nombre="Cómo funciona">Ya vienen marcados todos; quita los que no quieras. No tienes que subir nada: se usa la e.firma que ya guardaste de cada uno. Con contraseña es de una en una, en «Una empresa».</p>' +
+            '<p class="ficha__nota" data-globo-en="#msat-cli-titulo" data-globo-nombre="Cómo funciona">Ya vienen marcados todos; quita los que no quieras. Se usa la e.firma guardada de cada uno. Con contraseña es de una en una, en «Una empresa».</p>' +
             '<div class="msat-cli__cuerpo"><p class="ficha__nota">Cargando tus clientes…</p></div>';
         var antes = panel.querySelector(".ficha");
         panel.insertBefore(caja, antes);

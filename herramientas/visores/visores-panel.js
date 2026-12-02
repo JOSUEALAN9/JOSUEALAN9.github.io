@@ -415,7 +415,7 @@
         }
         FcConContrasena.abrir({
             rfc: empresa.rfc, nombre: empresa.alias || empresa.nombre || empresa.rfc, que: (NOMBRE_VISOR[visor] || "visor") + " " + ej, guardada: guardada,
-            nota: "El SAT pide un captcha: te lo enseñamos aquí. Solo consulta: se lee el visor y queda guardado aquí, como con la e.firma.",
+            nota: "El SAT pide un captcha. Solo consulta: se lee el visor y queda guardado.",
             enviar: async function (ciec) {
                 var d = await (await api("/api/visores/sat/leer-ciec", { method: "POST", headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ rfc: empresa.rfc, ejercicio: ej, visor: visor, ciec: ciec }) })).json();
