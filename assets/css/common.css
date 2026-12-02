@@ -2343,6 +2343,9 @@ html.fc-ambiente-pruebas .fc-barra, html.fc-ambiente-pruebas #app-header > heade
 .msat-cli__aviso { margin: 10px 0 0; font-size: var(--t-13); color: rgb(var(--av-600)); }
 /* 2-dic-2026 (pase 48 B): la que solo tiene contraseña lo dice junto a su RFC (pide captcha) */
 .msat-cli__item small .msat-cli__ciec { font-family: var(--fuente); color: rgb(var(--av-600)); white-space: nowrap; }
+/* 2-dic-2026 (pase 48 E): con contraseña es de una en una: la de solo contraseña sale, pero no se marca en lote */
+.msat-cli__item--off { cursor: default; }
+.msat-cli__item--off b { color: rgb(var(--g-500)); }
 .msat-cli__o { margin: 4px 0 10px; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-600)); }
 .msat-carpeta { margin: 4px 0 14px; }
 .msat-carpeta > summary { cursor: pointer; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-600)); padding: 6px 0; }

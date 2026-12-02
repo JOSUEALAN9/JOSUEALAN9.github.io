@@ -8,6 +8,8 @@
  * 2-dic-2026 (pase 48 B): también con la contraseña del SAT (CIEC) y captcha. Una: RFC + contraseña. En lote: la misma
  * plantilla con la contraseña en la columna «Contraseña» (basta el directorio.xlsx). El captcha sale en la ventana común
  * (assets/js/comun/captcha.js), uno tras otro, encima de esta ventana. Nada se guarda.
+ * 2-dic-2026 (pase 48 E, el dueño: «deshabilita masivo para ciec»): «En lote» es solo con e.firma; con contraseña es de uno
+ * en uno («Una»). Si el SAT rechaza la contraseña, el resultado lo dice corto y se puede volver a intentar al momento.
  */
 (function () {
     "use strict";
@@ -72,14 +74,15 @@
             '<p class="ui-ayuda" data-tp-con="efirma" style="font-size:13.5px;line-height:1.5;margin:0">La misma carpeta de «Varios a la vez»: la <a href="/assets/plantillas/directorio.xlsx" download ' +
             'style="color:var(--acento);text-decoration:underline">plantilla del lote</a> (RFC, Contraseña, Archivo_CER y Archivo_KEY) con todos los .cer y .key. Hasta ' +
             esc(String(estado.max_rfc || 20)) + " RFC, uno tras otro.</p>" +
-            '<p class="ui-ayuda" data-tp-con="ciec" hidden style="font-size:13.5px;line-height:1.5;margin:0">La <a href="/assets/plantillas/directorio.xlsx" download ' +
-            'style="color:var(--acento);text-decoration:underline">plantilla del lote</a> con el RFC y, en «Contraseña», la contraseña del SAT (CIEC); sin .cer ni .key. Hasta ' +
-            esc(String(estado.max_rfc || 20)) + " RFC: te enseñamos un captcha por RFC, uno tras otro.</p>" +
+            // 2-dic-2026 (pase 48 E): en lote, solo con e.firma
+            '<p class="ui-ayuda" data-tp-con="ciec" hidden style="font-size:13.5px;line-height:1.5;margin:0">En lote es solo con e.firma. ' +
+            'Con contraseña es de uno en uno: usa «Una».</p>' +
+            '<div data-tp-con="efirma" style="display:flex;flex-direction:column;gap:18px">' +
             '<div class="dropzone" data-tp="zona" role="button" tabindex="0"><input type="file" data-tp="carpeta" multiple hidden>' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>' +
             '<p class="dropzone__titulo" data-tp="zona-titulo">Arrastra aquí la carpeta completa</p>' +
             '<p class="dropzone__sub" data-tp="zona-sub">O haz clic para elegirla</p></div>' +
-            casillas("lote") + "</div>" +
+            casillas("lote") + "</div></div>" +
             '<div data-tp="resultado" hidden style="display:flex;flex-direction:column;gap:18px"></div>' +
             "</form>" +
             '<div class="fc-modal__pie"><span class="ui-ayuda" data-tp="nota" role="status" style="flex:1 1 200px;min-width:0;overflow-wrap:anywhere"></span>' +
@@ -103,10 +106,6 @@
         acceso = cual === "ciec" && conCiec() ? "ciec" : "efirma";
         dlg.querySelectorAll("[data-tp-acceso]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.tpAcceso === acceso)); });
         dlg.querySelectorAll("[data-tp-con]").forEach(function (x) { x.hidden = x.dataset.tpCon !== acceso; });
-        // con contraseña basta el Excel: se puede elegir el archivo solo (o la carpeta, arrastrándola)
-        var input = q('[data-tp="carpeta"]'), carpeta = acceso === "efirma" && !/Android|iPhone|iPad/i.test(navigator.userAgent);
-        if (carpeta) { input.setAttribute("webkitdirectory", ""); input.setAttribute("directory", ""); input.removeAttribute("accept"); }
-        else { input.removeAttribute("webkitdirectory"); input.removeAttribute("directory"); if (acceso === "ciec") input.setAttribute("accept", ".xlsx"); }
         limpiarSecretos();
         nota("");
     }
@@ -129,8 +128,8 @@
         // la contraseña y los archivos de la e.firma no se quedan en la ventana
         ["password", "ciec", "cer", "key", "carpeta"].forEach(function (k) { var c = q('[data-tp="' + k + '"]'); if (c) c.value = ""; });
         archivosLote = [];
-        var t = q('[data-tp="zona-titulo"]'); if (t) t.textContent = acceso === "ciec" ? "Arrastra aquí el directorio.xlsx" : "Arrastra aquí la carpeta completa";
-        var s = q('[data-tp="zona-sub"]'); if (s) s.textContent = acceso === "ciec" ? "O haz clic para elegirlo" : "O haz clic para elegirla";
+        var t = q('[data-tp="zona-titulo"]'); if (t) t.textContent = "Arrastra aquí la carpeta completa";
+        var s = q('[data-tp="zona-sub"]'); if (s) s.textContent = "O haz clic para elegirla";
     }
 
     function cerrar() {
@@ -174,10 +173,9 @@
         archivosLote = archivos.filter(function (f) { return /\.(cer|key|xlsx)$/i.test(f.name); });
         var excel = archivosLote.some(function (f) { return f.name.toLowerCase() === "directorio.xlsx"; });
         var n = archivosLote.filter(function (f) { return /\.cer$/i.test(f.name); }).length;
-        q('[data-tp="zona-titulo"]').textContent = !excel ? "Falta el directorio.xlsx" : acceso === "ciec" ? "Listo: directorio.xlsx" :
+        q('[data-tp="zona-titulo"]').textContent = !excel ? "Falta el directorio.xlsx" :
             "Carpeta lista: directorio.xlsx y " + n + " certificado" + (n === 1 ? "" : "s");
-        q('[data-tp="zona-sub"]').textContent = excel ? "Haz clic para elegir otro" : acceso === "ciec" ? "Elige el directorio.xlsx con el RFC y la contraseña de cada uno" :
-            "Elige la carpeta con el directorio.xlsx y los .cer y .key";
+        q('[data-tp="zona-sub"]').textContent = excel ? "Haz clic para elegir otro" : "Elige la carpeta con el directorio.xlsx y los .cer y .key";
         nota(excel ? "" : "No encontramos directorio.xlsx en lo que elegiste.", !excel);
     }
 
@@ -206,10 +204,12 @@
             }
             ruta = "/api/tramite-paso/una";
         } else {
+            // 2-dic-2026 (pase 48 E): en lote, solo con e.firma
+            if (acceso === "ciec") return nota("En lote es solo con e.firma. Con contraseña es de uno en uno: usa «Una».", true);
             if (!archivosLote.some(function (f) { return f.name.toLowerCase() === "directorio.xlsx"; })) return nota("Elige la carpeta con el directorio.xlsx.", true);
             forma = tipos("lote");
-            archivosLote.forEach(function (f) { if (acceso === "efirma" || /\.xlsx$/i.test(f.name)) forma.append("archivos_lote", f, f.name); });
-            forma.append("acceso", acceso);
+            archivosLote.forEach(function (f) { forma.append("archivos_lote", f, f.name); });
+            forma.append("acceso", "efirma");
             ruta = "/api/tramite-paso/lote";
         }
         if (forma.get("constancia") !== "true" && forma.get("opinion") !== "true") return nota("Elige Constancia, Opinión o las dos.", true);
@@ -220,7 +220,7 @@
             if (!r.ok) throw new Error(await Fiscontable.leerError(r));
             var d = await r.json();
             limpiarSecretos();
-            nota(acceso === "ciec" ? "Empezó: " + d.total + " RFC. Ten a la mano esta pantalla: te enseñamos un captcha por RFC." :
+            nota(acceso === "ciec" ? "Empezó. Ten a la mano esta pantalla: te enseñamos el captcha." :
                 "Empezó: " + d.total + " RFC. Puedes cerrar esta ventana; el ZIP queda en Mis descargas.");
             if (acceso === "ciec" && window.FcCaptcha) FcCaptcha.vigilar([d.job_id]);
             Fiscontable.refrescarDescargas && Fiscontable.refrescarDescargas();
