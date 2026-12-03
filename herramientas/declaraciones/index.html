@@ -67,7 +67,11 @@
     <!-- Paso 3: qué buscar -->
     <section id="paso-opciones" class="ficha" hidden>
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px">
-            <h2 class="ficha__titulo" style="margin:0">Qué buscar</h2>
+            <!-- 3-dic-2026 (pase 48 I): «Contraseña | e.firma» junto al título, como en Descarga masiva -->
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-width:0">
+                <h2 class="ficha__titulo" style="margin:0">Qué buscar</h2>
+                <span id="decl-acceso"></span>
+            </div>
             <button type="button" id="btn-guardadas" class="fc-guardadas" hidden>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
                 Declaraciones guardadas <b id="n-guardadas">0</b></button>
@@ -105,9 +109,9 @@
         <p class="ficha__nota" id="nota-anios" style="margin-top:4px" hidden>Hasta 10 años. Se entra una sola vez a cada portal del SAT y se recorren los años. Los años de hace dos o más que ya se revisaron completos en los últimos 30 días no se vuelven a buscar; para revisarlos en el SAT, búscalos de un solo año.</p>
 
         <button type="button" id="btn-buscar" class="boton-principal">Buscar y descargar</button>
-        <!-- 2-dic-2026 (pase 48 D): la misma búsqueda con la contraseña del SAT (pide captcha) -->
-        <p class="ficha__nota" style="margin-top:10px">¿Sin e.firma o no entra? <button type="button" class="fc-enlace-chico" id="btn-buscar-ciec">Buscar con contraseña (pide captcha)</button>
-            · <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT con contraseña</button></p>
+        <!-- 2-dic-2026 (pase 48 D): con la contraseña del SAT (pide captcha). 3-dic-2026 (pase 48 I): «Buscar y descargar» usa lo
+             elegido en el selector; los acuses de la DIOT (solo consulta) van con Contraseña -->
+        <p class="ficha__nota" id="linea-diot-ciec" style="margin-top:10px" hidden>También: <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT del año</button> (solo consulta)</p>
 
         <div id="resultado" hidden></div>
     </section>
@@ -121,6 +125,7 @@
 <script src="/assets/js/comun/documentos-guardados.js?v=202612022020"></script>
 <script src="/assets/js/comun/captcha.js?v=202612022020"></script>
 <script src="/assets/js/comun/con-contrasena.js?v=202612022020"></script>
+<script src="/assets/js/comun/acceso-sat.js?v=202612022020"></script>
 <script src="/herramientas/declaraciones/declaraciones.js?v=202612022020"></script>
 <script src="/herramientas/declaraciones/diot.js?v=202612022020"></script>
 <script src="/assets/js/comun/acciones.js?v=202612022020"></script>

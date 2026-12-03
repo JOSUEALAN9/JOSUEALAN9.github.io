@@ -10,13 +10,16 @@
  * (assets/js/comun/captcha.js), uno tras otro, encima de esta ventana. Nada se guarda.
  * 2-dic-2026 (pase 48 E, el dueño: «deshabilita masivo para ciec»): «En lote» es solo con e.firma; con contraseña es de uno
  * en uno («Una»). Si el SAT rechaza la contraseña, el resultado lo dice corto y se puede volver a intentar al momento.
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): el selector es el común (assets/js/comun/acceso-sat.js),
+ * con el orden y los textos de Descarga masiva («Acceso al SAT»: Contraseña | e.firma), y se recuerda por persona
+ * (acceso_paso). «En lote» sigue solo con e.firma.
  */
 (function () {
     "use strict";
     var API = window.Fiscontable && Fiscontable.API, esc = Fiscontable.escapar;
     var boton = document.querySelector("[data-tramite-paso]");
     if (!boton || !API) return;
-    var estado = null, dlg = null, pest = "una", acceso = "efirma", archivosLote = [], siguiendo = null;
+    var estado = null, dlg = null, pest = "una", acceso = "efirma", archivosLote = [], siguiendo = null, selector = null;
     var NOMBRE = { csf: "Constancia", opinion: "Opinión" };
 
     function q(sel) { return dlg.querySelector(sel); }
@@ -52,11 +55,9 @@
             '<button type="button" role="tab" data-tp-pest="una" aria-selected="true" style="flex:none">Una</button>' +
             '<button type="button" role="tab" data-tp-pest="lote" aria-selected="false" style="flex:none">En lote</button></div></div>' +
             '<form class="fc-modal__cuerpo" novalidate>' +
-            // 2-dic-2026 (pase 48 B): cómo entrar al SAT, con el mismo selector de la Descarga masiva (ctx-segmento)
-            (conCiec() ? '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="ui-etiqueta" style="margin:0">Entrar con</span>' +
-                '<div class="ctx-segmento" role="group" aria-label="Cómo entrar al SAT">' +
-                '<button type="button" data-tp-acceso="efirma" aria-pressed="true">e.firma</button>' +
-                '<button type="button" data-tp-acceso="ciec" aria-pressed="false">Contraseña</button></div></div>' : "") +
+            // 2-dic-2026 (pase 48 B): cómo entrar al SAT. 3-dic-2026 (pase 48 I): el selector común de Descarga masiva
+            (conCiec() && window.FcAcceso ? '<div class="fc-fila-titulo" style="margin:0"><span class="ui-etiqueta" style="margin:0">Acceso al SAT</span>' +
+                '<span data-tp-acceso-sel></span></div>' : "") +
             '<div data-tp-panel="una" style="display:flex;flex-direction:column;gap:18px">' +
             '<label class="ui-campo"><span class="ui-etiqueta">RFC</span><input class="ui-input" data-tp="rfc" maxlength="13" autocomplete="off" ' +
             'placeholder="AAA010101AAA" style="text-transform:uppercase"></label>' +
@@ -88,12 +89,16 @@
             '<button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-tp-cerrar>Cerrar</button>' +
             '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-tp="ir">Sacar documentos</button></div>';
         document.body.appendChild(dlg);
+        var lugar = q("[data-tp-acceso-sel]");
+        if (lugar) {
+            // sin empresa elegida: las dos entradas siempre se pueden (no hay e.firma guardada ni alta que revisar)
+            selector = FcAcceso.crear({ clave: "acceso_paso", alCambiar: function (v) { ponerAcceso(v); } });
+            lugar.replaceWith(selector.el);
+        }
         dlg.addEventListener("click", function (e) {
             if (e.target.closest("[data-tp-cerrar]") || e.target === dlg) cerrar();
             var p = e.target.closest("[data-tp-pest]");
             if (p) mostrar(p.dataset.tpPest);
-            var a = e.target.closest("[data-tp-acceso]");
-            if (a) ponerAcceso(a.dataset.tpAcceso);
         });
         dlg.addEventListener("cancel", function () { limpiarSecretos(); });
         q('[data-tp="ir"]').addEventListener("click", mandar);
@@ -103,7 +108,6 @@
 
     function ponerAcceso(cual) {
         acceso = cual === "ciec" && conCiec() ? "ciec" : "efirma";
-        dlg.querySelectorAll("[data-tp-acceso]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.tpAcceso === acceso)); });
         dlg.querySelectorAll("[data-tp-con]").forEach(function (x) { x.hidden = x.dataset.tpCon !== acceso; });
         limpiarSecretos();
         nota("");
@@ -287,6 +291,7 @@
         if (!estado || !estado.disponible) return;
         if (!dlg) armar();
         q('[data-tp="resultado"]').hidden = true;
+        if (selector && selector.valor() !== acceso) ponerAcceso(selector.valor());     // lo que la persona dejó escogido
         mostrar(pest);
         dlg.showModal();
         var primero = q(pest === "una" ? '[data-tp="rfc"]' : '[data-tp="zona"]');

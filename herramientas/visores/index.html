@@ -11,6 +11,9 @@
         .vi-cabeza { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; margin-bottom: var(--e-4); }
         .vi-cabeza h1 { margin: 0; }
         .vi-cabeza__der { margin-left: auto; display: flex; gap: var(--e-2); align-items: center; flex-wrap: wrap; }
+        /* 3-dic-2026 (pase 48 I): con el selector «Contraseña | e.firma» al lado, en el celular «Leer ahora ▾» baja de renglón:
+           a la derecha, para que su menú (que abre hacia la izquierda) no se salga de la pantalla */
+        @media (max-width: 560px) { .vi-cabeza__der { justify-content: flex-end; } }
         .vi-cabeza__der .ui-select { width: auto; min-width: 96px; }
         .vi-tarjetas { display: grid; gap: var(--e-3); grid-template-columns: minmax(0, 1fr); margin-bottom: var(--e-4); }
         @media (min-width: 560px) { .vi-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -140,6 +143,7 @@
         .vn-leer { position: relative; }
         .vn-leer__menu { display: none; position: absolute; right: 0; top: 100%; padding-top: 6px; z-index: 30; min-width: 260px; }
         .vn-leer__menu::before { content: ""; position: absolute; inset: 6px 0 0; background: rgb(var(--g-0)); border: 1px solid var(--linea); border-radius: 12px; box-shadow: 0 12px 28px rgba(15, 23, 42, .16); }
+        .vn-leer__menu button[hidden] { display: none; }
         .vn-leer__menu button { position: relative; display: grid; gap: 1px; width: 100%; text-align: left; border: 0; background: none; padding: 10px 14px; font: inherit; cursor: pointer; }
         .vn-leer__menu button:first-child { margin-top: 6px; } .vn-leer__menu button:last-child { margin-bottom: 6px; }
         .vn-leer__menu button:hover, .vn-leer__menu button:focus-visible { background: rgb(var(--g-50)); outline: none; }
@@ -164,15 +168,15 @@
         <h1>Visores del SAT</h1>
         <div class="vi-cabeza__der">
             <select id="vi-anio" class="ui-select" aria-label="Año"></select>
+            <!-- 3-dic-2026 (pase 48 I): «Contraseña | e.firma» como en Descarga masiva; «Leer ahora» usa lo elegido -->
+            <span id="vn-acceso"></span>
             <div class="vn-leer" id="vn-leer-caja">
                 <button type="button" class="ui-btn ui-btn--primario" id="vn-leer" aria-haspopup="menu" aria-expanded="false" title="Lee del SAT ahora, con la e.firma guardada (solo consulta)">Leer ahora ▾</button>
                 <div class="vn-leer__menu" role="menu" id="vn-leer-menu">
+                    <!-- 3-dic-2026 (pase 48 I): con Contraseña, un visor a la vez (pide captcha): «Facturas y nómina» no sale -->
                     <button type="button" role="menuitem" data-leer="facturas,nomina_patron"><b>Facturas y nómina</b><small>Los dos visores</small></button>
                     <button type="button" role="menuitem" data-leer="facturas"><b>Solo facturas</b><small>Emitidas y recibidas · varios minutos</small></button>
                     <button type="button" role="menuitem" data-leer="nomina_patron"><b>Solo nómina</b><small>Nómina del patrón · segundos</small></button>
-                    <!-- 2-dic-2026 (pase 48 D): con la contraseña del SAT (un visor a la vez; pide captcha) -->
-                    <button type="button" role="menuitem" data-leer-ciec="facturas"><b>Facturas con contraseña</b><small>Sin e.firma · pide captcha</small></button>
-                    <button type="button" role="menuitem" data-leer-ciec="nomina_patron"><b>Nómina con contraseña</b><small>Sin e.firma · pide captcha</small></button>
                 </div>
             </div>
         </div>
@@ -230,6 +234,7 @@
 <script src="/herramientas/visores/visores.js?v=202612022020"></script>
 <script src="/assets/js/comun/captcha.js?v=202612022020"></script>
 <script src="/assets/js/comun/con-contrasena.js?v=202612022020"></script>
+<script src="/assets/js/comun/acceso-sat.js?v=202612022020"></script>
 <script src="/herramientas/visores/visores-sat.js?v=202612022020"></script>
 <script src="/herramientas/visores/visores-panel.js?v=202612022020"></script>
 </body>

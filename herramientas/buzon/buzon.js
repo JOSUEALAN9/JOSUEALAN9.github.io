@@ -6,13 +6,19 @@
  * "Por empresa": comunicados (contenido completo, categoría, estado en el SAT y en Fiscontable),
  * solicitudes de cancelación (con el CFDI de tu biblioteca), notificaciones (pendientes sin abrir y
  * notificadas con sus PDF), archivados y el historial de revisiones.
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): en «Por empresa», el selector «Contraseña | e.firma»
+ * (assets/js/comun/acceso-sat.js) en la cabecera de la empresa y «Revisar ahora» usa lo elegido (antes, un botón aparte
+ * «Con contraseña»). Se recuerda por persona (acceso_buzon). «Todas mis empresas» sigue solo con e.firma.
  */
 (function () {
     "use strict";
     var API = Fiscontable.API;
     var esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null };
+    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null, ciecJob: null };
+    // 3-dic-2026 (pase 48 I): cómo entrar al SAT en «Revisar ahora» de una empresa
+    E.acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_buzon", alCambiar: function () { pintarRevisarUna(); respaldoBuzon(); } }) : null;
+    function conCiec() { return !!(E.acceso && E.acceso.valor() === "ciec"); }
     var URL_BUZON_SAT = "https://wwwmat.sat.gob.mx/personas/iniciar-sesion";
     var URL_CANCELACION_SAT = "https://portalcfdi.facturaelectronica.sat.gob.mx/";
     var PRIORIDAD = { 1: "alta", 2: "media", 3: "baja" };
@@ -200,7 +206,7 @@
     function vigilarTrabajo(jobId, inicial) {
         E.trabajo = jobId;
         actualizarBotonRevisar();
-        $("btn-revisar-una").disabled = true;
+        pintarRevisarUna();
         if (inicial) pintarTrabajo(inicial);
         clearInterval(E.reloj);
         E.reloj = setInterval(async function () {
@@ -211,7 +217,7 @@
             if (t.estado !== "procesando") {
                 clearInterval(E.reloj);
                 E.trabajo = null;
-                $("btn-revisar-una").disabled = false;
+                pintarRevisarUna();
                 await cargarPanel();
                 if (E.vista === "empresa") cargarEmpresa();
             }
@@ -232,14 +238,36 @@
         try { E.detalle = await api("/api/buzon/empresas/" + encodeURIComponent(E.rfc)); } catch (e) { aviso(esc(e.message), "error"); return; }
         var e = E.detalle.empresa || {};
         $("empresa-estado").innerHTML = estadoRevision(e);
-        $("btn-revisar-una").disabled = !e.efirma || !!E.trabajo;
-        // 22-nov-2026 (barrido de botones): deshabilitado, dice por qué
-        $("btn-revisar-una").title = !e.efirma ? "Primero guarda la e.firma de esta empresa en Clientes" : (E.trabajo ? "Ya hay una revisión en curso" : "");
+        // 3-dic-2026 (pase 48 I): sin e.firma guardada, Contraseña (sin error); todas las del Buzón están dadas de alta. Solo al
+        // cambiar de empresa: al terminar una revisión no se le cambia lo que escogió
+        if (E.acceso && E.accesoRfc !== E.rfc) { E.accesoRfc = E.rfc; E.acceso.empresa({ efirma: !!e.efirma, alta: true }); }
+        pintarRevisarUna();
         pintarPestanas();
         pintarSeccion();
-        // 2-dic-2026 (pase 48 D): CIEC de respaldo si la e.firma no está o falla (el backend dice si se ofrece)
-        if (window.FcConContrasena) FcConContrasena.respaldo($("buzon-respaldo"), { rfc: E.rfc, tramite: "buzon",
-            texto: e.estado === "error" ? e.mensaje : "", abrir: function (info) { revisarCiec(info); } });
+        respaldoBuzon();
+    }
+
+    // «Revisar ahora» de la empresa: con la e.firma guardada o con la contraseña (pide captcha), según el selector
+    function pintarRevisarUna() {
+        var b = $("btn-revisar-una"), e = (E.detalle && E.detalle.empresa) || {};
+        if (conCiec()) {
+            b.disabled = !!E.ciecJob;
+            b.title = E.ciecJob ? "Ya hay una revisión con contraseña en curso" : "Con la contraseña del SAT: pide captcha. Solo se lee; nada se abre.";
+            return;
+        }
+        b.disabled = !e.efirma || !!E.trabajo;
+        // 22-nov-2026 (barrido de botones): deshabilitado, dice por qué
+        b.title = !e.efirma ? "Primero guarda la e.firma de esta empresa en Clientes" : (E.trabajo ? "Ya hay una revisión en curso" : "");
+    }
+
+    // 2-dic-2026 (pase 48 D): CIEC de respaldo si la e.firma falla (el backend dice si se ofrece). 3-dic-2026 (pase 48 I): solo
+    // con e.firma elegida; «Usar contraseña» cambia el selector a Contraseña y abre la misma ventana que «Revisar ahora»
+    function respaldoBuzon() {
+        var caja = $("buzon-respaldo");
+        if (!window.FcConContrasena || !E.rfc || E.vista !== "empresa" || conCiec()) { caja.hidden = true; return; }
+        var e = (E.detalle && E.detalle.empresa) || {};
+        FcConContrasena.respaldo(caja, { rfc: E.rfc, tramite: "buzon", texto: e.estado === "error" ? e.mensaje : "",
+            abrir: function (info) { if (E.acceso) E.acceso.poner("ciec"); revisarCiec(info); } }).then(function () { if (conCiec()) caja.hidden = true; });
     }
 
     // ------------------------------------------------------------------ 2-dic-2026 (pase 48 D): con contraseña
@@ -263,7 +291,8 @@
             },
             alEmpezar: function (jobs) {
                 aviso("Revisando el Buzón de " + esc(emp.alias || rfc) + " con la contraseña. Escribe el captcha cuando aparezca.", "ok");
-                $("btn-revisar-ciec").disabled = true;
+                E.ciecJob = jobs[0] || null;
+                pintarRevisarUna();
                 vigilarCiec(jobs[0], rfc);
             }
         });
@@ -282,12 +311,12 @@
                     return;
                 }
                 clearInterval(reloj);
-                $("btn-revisar-ciec").disabled = false;
+                E.ciecJob = null; pintarRevisarUna();
                 if (t.estado === "completado") aviso(esc(t.progreso || "Listo."), "ok");
                 else if (t.estado !== "cancelado") aviso(esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error");
                 await cargarPanel();
                 if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
-            } catch (e) { clearInterval(reloj); $("btn-revisar-ciec").disabled = false; }
+            } catch (e) { clearInterval(reloj); E.ciecJob = null; pintarRevisarUna(); }
         }, 3000);
     }
 
@@ -697,8 +726,9 @@
             if (b) { E.rfc = b.dataset.abrir; E.seccion = "comunicados"; E.abierto = null; verVista("empresa"); }
         });
         $("btn-revisar").addEventListener("click", function () { revisar(elegidas()); });
-        $("btn-revisar-una").addEventListener("click", function () { if (E.rfc) revisar([E.rfc]); });
-        $("btn-revisar-ciec").addEventListener("click", function () { revisarCiec(null); });
+        // 3-dic-2026 (pase 48 I): con lo elegido en «Contraseña | e.firma»
+        if (E.acceso) $("buzon-acceso").replaceWith(E.acceso.el);
+        $("btn-revisar-una").addEventListener("click", function () { if (!E.rfc) return; if (conCiec()) revisarCiec(null); else revisar([E.rfc]); });
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
         $("empresa").addEventListener("change", function () {

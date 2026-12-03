@@ -1368,7 +1368,7 @@ html:has(dialog.fc-modal[open]) body { overflow: hidden; }
     border: 1px solid var(--linea); border-radius: var(--radio-chico); image-rendering: auto; }
 .fc-captcha .fc-captcha__texto { text-transform: none; letter-spacing: .08em; font-size: 16px; }
 .fc-captcha__error { font-size: 12.5px; line-height: 1.45; color: rgb(var(--er-600)); margin-top: -8px; }
-/* ---------- CIEC de respaldo: «Intentar con contraseña (pide captcha)» (assets/js/comun/con-contrasena.js; 2-dic-2026, pase 48 D).
+/* ---------- CIEC de respaldo: «Usar contraseña» (assets/js/comun/con-contrasena.js; 2-dic-2026, pase 48 D; texto del 3-dic, 48 I).
    La ventana «Con contraseña» no tiene estilos propios: fc-modal, campo, ficha__nota, fc-enlace-chico y fc-captcha__error. ---------- */
 .fc-ciec-respaldo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 13px;
     line-height: 1.45; color: rgb(var(--av-600)); }
@@ -2472,6 +2472,13 @@ tr[tabindex="0"]:focus-visible, [tabindex="0"]:focus-visible { outline: 2px soli
 .ctx-segmento button[aria-pressed="true"] { background: rgb(var(--g-0)); color: rgb(var(--g-900)); box-shadow: 0 1px 3px rgba(15,23,42,.15); }
 .ctx-segmento button:focus-visible { outline: 2px solid rgb(var(--ac-500)); outline-offset: 1px; }
 .ctx-segmento button:disabled { opacity: .6; cursor: default; }
+/* 3-dic-2026 (pase 48 I): «Contraseña | e.firma» junto al título del paso (assets/js/comun/acceso-sat.js), con la medida del
+   de Descarga masiva (dm-fila-titulo y dm-segmento viven en su hoja): Constancia, Opinión, Buzón, Declaraciones, Visores… */
+.fc-fila-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.fc-fila-titulo .ficha__titulo { margin: 0; }
+.fc-acceso.ctx-segmento { flex: none; }
+.fc-acceso.ctx-segmento button { padding: 6px 12px; font-size: 12.5px; }
+.fc-acceso[hidden] { display: none; }
 
 /* Aviso discreto mientras se reintenta un corte breve (nucleo.js) */
 .fc-reconecta { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 8px;

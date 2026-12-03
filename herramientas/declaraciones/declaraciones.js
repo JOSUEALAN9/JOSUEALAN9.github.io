@@ -7,6 +7,10 @@
  * empresa, años y portales: /api/declaraciones/busquedas), se pueden pedir varias (el servidor las pone en fila: una por
  * persona, una por empresa; dos iguales se unen) y el panel es una lista «En curso / En fila (N) / Terminadas», cada renglón
  * con su empresa, su avance y su «Detener» o «Ver». Al volver a la página (F5) se ve lo que sigue en curso.
+ *
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): junto a «Qué buscar», el selector «Contraseña | e.firma»
+ * (assets/js/comun/acceso-sat.js); «Buscar y descargar» y los acuses de la DIOT usan lo elegido (antes, los enlaces «Buscar
+ * con contraseña…» y «Acuses de la DIOT con contraseña»). Se recuerda por persona (acceso_declaraciones).
  */
 (function () {
     "use strict";
@@ -88,11 +92,26 @@
 
     var autDecl = null;
 
+    // 3-dic-2026 (pase 48 I): cómo entrar al SAT
+    var acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_declaraciones", alCambiar: function () { pintarAcceso(); } }) : null;
+    if (acceso) document.getElementById("decl-acceso").replaceWith(acceso.el);
+    function conCiec() { return !!(acceso && acceso.valor() === "ciec"); }
+    // Con Contraseña no se pide la e.firma; los acuses de la DIOT (solo consulta) son con Contraseña
+    function pintarAcceso() {
+        if (!elegido) return;
+        fEfirma.hidden = conCiec() || !!elegido.efirmaGuardada;
+        document.getElementById("linea-diot-ciec").hidden = !conCiec();
+        btnBuscar.title = conCiec() ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
+    }
+
     function alElegir(quien) {
         elegido = quien;
         ponerOjo(false);
         sinAlerta();
-        fEfirma.hidden = quien.efirmaGuardada;
+        // 3-dic-2026 (pase 48 I): caídas sin error: sin e.firma (ni guardada ni su .cer), Contraseña; sin dar de alta, e.firma.
+        // (Si lo recordado en el servidor llega después, el selector se acomoda solo y avisa con alCambiar.)
+        if (acceso) acceso.empresa({ efirma: !!(quien.efirmaGuardada || quien.cer), alta: !!quien.esCliente });
+        pintarAcceso();
         if (window.FcAutorizacion && !quien.efirmaGuardada) {        // 19-nov-2026: la autorización del titular
             autDecl = autDecl || window.FcAutorizacion.montar("decl-autoriza");
             autDecl.limpiar(); autDecl.rfc(quien.rfc);
@@ -199,6 +218,7 @@
         document.getElementById("btn-guardadas").hidden = true;
         fEfirma.hidden = true;
         fOpciones.hidden = true;
+        document.getElementById("linea-diot-ciec").hidden = true;
     }
 
     /* ------------------------------------------------ arranque */
@@ -206,6 +226,7 @@
     async function buscar() {
         sinAlerta();
         if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
+        if (conCiec()) { buscarCiec(null, null); return; }        // 3-dic-2026 (pase 48 I): con lo elegido en el selector
         // 24-nov-2026: la búsqueda se amarra AQUÍ a su empresa (y a sus años y portales); cambiar de empresa después ya no la toca
         var quien = { rfc: elegido.rfc, alias: elegido.alias || "" };
 
@@ -307,7 +328,6 @@
             }
         });
     }
-    document.getElementById("btn-buscar-ciec").addEventListener("click", function () { buscarCiec(null, null); });
 
     /* La DIOT con contraseña: SOLO consultar (los acuses del año de «Impresión de acuse» que falten). Presentar la DIOT sigue
        con la e.firma, la vista previa y el PIN (botón «DIOT en ceros»). */
@@ -512,8 +532,12 @@
             // 2-dic-2026 (pase 48 D): si fue la e.firma (no está, vencida, revocada o el SAT la rechazó), se ofrece la contraseña
             var resp = document.createElement("div");
             resp.className = "fc-ciec-respaldo"; resp.hidden = true;
+            // 3-dic-2026 (pase 48 I): «Usar contraseña» cambia el selector a Contraseña (si es la empresa elegida) y abre la ventana
             FcConContrasena.respaldo(resp, { rfc: b.rfc, tramite: "declaraciones", texto: b.mensaje_error || b.progreso || "",
-                abrir: function (info) { buscarCiec({ rfc: b.rfc, alias: b.alias || "" }, info); } });
+                abrir: function (info) {
+                    if (acceso && elegido && elegido.rfc === b.rfc) acceso.poner("ciec");
+                    buscarCiec({ rfc: b.rfc, alias: b.alias || "" }, info);
+                } });
             caja.appendChild(resp);
         }
         var x = document.createElement("button");

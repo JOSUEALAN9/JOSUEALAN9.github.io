@@ -9,8 +9,9 @@
  *       (assets/js/comun/captcha.js: la MISMA ventana del captcha). La contraseña escrita no se queda en la pantalla.
  *   FcConContrasena.respaldo(caja, { rfc, tramite, texto, abrir }) -> Promise
  *       CIEC de respaldo: si la e.firma de la empresa falla (no está, vencida, revocada o el SAT la rechazó: lo dice el
- *       backend en /api/ciec/respaldo), pone en `caja` el aviso y el botón «Intentar con contraseña (pide captcha)», que
- *       llama a abrir(). Nunca lanza nada solo.
+ *       backend en /api/ciec/respaldo), pone en `caja` el aviso y el botón «Usar contraseña», que llama a abrir(). Nunca
+ *       lanza nada solo. 3-dic-2026 (pase 48 I): abrir() cambia el selector «Contraseña | e.firma» de la pantalla
+ *       (assets/js/comun/acceso-sat.js) a Contraseña y abre lo mismo que abriría el botón principal con Contraseña.
  *
  * Con contraseña: una empresa a la vez, una persona escribiendo el captcha; nunca en la madrugada. Solo consulta.
  */
@@ -104,7 +105,7 @@
         } catch (e) { return null; }
         if (!r.ofrecer) return r;
         caja.innerHTML = '<span class="fc-ciec-respaldo__texto">' + esc(r.aviso) + "</span>" +
-            '<button type="button" class="fc-btn">Intentar con contraseña (pide captcha)</button>';
+            '<button type="button" class="fc-btn">Usar contraseña</button>';      // 3-dic-2026 (pase 48 I): cambia el selector
         caja.hidden = false;
         caja.querySelector("button").addEventListener("click", function () { if (o.abrir) o.abrir(r); });
         return r;

@@ -32,6 +32,12 @@
  * los clientes» las de solo contraseña salen sin poder marcarse («de una en una») y ya no se mandan en fila. Y («en
  * individual no la pares, solo dile que marca contraseña incorrecta»): si el SAT la rechaza, el aviso es corto y se vuelve a
  * la ficha de la contraseña para intentarlo otra vez al momento.
+ *
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): en «Una empresa», el paso lleva arriba «Acceso al SAT»
+ * con el selector «Contraseña | e.firma» de Descarga masiva (assets/js/comun/acceso-sat.js), también cuando ya hay
+ * documento del mes guardado; «Solicitar … al SAT» y «Solicitar nueva al SAT» usan lo elegido. Se quitaron los botones
+ * sueltos «Con contraseña», «¿No tienes su e.firma? Con contraseña» y «Mejor con la e.firma guardada» / «Con la e.firma».
+ * Se recuerda por persona (acceso_constancia / acceso_opinion). Con contraseña sigue «Traer también la …».
  */
 (function () {
     "use strict";
@@ -53,6 +59,10 @@
     var archivosLote = [];
     var revisionLote = null;
     var forzarRegenerar = false;
+
+    // 3-dic-2026 (pase 48 I): el selector «Contraseña | e.firma» del paso (uno por página; se mueve a cada vista)
+    var acceso = window.FcAcceso ? FcAcceso.crear({ clave: MODULO.tipo === "csf" ? "acceso_constancia" : "acceso_opinion", alCambiar: alCambiarAcceso }) : null;
+    var vistaActual = "";        // "cache" | "efirma" | "ciec" | "formulario" | "progreso"
 
     /* ================================================== utilidades */
 
@@ -132,6 +142,34 @@
         var caja = $("paso-dos");
         caja.innerHTML = html;
         caja.hidden = !html;
+        var lugar = caja.querySelector("[data-acceso-sat]");     // 3-dic-2026 (pase 48 I): el selector va junto al título del paso
+        if (lugar && acceso) lugar.replaceWith(acceso.el);
+    }
+
+    /* 3-dic-2026 (pase 48 I): «Acceso al SAT» con «Contraseña | e.firma», arriba del paso (como en Descarga masiva) */
+    function filaAcceso() {
+        return acceso ? '<div class="fc-fila-titulo"><h2 class="ficha__titulo">Acceso al SAT</h2><span data-acceso-sat></span></div>' : "";
+    }
+    function conCiec() { return acceso ? acceso.valor() === "ciec" && puedeCiec() : false; }
+    // La vista que toca con lo elegido (sin documento guardado a la vista)
+    function vistaSegunAcceso() {
+        if (conCiec()) vistaCiec();
+        else if (estado && estado.efirma) vistaEfirmaGuardada();
+        else vistaFormulario();
+    }
+    // Cada vista deja el selector como le toca (p. ej. si la contraseña falla se vuelve a su ficha con Contraseña prendido)
+    function marcar(vista, valor) {
+        vistaActual = "";
+        if (acceso && valor) acceso.poner(valor);
+        vistaActual = vista;
+    }
+    function alCambiarAcceso(valor, porClic) {
+        if (!elegido || !estado || vistaActual === "progreso" || !vistaActual) return;
+        sinAlerta();
+        // Con el documento del mes a la vista no se cambia de vista: «Solicitar nueva al SAT» usará lo elegido
+        if (vistaActual === "cache") return;
+        if (estado.cache && valor === "efirma") { vistaCache(); return; }
+        vistaSegunAcceso();
     }
 
     function esqueleto() {
@@ -188,14 +226,19 @@
     async function alElegirCliente(quien) {
         elegido = quien;
         estado = null;               // lo de la empresa anterior ya no vale para esta (se llena abajo)
+        vistaActual = "";
         sinAlerta();
         quitarAjenos();
         pintarEnCurso();
         esqueleto();
 
         var info = await investigarRFC(quien.rfc);
+        if (acceso) await acceso.listo;                      // lo que la persona dejó escogido (a lo más 4 s)
         if (!elegido || elegido.rfc !== quien.rfc) return;   // cambió de RFC mientras consultábamos
         estado = info;
+        // 3-dic-2026 (pase 48 I): caídas sin error: sin e.firma (ni guardada ni su .cer a la mano), Contraseña; sin dar de
+        // alta, e.firma (Contraseña apagada con su porqué)
+        if (acceso) acceso.empresa({ efirma: !!(estado.efirma || quien.cer), alta: puedeCiec() });
 
         // Si ya se sigue un trabajo de esta empresa (se pidió y luego se cambió de empresa), se retoma ese mismo
         // seguimiento: no se abre otro (antes se abrían dos y el PDF se bajaba dos veces).
@@ -206,9 +249,7 @@
             return;
         }
         if (estado.cache) { vistaCache(); return; }
-        if (estado.efirma) { vistaEfirmaGuardada(); return; }
-        if (estado.ciec) { vistaCiec(); return; }          // 2-dic-2026: sin e.firma guardada y con contraseña: con contraseña
-        vistaFormulario();
+        vistaSegunAcceso();
     }
 
     // 2-dic-2026 (pase 48 B): con contraseña solo las empresas dadas de alta (las demás: «Trámite de paso»)
@@ -217,6 +258,7 @@
     function alLimpiarCliente() {
         elegido = null;
         estado = null;
+        vistaActual = "";
         sinAlerta();
         quitarAjenos();
         pintarEnCurso();
@@ -292,7 +334,8 @@
             : (res === "Negativa" ? "El SAT la emitió en sentido negativo: ábrela para ver los motivos. " : "") +
               (rev && rev.resultado ? "Revisada en el SAT el " + fechaLarga(rev.revisada_en) + ": " + rev.resultado.toLowerCase() +
                  (rev.resultado === res ? ", sin cambios. " : ". ") : "");
-        pintarPaso2(Fiscontable.bloqueEstado({
+        vistaActual = "cache";
+        pintarPaso2(filaAcceso() + Fiscontable.bloqueEstado({
             icono: "documento", tono: contradice ? tonoSentido(rev.resultado) : tono,
             titulo: contradice ? "Revisada en el SAT el " + fechaLarga(rev.revisada_en) + " · " + rev.resultado : titulo + (res ? " · " + res : ""),
             detalle: detalle + (estado.cache.expira_en ? "Se conserva hasta el " + fechaLarga(estado.cache.expira_en) + "." : ""),
@@ -332,9 +375,10 @@
             }
         });
 
+        // 3-dic-2026 (pase 48 I): con lo elegido en «Contraseña | e.firma»
         $("btn-nueva").addEventListener("click", function () {
-            if (estado.efirma) generarConEfirmaGuardada();
-            else if (estado.ciec) vistaCiec();
+            if (conCiec()) vistaCiec();
+            else if (estado.efirma) generarConEfirmaGuardada();
             else vistaFormulario();
         });
     }
@@ -345,26 +389,25 @@
         // 24-nov-2026: sin PDF guardado pero con revisión semanal, se dice lo que encontró la revisión (no «sin opinión»)
         var rev = estado && estado.revision && estado.revision.resultado ? estado.revision : null;
         // 26-nov-2026 (el dueño: el texto de relleno sobre el PDF y la e.firma guardada): lo concreto, en corto
-        pintarPaso2(Fiscontable.bloqueEstado({
+        marcar("efirma", "efirma");
+        pintarPaso2(filaAcceso() + Fiscontable.bloqueEstado({
             icono: "documento", tono: rev ? tonoSentido(rev.resultado) : "",
             titulo: rev ? MODULO.nombre + " " + rev.resultado.toLowerCase() + " · " + fechaCorta(rev.revisada_en) : "Sin " + MODULO.nombre.toLowerCase() + " del mes",
             detalle: rev ? "Revisada en el SAT; sin PDF guardado." : "Se pide al SAT con la e.firma guardada.",
             acciones: [{ id: "btn-generar", texto: "Solicitar " + MODULO.nombre + " al SAT", primario: true }]
-                .concat(puedeCiec() ? [{ id: "btn-con-ciec", texto: "Con contraseña" }] : [])
         }));
         $("btn-generar").addEventListener("click", generarConEfirmaGuardada);
-        if ($("btn-con-ciec")) $("btn-con-ciec").addEventListener("click", vistaCiec);
     }
 
     /* --- Estado D (2-dic-2026, pase 48 B): con la contraseña del SAT y captcha --- */
 
     function vistaCiec() {
         var guardada = !!(estado && estado.ciec);
-        pintarPaso2(
+        marcar("ciec", "ciec");
+        pintarPaso2(filaAcceso() +
             '<div class="ficha fade-in">' +
-              '<h2 class="ficha__titulo">Con la contraseña del SAT</h2>' +
-              '<p class="ficha__nota">El SAT pide un captcha.' +
-                (guardada ? " Se usa la contraseña guardada de este cliente." : " La contraseña no se guarda.") + "</p>" +
+              '<p class="ficha__nota" style="margin-bottom:14px">Con la contraseña del SAT: pide un captcha.' +
+                (guardada ? " Se usará la contraseña guardada de este cliente." : " La contraseña no se guarda.") + "</p>" +
               (guardada
                 ? '<p class="pc-pista pc-pista--bien" id="ciec-guardada-nota">Contraseña guardada ' +
                     '<button type="button" class="pc-cambiar" id="btn-ciec-otra" style="margin-left:6px;padding:2px 8px">Escribir otra</button></p>'
@@ -377,13 +420,10 @@
                 "<span><strong>Traer también la " + esc(MODULO.adicional) + "</strong>" +
                 "<span>En la misma sesión del SAT.</span></span></label>" : "") +
               '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>" +
-              (estado && estado.efirma ? '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Mejor con la e.firma guardada</button></p>'
-                : '<p class="ficha__nota" style="margin-top:10px"><button type="button" class="pc-cambiar" id="btn-volver-efirma" style="padding:2px 8px">Con la e.firma</button></p>') +
             "</div>");
         if ($("btn-ciec-otra")) $("btn-ciec-otra").addEventListener("click", function () {
             $("ciec-guardada-nota").hidden = true; $("campo-ciec").hidden = false; $("ciec").focus();
         });
-        $("btn-volver-efirma").addEventListener("click", function () { if (estado && estado.efirma) vistaEfirmaGuardada(); else vistaFormulario(); });
         $("btn-generar-ciec").addEventListener("click", generarConCiec);
     }
 
@@ -456,10 +496,10 @@
         var registrado = estado && estado.registrado;
         var yaTieneGuardada = estado && estado.efirma;
 
-        pintarPaso2(
+        marcar("formulario", "efirma");
+        pintarPaso2(filaAcceso() +
             '<div class="ficha fade-in">' +
-              '<h2 class="ficha__titulo">Su e.firma</h2>' +
-              '<p class="ficha__nota">Viaja cifrada y se borra del servidor al terminar.</p>' +
+              '<p class="ficha__nota" style="margin-bottom:14px">Su e.firma viaja cifrada y se borra del servidor al terminar.</p>' +
 
               (elegido.cer
                 ? '<label class="campo"><span class="campo__etiqueta">Clave privada (.key)</span>' +
@@ -503,10 +543,7 @@
 
               '<div id="msat-autoriza" style="margin-top:12px"></div>' +
               '<button type="button" class="boton-principal" id="btn-generar">Generar ' + esc(MODULO.nombre) + "</button>" +
-              // 2-dic-2026 (pase 48 B): sin la e.firma a la mano, con la contraseña del SAT (solo empresas dadas de alta)
-              (puedeCiec() ? '<p class="ficha__nota" style="margin-top:10px">¿No tienes su e.firma? <button type="button" class="pc-cambiar" id="btn-con-ciec" style="padding:2px 8px">Con contraseña</button></p>' : "") +
             "</div>");
-        if ($("btn-con-ciec")) $("btn-con-ciec").addEventListener("click", vistaCiec);
         // 19-nov-2026: la casilla de la autorización del titular (se esconde si esa empresa ya la tiene)
         autMsat = window.FcAutorizacion ? window.FcAutorizacion.montar("msat-autoriza", { rfc: elegido.rfc }) : null;
 
@@ -642,6 +679,7 @@
     /* --- Progreso de un trabajo individual --- */
 
     function vistaProgreso(mensaje) {
+        vistaActual = "progreso";
         pintarPaso2(
             '<div class="ficha fade-in">' +
               '<h2 class="ficha__titulo">En proceso</h2>' +
