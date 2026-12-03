@@ -7,6 +7,7 @@
  * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): junto a «Leer ahora ▾», el selector «Contraseña | e.firma»
  * (assets/js/comun/acceso-sat.js); «Leer ahora» usa lo elegido (antes, «Facturas / Nómina con contraseña» en el menú). Con
  * Contraseña es un visor a la vez (pide captcha). Se recuerda por persona (acceso_visores).
+ * 3-dic-2026 (pase 48 J): «Leer este visor» (Cambios, visores-sat.js) usa ese MISMO selector: window.FcVisoresAcceso.
  */
 (function () {
     "use strict";
@@ -23,6 +24,8 @@
         if (dos) dos.hidden = ciec;
         $("vn-leer").title = ciec ? "Lee del SAT ahora, con la contraseña: un visor a la vez, pide captcha (solo consulta)"
             : "Lee del SAT ahora, con la e.firma guardada (solo consulta)";
+        // 3-dic-2026 (pase 48 J): «Leer este visor» de Cambios va con lo mismo
+        if ($("vs-leer")) $("vs-leer").title = ciec ? "Con la contraseña: pide captcha (solo consulta)" : "Con la e.firma guardada (solo consulta)";
     }
 
     function dinero(v) { return v == null ? "—" : "$" + Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }); }
@@ -436,7 +439,8 @@
             // (revisión 3-dic) el menú se abre después del clic: si no, el clic que sube al documento lo cerraba al momento
             abrir: function () { if (acceso) acceso.poner("ciec"); setTimeout(function () { menuLeer(true); $("vn-leer").focus(); }, 0); } }).then(function () { if (conCiec()) $("vn-respaldo").hidden = true; });
     }
-    async function leerCiec(visor, info) {
+    // despues (3-dic-2026, pase 48 J): lo que hace «Leer este visor» de Cambios cuando ya se pidió (repintar su lista)
+    async function leerCiec(visor, info, despues) {
         menuLeer(false);
         if (!P.empresa || !window.FcConContrasena) return;
         var empresa = P.empresa, ej = anio(), guardada = info ? !!info.ciec_guardada : false;
@@ -453,9 +457,13 @@
                 $("vn-respaldo").hidden = true;
                 Fiscontable.toast("Leyendo " + (NOMBRE_VISOR[visor] || "el visor") + " con la contraseña. Escribe el captcha cuando aparezca.");
                 cargar();
+                if (despues) despues();
             }
         });
     }
+
+    // 3-dic-2026 (pase 48 J): el selector de la pantalla, para «Leer este visor» (visores-sat.js)
+    window.FcVisoresAcceso = { conCiec: conCiec, leerCiec: function (visor, despues) { return leerCiec(visor, null, despues); } };
 
     async function bajar(ruta, nombrePorDefecto) {
         try {

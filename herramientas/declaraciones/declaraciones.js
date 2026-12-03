@@ -11,6 +11,10 @@
  * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): junto a «Qué buscar», el selector «Contraseña | e.firma»
  * (assets/js/comun/acceso-sat.js); «Buscar y descargar» y los acuses de la DIOT usan lo elegido (antes, los enlaces «Buscar
  * con contraseña…» y «Acuses de la DIOT con contraseña»). Se recuerda por persona (acceso_declaraciones).
+ *
+ * 3-dic-2026 (pase 48 J; el dueño: «para bajar acuses sí»): «Acuses de la DIOT del año» con las dos entradas: con Contraseña,
+ * como antes (/api/declaraciones/diot/ciec, captcha); con e.firma, la e.firma guardada de la empresa
+ * (/api/declaraciones/diot/efirma, solo lectura). Presentar la DIOT en ceros no cambia (e.firma, vista previa y PIN).
  */
 (function () {
     "use strict";
@@ -96,13 +100,24 @@
     var acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_declaraciones", alCambiar: function () { pintarAcceso(); } }) : null;
     if (acceso) document.getElementById("decl-acceso").replaceWith(acceso.el);
     function conCiec() { return !!(acceso && acceso.valor() === "ciec"); }
-    // Con Contraseña no se pide la e.firma; los acuses de la DIOT (solo consulta) son con Contraseña
+    // Con Contraseña no se pide la e.firma. Los acuses de la DIOT (solo consulta): con Contraseña, o con e.firma si la empresa
+    // la tiene guardada (3-dic-2026, pase 48 J)
     function pintarAcceso() {
         if (!elegido) return;
-        fEfirma.hidden = conCiec() || !!elegido.efirmaGuardada;
-        document.getElementById("linea-diot-ciec").hidden = !conCiec();
-        btnBuscar.title = conCiec() ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
+        var ciec = conCiec(), b = document.getElementById("btn-diot-ciec");
+        fEfirma.hidden = ciec || !!elegido.efirmaGuardada;
+        document.getElementById("linea-diot-ciec").hidden = !(ciec || elegido.efirmaGuardada);
+        b.title = ciec ? "Con la contraseña del SAT (pide captcha): los acuses del año que no estén guardados"
+            : "Con la e.firma guardada: los acuses del año que no estén guardados";
+        // Presentar no va con contraseña: solo se dice a quien puede presentar (botón «DIOT en ceros» a la vista)
+        var btnDiot = document.getElementById("btn-diot");
+        document.getElementById("nota-diot-presentar").hidden = !(ciec && btnDiot && !btnDiot.hidden);
+        btnBuscar.title = ciec ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
     }
+    // (revisión del pase 48 J) diot.js enseña «DIOT en ceros» cuando contesta el servidor, a veces después de elegir la
+    // empresa: la nota de presentar se vuelve a revisar entonces
+    var btnDiotVer = document.getElementById("btn-diot");
+    if (btnDiotVer && window.MutationObserver) new MutationObserver(pintarAcceso).observe(btnDiotVer, { attributes: true, attributeFilter: ["hidden"] });
 
     function alElegir(quien) {
         elegido = quien;
@@ -329,12 +344,32 @@
         });
     }
 
-    /* La DIOT con contraseña: SOLO consultar (los acuses del año de «Impresión de acuse» que falten). Presentar la DIOT sigue
-       con la e.firma, la vista previa y el PIN (botón «DIOT en ceros»). */
-    async function diotCiec() {
+    /* Los acuses de la DIOT del año (los de «Impresión de acuse» que falten): SOLO consulta. Presentar la DIOT sigue con la
+       e.firma, la vista previa y el PIN (botón «DIOT en ceros»). 3-dic-2026 (pase 48 J): con lo elegido en el selector. */
+    function seguirDiot(jobId, quien, fallo) {
+        var dicho = "";
+        var reloj = setInterval(async function () {
+            try {
+                var r = await fetch(API + "/api/trabajos/" + encodeURIComponent(jobId), { credentials: "include" });
+                var t = r.ok ? await r.json() : { estado: "error", mensaje_error: await leerError(r) };
+                if (t.estado === "procesando") {
+                    // 2-dic-2026 (pase 48 H): en fila detrás de otro trámite con contraseña de la misma persona
+                    if (/^En fila/.test(t.progreso || "") && dicho !== t.progreso) { dicho = t.progreso; avisoBreve(t.progreso); }
+                    return;
+                }
+                clearInterval(reloj);
+                if (t.estado === "completado") { avisoBreve(t.progreso || "Listo."); if (elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc); }
+                else if (t.estado !== "cancelado") alerta(t.mensaje_error || fallo);
+            } catch (e) { clearInterval(reloj); }
+        }, 3000);
+    }
+
+    async function diotAcuses() {
         sinAlerta();
-        if (!elegido || !window.FcConContrasena) { alerta("Primero indica de quién es el trabajo."); return; }
+        if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
         var quien = { rfc: elegido.rfc, alias: elegido.alias || "" }, anio = aniosElegidos().hasta;
+        if (!conCiec()) { diotEfirma(quien, anio); return; }
+        if (!window.FcConContrasena) return;
         var guardada = await ciecGuardada(quien.rfc);
         FcConContrasena.abrir({
             rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Acuses de la DIOT " + anio, guardada: guardada,
@@ -345,25 +380,30 @@
             },
             alEmpezar: function (jobs) {
                 avisoBreve("Consultando la DIOT de " + (quien.alias || quien.rfc) + " con la contraseña. Escribe el captcha cuando aparezca.");
-                var dicho = "";
-                var reloj = setInterval(async function () {
-                    try {
-                        var r = await fetch(API + "/api/trabajos/" + encodeURIComponent(jobs[0]), { credentials: "include" });
-                        var t = r.ok ? await r.json() : { estado: "error", mensaje_error: await leerError(r) };
-                        if (t.estado === "procesando") {
-                            // 2-dic-2026 (pase 48 H): en fila detrás de otro trámite con contraseña de la misma persona
-                            if (/^En fila/.test(t.progreso || "") && dicho !== t.progreso) { dicho = t.progreso; avisoBreve(t.progreso); }
-                            return;
-                        }
-                        clearInterval(reloj);
-                        if (t.estado === "completado") { avisoBreve(t.progreso || "Listo."); if (elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc); }
-                        else if (t.estado !== "cancelado") alerta(t.mensaje_error || "No se pudo consultar la DIOT con la contraseña.");
-                    } catch (e) { clearInterval(reloj); }
-                }, 3000);
+                seguirDiot(jobs[0], quien, "No se pudo consultar la DIOT con la contraseña.");
             }
         });
     }
-    document.getElementById("btn-diot-ciec").addEventListener("click", diotCiec);
+
+    // 3-dic-2026 (pase 48 J): con la e.firma guardada de la empresa (sin captcha); solo lectura, en el servidor
+    async function diotEfirma(quien, anio) {
+        var b = document.getElementById("btn-diot-ciec");
+        b.disabled = true;
+        try {
+            var resp = await fetch(API + "/api/declaraciones/diot/efirma", { method: "POST", credentials: "include",
+                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rfc: quien.rfc, ejercicio: anio }) });
+            if (!resp.ok) { alerta(await leerError(resp)); return; }
+            var d = await resp.json();
+            avisoBreve(d.aviso || "Bajando los acuses de la DIOT con la e.firma.");
+            Fiscontable.refrescarDescargas();
+            seguirDiot(d.job_id, quien, "No se pudieron bajar los acuses de la DIOT con la e.firma.");
+        } catch (e) {
+            alerta(await leerError(null));
+        } finally {
+            b.disabled = false;
+        }
+    }
+    document.getElementById("btn-diot-ciec").addEventListener("click", diotAcuses);
 
     // Una línea que dice qué pasó con lo que se acaba de pedir (y se va sola); los errores siguen en la alerta de arriba
     var relojAviso = null;

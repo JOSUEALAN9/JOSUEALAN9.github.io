@@ -110,8 +110,9 @@
 
         <button type="button" id="btn-buscar" class="boton-principal">Buscar y descargar</button>
         <!-- 2-dic-2026 (pase 48 D): con la contraseña del SAT (pide captcha). 3-dic-2026 (pase 48 I): «Buscar y descargar» usa lo
-             elegido en el selector; los acuses de la DIOT (solo consulta) van con Contraseña -->
-        <p class="ficha__nota" id="linea-diot-ciec" style="margin-top:10px" hidden>También: <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT del año</button> (solo consulta)</p>
+             elegido en el selector. 3-dic-2026 (pase 48 J): los acuses de la DIOT (solo consulta), también: con Contraseña o con la
+             e.firma guardada (el id sigue siendo «btn-diot-ciec» por las pruebas de antes) -->
+        <p class="ficha__nota" id="linea-diot-ciec" style="margin-top:10px" hidden>También: <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT del año</button> (solo consulta)<span id="nota-diot-presentar" hidden>. Para presentar, el SAT pide la e.firma.</span></p>
 
         <div id="resultado" hidden></div>
     </section>

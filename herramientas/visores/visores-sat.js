@@ -2,6 +2,10 @@
  * visores-sat.js — Visor del SAT dentro de Fiscontable: entra con la e.firma guardada, copia lo que el visor muestra
  * (tablas y capturas, mes por mes) y lo deja guardado para consultarlo después o bajarlo a Excel.
  * Servidor: modulos/visores/sat.py. Solo consulta: nada se presenta ni se envía.
+ * 3-dic-2026 (pase 48 J): «Leer este visor» usa el selector «Contraseña | e.firma» de la pantalla (acceso_visores, junto a
+ * «Leer ahora ▾»; visores-panel.js lo comparte en window.FcVisoresAcceso). Con Contraseña: /api/visores/sat/leer-ciec con ese
+ * visor y la ventana común de la contraseña y el captcha, como «Leer ahora». Los dos visores del menú (facturas y nómina del
+ * patrón) se pueden con contraseña.
  */
 (function () {
     "use strict";
@@ -140,6 +144,14 @@
 
     async function leer() {
         if (!S.empresa) return;
+        if (window.FcVisoresAcceso && FcVisoresAcceso.conCiec()) {        // 3-dic-2026 (pase 48 J): con Contraseña
+            decir("");
+            FcVisoresAcceso.leerCiec($("vs-visor").value || "facturas", function () {
+                decir("Leyendo con la contraseña. Escribe el captcha cuando aparezca; al terminar aparece aquí.");
+                cargar(true);
+            });
+            return;
+        }
         var anio = Number($("vi-anio").value);
         var nombreVisor = $("vs-visor").selectedOptions[0] ? $("vs-visor").selectedOptions[0].text : "el visor";
         var si = await Fiscontable.confirmar({ titulo: "Leer " + nombreVisor.split(" (")[0].toLowerCase() + " de " + anio,
