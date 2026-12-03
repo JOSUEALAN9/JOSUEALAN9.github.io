@@ -82,34 +82,39 @@
                     <option value="pf">Física</option>
                 </select>
             </label>
-            <!-- 24-nov-2026 (a2ses, el dueño): varios años en una sola búsqueda («Desde año / Hasta año», hasta 10) -->
+            <!-- 24-nov-2026 (a2ses, el dueño): varios años en una sola búsqueda (hasta 10).
+                 3-dic-2026 (pase 48 P, el dueño, opción A): de entrada UN año; «+ años» agrega «a [año]» y la ✕ vuelve a uno. La nota,
+                 corta y solo con varios años (lo demás, en su title) -->
             <div class="campo">
-                <span class="campo__etiqueta" id="et-anios">Años</span>
+                <span class="campo__etiqueta" id="et-anios">Año</span>
                 <div style="display:flex;align-items:center;gap:8px;min-width:0" role="group" aria-labelledby="et-anios">
-                    <select id="ejercicio" class="campo__control" aria-label="Desde año" style="flex:1;min-width:0"></select>
-                    <span style="flex:none;color:var(--discreto)">a</span>
-                    <select id="ejercicio-hasta" class="campo__control" aria-label="Hasta año" style="flex:1;min-width:0"></select>
+                    <select id="ejercicio" class="campo__control" aria-label="Año" style="flex:1;min-width:0"></select>
+                    <span id="anios-a" style="flex:none;color:var(--discreto)" hidden>a</span>
+                    <select id="ejercicio-hasta" class="campo__control" aria-label="Hasta año" style="flex:1;min-width:0" hidden></select>
+                    <button type="button" id="anios-mas" class="fc-enlace-chico" style="flex:none;margin:0;white-space:nowrap" title="Buscar varios años (hasta 10)">+ años</button>
+                    <button type="button" id="anios-uno" class="fc-enlace-chico" style="flex:none;margin:0;padding:4px;text-decoration:none" title="Un solo año" aria-label="Un solo año" hidden>✕</button>
                 </div>
+                <p class="ficha__nota" id="nota-anios" style="margin-top:6px" title="Se entra una sola vez a cada portal del SAT y se recorren los años. Los años de hace dos o más que ya se revisaron completos en los últimos 30 días no se vuelven a buscar; para revisarlos en el SAT, búscalos de un solo año." hidden>Hasta 10 años.</p>
             </div>
         </div>
 
+        <!-- 3-dic-2026 (pase 48 P, el dueño: «es mucho texto; sería mejor como un check, justo como Anterior y Nuevo»): «Qué traer»
+             con la DIOT en la misma fila (apagada de fábrica; se recuerda por persona). Antes, «Portales del SAT» y abajo del botón la
+             línea «También: Acuses de la DIOT del año…». Otra casilla después (p. ej. Anual) = otro label con su data-traer aquí y
+             su trabajo en declaraciones.js (queTraer y buscar) -->
         <fieldset style="margin-top:16px;border:0;padding:0">
-            <legend class="campo__etiqueta" style="padding:0">Portales del SAT</legend>
-            <div style="display:flex;gap:18px;margin-top:8px">
-                <label class="marca"><input type="checkbox" id="portal-nuevo" checked> Nuevo</label>
-                <label class="marca"><input type="checkbox" id="portal-antiguo" checked> Anterior</label>
+            <legend class="campo__etiqueta" style="padding:0">Qué traer</legend>
+            <div style="display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:8px" id="que-traer">
+                <label class="marca" title="Declaraciones del portal nuevo del SAT"><input type="checkbox" id="portal-nuevo" data-traer="nuevo" checked> Nuevo</label>
+                <label class="marca" title="Declaraciones del portal anterior del SAT"><input type="checkbox" id="portal-antiguo" data-traer="antiguo" checked> Anterior</label>
+                <label class="marca" id="traer-diot-caja" hidden><input type="checkbox" id="traer-diot" data-traer="diot"> DIOT</label>
             </div>
         </fieldset>
 
         <label class="marca" style="margin-top:14px"><input type="checkbox" id="forzar"> Volver a descargar todo</label>
         <p class="ficha__nota" style="margin-top:8px">Se descargan el acuse de detalle, el de pago y el de recibo.</p>
-        <p class="ficha__nota" id="nota-anios" style="margin-top:4px" hidden>Hasta 10 años. Se entra una sola vez a cada portal del SAT y se recorren los años. Los años de hace dos o más que ya se revisaron completos en los últimos 30 días no se vuelven a buscar; para revisarlos en el SAT, búscalos de un solo año.</p>
 
         <button type="button" id="btn-buscar" class="boton-principal">Buscar y descargar</button>
-        <!-- 2-dic-2026 (pase 48 D): con la contraseña del SAT (pide captcha). 3-dic-2026 (pase 48 I): «Buscar y descargar» usa lo
-             elegido en el selector. 3-dic-2026 (pase 48 J): los acuses de la DIOT (solo consulta), también: con Contraseña o con la
-             e.firma guardada (el id sigue siendo «btn-diot-ciec» por las pruebas de antes) -->
-        <p class="ficha__nota" id="linea-diot-ciec" style="margin-top:10px" hidden>También: <button type="button" class="fc-enlace-chico" id="btn-diot-ciec" title="Solo consulta: los acuses de la DIOT del año que no estén guardados">Acuses de la DIOT del año</button> (solo consulta)<span id="nota-diot-presentar" hidden>. Para presentar, el SAT pide la e.firma.</span></p>
 
         <div id="resultado" hidden></div>
     </section>

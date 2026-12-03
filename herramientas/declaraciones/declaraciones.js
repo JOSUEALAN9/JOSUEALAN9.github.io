@@ -19,6 +19,16 @@
  * 3-dic-2026 (pase 48 K, el dueño): el módulo se llama «Declaraciones presentadas»; la DIOT en ceros se pasó a Declarar
  * (/herramientas/declarar/) y «…/declaraciones/#diot» lleva allá. «Declaraciones guardadas» filtra por Mes y Documento (el
  * conteo y los ZIP respetan lo filtrado).
+ *
+ * 3-dic-2026 (pase 48 P, el dueño al probar):
+ *   · «Qué traer»: ☑ Nuevo ☑ Anterior ☐ DIOT en una fila (antes «Portales del SAT» y, abajo del botón, la línea «También: Acuses
+ *     de la DIOT del año…» con la nota de presentar; presentar vive en Declarar). DIOT apagada de fábrica y se recuerda por
+ *     persona, como el selector (la misma preferencia acceso_declaraciones: {diot}). «Buscar y descargar» lanza la búsqueda de
+ *     declaraciones y, con DIOT, también los acuses de la DIOT de esos años (otro trabajo: /api/declaraciones/diot/efirma con la
+ *     e.firma guardada, o /api/declaraciones/diot/ciec con la contraseña, en la MISMA ventana de la contraseña; el SAT pide un
+ *     captcha para cada uno porque la sesión de declaraciones se cierra dentro del robot). Solo consulta.
+ *   · Años (opción A): de entrada un solo año; «+ años» agrega «a [año]» (hasta 10) y la ✕ vuelve a uno.
+ *   · El resultado dice corto qué trajo cada portal («Nuevo: 3 declaraciones de 2026 · Anterior: nada de 2026») y la DIOT igual.
  */
 (function () {
     "use strict";
@@ -37,14 +47,16 @@
 
     /* ---- Ejercicios: se generan del año en curso hacia atrás, para no
             tener que mantener un valor fijo cada enero.
-            24-nov-2026 (a2ses): «Desde año / Hasta año» (hasta 10 años en una sola búsqueda; de fábrica, el año en curso). ---- */
+            24-nov-2026 (a2ses): «Desde año / Hasta año» (hasta 10 años en una sola búsqueda; de fábrica, el año en curso).
+            3-dic-2026 (pase 48 P, opción A del dueño): de entrada UN año; «+ años» enseña «a [año]» y la ✕ vuelve a uno. ---- */
     var MAX_ANIOS = 10;
+    var HOY = new Date().getFullYear();
     var selDesde = document.getElementById("ejercicio");
     var selHasta = document.getElementById("ejercicio-hasta");
+    var varios = false, unoAntes = null;      // unoAntes: el año que había antes de «+ años» (la ✕ regresa a él si sigue dentro)
     (function () {
-        var hoy = new Date().getFullYear();
         [selDesde, selHasta].forEach(function (select) {
-            for (var a = hoy; a >= hoy - 10; a--) {
+            for (var a = HOY; a >= HOY - 10; a--) {
                 var o = document.createElement("option");
                 o.value = a; o.textContent = a;
                 select.appendChild(o);
@@ -52,18 +64,44 @@
         });
     })();
     function aniosElegidos() {
-        var a = +selDesde.value, b = +selHasta.value;
+        var a = +selDesde.value, b = varios ? +selHasta.value : a;
         return { desde: Math.min(a, b), hasta: Math.max(a, b) };
     }
-    function alCambiarAnios(cual) {
-        // Que el rango nunca quede al revés: si «Desde» pasa a «Hasta» (o al revés), el otro lo sigue
-        if (cual === "desde" && +selDesde.value > +selHasta.value) selHasta.value = selDesde.value;
-        if (cual === "hasta" && +selHasta.value < +selDesde.value) selDesde.value = selHasta.value;
+    function textoAnios(r) { return r.desde === r.hasta ? String(r.desde) : r.desde + "–" + r.hasta; }
+    function pintarAnios() {
+        ["anios-a", "ejercicio-hasta", "anios-uno"].forEach(function (id) { document.getElementById(id).hidden = !varios; });
+        document.getElementById("anios-mas").hidden = varios;
+        document.getElementById("et-anios").textContent = varios ? "Años" : "Año";
+        selDesde.setAttribute("aria-label", varios ? "Desde año" : "Año");
         var r = aniosElegidos();
         document.getElementById("nota-anios").hidden = r.desde === r.hasta;
     }
+    function alCambiarAnios(cual) {
+        // Que el rango nunca quede al revés: si «Desde» pasa a «Hasta» (o al revés), el otro lo sigue
+        if (varios && cual === "desde" && +selDesde.value > +selHasta.value) selHasta.value = selDesde.value;
+        if (varios && cual === "hasta" && +selHasta.value < +selDesde.value) selDesde.value = selHasta.value;
+        pintarAnios();
+    }
     selDesde.addEventListener("change", function () { alCambiarAnios("desde"); });
     selHasta.addEventListener("change", function () { alCambiarAnios("hasta"); });
+    // «+ años»: de un año viejo, hasta el año en curso (a lo más 10); del año en curso, el anterior y este
+    document.getElementById("anios-mas").addEventListener("click", function () {
+        var a = +selDesde.value;
+        unoAntes = a;
+        if (a < HOY) { selHasta.value = String(Math.min(HOY, a + MAX_ANIOS - 1)); }
+        else { selDesde.value = String(HOY - 1); selHasta.value = String(HOY); }
+        varios = true;
+        pintarAnios();
+        selHasta.focus();
+    });
+    document.getElementById("anios-uno").addEventListener("click", function () {
+        var r = aniosElegidos();
+        selDesde.value = String(unoAntes && unoAntes >= r.desde && unoAntes <= r.hasta ? unoAntes : r.desde);
+        varios = false; unoAntes = null;
+        pintarAnios();
+        selDesde.focus();
+    });
+    pintarAnios();
 
     // 1-dic-2026 (el dueño, privacidad): si se dio «ver» a la contraseña de la e.firma, vuelve a ocultarse al elegir otra
     // empresa, al limpiar, al elegir o cambiar el .cer o el .key y al mandar la petición (el campo es el mismo para todas)
@@ -108,28 +146,46 @@
     var acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_declaraciones", alCambiar: function () { pintarAcceso(); } }) : null;
     if (acceso) document.getElementById("decl-acceso").replaceWith(acceso.el);
     function conCiec() { return !!(acceso && acceso.valor() === "ciec"); }
-    // Con Contraseña no se pide la e.firma. Los acuses de la DIOT (solo consulta): con Contraseña, o con e.firma si la empresa
-    // la tiene guardada (3-dic-2026, pase 48 J)
+    // Con Contraseña no se pide la e.firma. La casilla DIOT (solo consulta) sale con Contraseña, o con e.firma si la empresa la
+    // tiene guardada (3-dic-2026, pase 48 J; en pase 48 P pasó de la línea de abajo del botón a «Qué traer»)
+    var cajaDiot = document.getElementById("traer-diot-caja"), chkDiot = document.getElementById("traer-diot");
+    function hayDiot() { return !!(elegido && (conCiec() || elegido.efirmaGuardada)); }
     function pintarAcceso() {
         if (!elegido) return;
-        var ciec = conCiec(), b = document.getElementById("btn-diot-ciec");
+        var ciec = conCiec();
         fEfirma.hidden = ciec || !!elegido.efirmaGuardada;
-        document.getElementById("linea-diot-ciec").hidden = !(ciec || elegido.efirmaGuardada);
-        b.title = ciec ? "Con la contraseña del SAT (pide captcha): los acuses del año que no estén guardados"
-            : "Con la e.firma guardada: los acuses del año que no estén guardados";
-        // Presentar no va con contraseña: solo se dice a quien puede presentar (3-dic-2026, pase 48 K: lo dice el servidor; antes
-        // era el botón «DIOT en ceros», que se pasó a Declarar)
-        document.getElementById("nota-diot-presentar").hidden = !(ciec && puedePresentar);
+        cajaDiot.hidden = !hayDiot();
+        cajaDiot.title = ciec ? "Acuses de la DIOT de esos años (solo consulta). Con contraseña, la DIOT pide su propio captcha."
+            : "Acuses de la DIOT de esos años, con la e.firma guardada (solo consulta).";
         btnBuscar.title = ciec ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
     }
-    // (revisión del pase 48 J) quién puede presentar llega del servidor, a veces después de elegir la empresa: la nota de
-    // presentar se vuelve a revisar entonces. 3-dic-2026 (pase 48 K): se pregunta aquí (/api/declaraciones/diot); antes lo
-    // decía el botón «DIOT en ceros» de diot.js, que se pasó a Declarar
-    var puedePresentar = false;
-    fetch(API + "/api/declaraciones/diot", { credentials: "include" })
-        .then(function (r) { return r.ok ? r.json() : {}; })
-        .then(function (d) { puedePresentar = !!(d && d.permitido); pintarAcceso(); })
-        .catch(function () { /* sin la nota: no pasa nada */ });
+
+    /* 3-dic-2026 (pase 48 P): la casilla DIOT se recuerda por PERSONA en el servidor, como el selector de esta pantalla (la misma
+       preferencia: PUT /api/preferencias/acceso_declaraciones {diot}); en este navegador solo de respaldo. De fábrica, apagada. */
+    var diotTocada = false;
+    function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
+    chkDiot.checked = leerLocal("decl:diot") === "1";
+    fetch(API + "/api/preferencias/acceso_declaraciones", { credentials: "include" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (p) { if (p && typeof p.diot === "boolean" && !diotTocada) { chkDiot.checked = p.diot; guardarLocal("decl:diot", p.diot ? "1" : "0"); } })
+        .catch(function () { /* queda lo del navegador */ });
+    chkDiot.addEventListener("change", function () {
+        diotTocada = true;
+        guardarLocal("decl:diot", chkDiot.checked ? "1" : "0");
+        fetch(API + "/api/preferencias/acceso_declaraciones", { method: "PUT", credentials: "include",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ diot: chkDiot.checked }) }).catch(function () { /* queda el respaldo */ });
+    });
+    // Lo marcado en «Qué traer»: los portales de declaraciones y si va la DIOT (solo si se puede con esta empresa y este acceso)
+    function queTraer() {
+        var portales = [];
+        if (document.getElementById("portal-nuevo").checked) portales.push("nuevo");
+        if (document.getElementById("portal-antiguo").checked) portales.push("antiguo");
+        return { portales: portales, diot: hayDiot() && chkDiot.checked };
+    }
+    // Los años de la DIOT: los elegidos, de 2020 en adelante (el servidor la revisa de 2020 a este año)
+    var DIOT_DESDE = 2020;
+    function aniosDiot(r) { return r.hasta < DIOT_DESDE ? null : { desde: Math.max(r.desde, DIOT_DESDE), hasta: r.hasta }; }
 
     function alElegir(quien) {
         elegido = quien;
@@ -274,7 +330,7 @@
         document.getElementById("btn-guardadas").hidden = true;
         fEfirma.hidden = true;
         fOpciones.hidden = true;
-        document.getElementById("linea-diot-ciec").hidden = true;
+        cajaDiot.hidden = true;
     }
 
     /* ------------------------------------------------ arranque */
@@ -282,19 +338,47 @@
     async function buscar() {
         sinAlerta();
         if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
-        if (acceso) acceso.usado();                                // 3-dic-2026 (pase 48 M2): esa empresa lo recuerda
-        if (conCiec()) { buscarCiec(null, null); return; }        // 3-dic-2026 (pase 48 I): con lo elegido en el selector
-        // 24-nov-2026: la búsqueda se amarra AQUÍ a su empresa (y a sus años y portales); cambiar de empresa después ya no la toca
-        var quien = { rfc: elegido.rfc, alias: elegido.alias || "" };
-
-        var portales = [];
-        if (document.getElementById("portal-nuevo").checked) portales.push("nuevo");
-        if (document.getElementById("portal-antiguo").checked) portales.push("antiguo");
-        if (!portales.length) { alerta("Marca al menos un portal del SAT."); return; }
-
+        // 3-dic-2026 (pase 48 P): «Qué traer» (Nuevo, Anterior y DIOT); solo la DIOT también se puede
+        var traer = queTraer();
+        if (!traer.portales.length && !traer.diot) { alerta("Marca qué traer."); return; }
         var anios = aniosElegidos();
         if (anios.hasta - anios.desde + 1 > MAX_ANIOS) { alerta("Elige hasta " + MAX_ANIOS + " años por búsqueda."); return; }
+        if (traer.diot && !aniosDiot(anios)) {                     // años antes de 2020: la DIOT no va (se dice en su aviso)
+            pintarResultadoDiot({ rfc: elegido.rfc, alias: elegido.alias || "" }, anios, { estado: "error", mensaje_error: SIN_DIOT_ANTES });
+            traer.diot = false;
+            if (!traer.portales.length) return;
+        }
+        if (acceso) acceso.usado();                                // 3-dic-2026 (pase 48 M2): esa empresa lo recuerda
+        if (conCiec()) { buscarCiec(null, null, traer); return; } // 3-dic-2026 (pase 48 I): con lo elegido en el selector
+        // 24-nov-2026: la búsqueda se amarra AQUÍ a su empresa (y a sus años y portales); cambiar de empresa después ya no la toca
+        var quien = { rfc: elegido.rfc, alias: elegido.alias || "" }, efirmaGuardada = !!elegido.efirmaGuardada;
 
+        /* 24-nov-2026: el botón ya no se queda «Descargando…» hasta que termine: se apaga solo mientras se manda la petición y
+           después se puede pedir otra (otra empresa u otros años). El servidor la pone en fila, y si es igual a una que ya va
+           (doble clic, u otra persona del despacho), la une a esa: no se lanzan dos robots al SAT por lo mismo. */
+        btnBuscar.disabled = true;
+        btnBuscar.textContent = "Pidiendo…";
+        ponerOjo(false);
+        try {
+            var avisos = [];
+            if (traer.portales.length) {
+                var a = await pedirDeclaraciones(quien, efirmaGuardada, traer.portales, anios);
+                if (a === null) return;                            // no salió: la DIOT tampoco se pide
+                if (a) avisos.push(a);
+            }
+            if (traer.diot && efirmaGuardada) {                    // con e.firma, la DIOT solo con la guardada (pase 48 J)
+                var d = await diotEfirma(quien, anios);
+                if (d) avisos.push(d);
+            }
+            if (avisos.length) avisoBreve(avisos.join(" "));
+        } finally {
+            btnBuscar.disabled = false;
+            btnBuscar.textContent = "Buscar y descargar";
+        }
+    }
+
+    // La búsqueda de declaraciones con la e.firma (guardada o la que se subió). Regresa el aviso del servidor, o null si no salió.
+    async function pedirDeclaraciones(quien, efirmaGuardada, portales, anios) {
         var cuerpo = new FormData();
         cuerpo.append("tipo_persona", document.getElementById("tipo-persona").value);
         cuerpo.append("ejercicio", String(anios.desde));
@@ -304,7 +388,7 @@
         cuerpo.append("forzar", document.getElementById("forzar").checked ? "1" : "");
 
         var ruta;
-        if (elegido.efirmaGuardada) {
+        if (efirmaGuardada) {
             ruta = "/api/clientes/" + encodeURIComponent(quien.rfc) + "/descargar-declaraciones";
         } else {
             var cer = elegido.cer || document.getElementById("cer").files[0];
@@ -312,11 +396,11 @@
             var pwd = document.getElementById("password").value;
             if (!cer || !key || !pwd) {
                 alerta("Faltan el .cer, el .key o la contraseña de la e.firma.");
-                return;
+                return null;
             }
             if (autDecl && !autDecl.exigir()) {
                 alerta("Marca la casilla de la autorización del titular para usar su e.firma.");
-                return;
+                return null;
             }
             cuerpo.append("autorizo", autDecl ? autDecl.valor() : "false");
             ruta = "/api/declaraciones/iniciar";
@@ -325,28 +409,18 @@
             cuerpo.append("cer", cer);
             cuerpo.append("key", key);
         }
-
-        /* 24-nov-2026: el botón ya no se queda «Descargando…» hasta que termine: se apaga solo mientras se manda la petición y
-           después se puede pedir otra (otra empresa u otros años). El servidor la pone en fila, y si es igual a una que ya va
-           (doble clic, u otra persona del despacho), la une a esa: no se lanzan dos robots al SAT por lo mismo. */
-        btnBuscar.disabled = true;
-        btnBuscar.textContent = "Pidiendo…";
-        ponerOjo(false);
         try {
             var resp = await fetch(API + ruta, { method: "POST", credentials: "include", body: cuerpo });
-            if (!resp.ok) { alerta(await leerError(resp)); return; }
+            if (!resp.ok) { alerta(await leerError(resp)); return null; }
             var datos = await resp.json();
             Fiscontable.refrescarDescargas();
-            seguir(datos.job_id, { job_id: datos.job_id, rfc: quien.rfc, alias: quien.alias,
-                                   anios: anios.desde === anios.hasta ? String(anios.desde) : anios.desde + "–" + anios.hasta,
+            seguir(datos.job_id, { job_id: datos.job_id, rfc: quien.rfc, alias: quien.alias, anios: textoAnios(anios),
                                    estado: datos.en_fila ? "en_fila" : "corriendo", progreso: datos.en_fila ? "En fila." : "Iniciando",
                                    propia: !datos.unido, puede_detener: !datos.unido, unido: !!datos.unido });
-            if (datos.aviso) avisoBreve(datos.aviso);
+            return datos.aviso || "";
         } catch (e) {
             alerta(await leerError(null));
-        } finally {
-            btnBuscar.disabled = false;
-            btnBuscar.textContent = "Buscar y descargar";
+            return null;
         }
     }
 
@@ -358,37 +432,65 @@
         } catch (e) { return false; }
     }
 
-    async function buscarCiec(quien, info) {
+    /* traer (3-dic-2026, pase 48 P): lo de «Qué traer»; sin él (el respaldo cuando falló la e.firma), los portales marcados y sin la
+       DIOT. Con la DIOT, en la MISMA ventana de la contraseña se piden los dos trabajos; el SAT pide un captcha para cada uno (la
+       ventana del captcha los enseña uno tras otro: van en la fila de la contraseña de la persona). */
+    async function buscarCiec(quien, info, traer) {
         sinAlerta();
         quien = quien || (elegido ? { rfc: elegido.rfc, alias: elegido.alias || "" } : null);
         if (!quien || !window.FcConContrasena) { alerta("Primero indica de quién es el trabajo."); return; }
-        var portales = [];
-        if (document.getElementById("portal-nuevo").checked) portales.push("nuevo");
-        if (document.getElementById("portal-antiguo").checked) portales.push("antiguo");
-        if (!portales.length) { alerta("Marca al menos un portal del SAT."); return; }
+        traer = traer || { portales: queTraer().portales, diot: false };
+        if (!traer.portales.length && !traer.diot) { alerta("Marca qué traer."); return; }
         var anios = aniosElegidos();
         if (anios.hasta - anios.desde + 1 > MAX_ANIOS) { alerta("Elige hasta " + MAX_ANIOS + " años por búsqueda."); return; }
         var guardada = info ? !!info.ciec_guardada : await ciecGuardada(quien.rfc);
-        var textoAnios = anios.desde === anios.hasta ? String(anios.desde) : anios.desde + "–" + anios.hasta;
+        var textoA = textoAnios(anios), conDecl = traer.portales.length > 0;
         FcConContrasena.abrir({
-            rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Declaraciones " + textoAnios, guardada: guardada,
-            nota: "El SAT pide un captcha. Se buscan y bajan los acuses; no se presenta nada.",
+            rfc: quien.rfc, nombre: quien.alias || quien.rfc, guardada: guardada,
+            que: conDecl ? "Declaraciones " + textoA + (traer.diot ? " y DIOT" : "") : "Acuses de la DIOT " + textoA,
+            nota: conDecl && traer.diot ? "El SAT pide un captcha para las declaraciones y otro para la DIOT. Solo se buscan y bajan acuses."
+                : conDecl ? "El SAT pide un captcha. Se buscan y bajan los acuses; no se presenta nada."
+                : "El SAT pide un captcha. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
             enviar: async function (ciec) {
-                var d = await FcConContrasena.pedir("/api/declaraciones/ciec", { rfc: quien.rfc, ejercicio: String(anios.desde),
-                    ejercicio_hasta: anios.hasta !== anios.desde ? String(anios.hasta) : "", portales: portales,
-                    forzar: document.getElementById("forzar").checked, ciec: ciec });
-                seguir(d.job_id, { job_id: d.job_id, rfc: quien.rfc, alias: quien.alias, anios: textoAnios, estado: "corriendo",
-                                   progreso: d.en_fila ? "En fila." : "Abriendo el SAT…", propia: true, puede_detener: true });
-                if (d.aviso) avisoBreve(d.aviso);
+                var jobs = [], avisos = [];
+                if (conDecl) {
+                    var d = await FcConContrasena.pedir("/api/declaraciones/ciec", { rfc: quien.rfc, ejercicio: String(anios.desde),
+                        ejercicio_hasta: anios.hasta !== anios.desde ? String(anios.hasta) : "", portales: traer.portales,
+                        forzar: document.getElementById("forzar").checked, ciec: ciec });
+                    seguir(d.job_id, { job_id: d.job_id, rfc: quien.rfc, alias: quien.alias, anios: textoA, estado: "corriendo",
+                                       progreso: d.en_fila ? "En fila." : "Abriendo el SAT…", propia: true, puede_detener: true });
+                    jobs.push(d.job_id);
+                    if (d.aviso) avisos.push(d.aviso);
+                }
+                if (traer.diot) {
+                    var ad = aniosDiot(anios);
+                    if (!ad) pintarResultadoDiot(quien, anios, { estado: "error", mensaje_error: SIN_DIOT_ANTES });
+                    else {
+                        try {
+                            var x = await FcConContrasena.pedir("/api/declaraciones/diot/ciec", { rfc: quien.rfc, ejercicio: ad.desde,
+                                ejercicio_hasta: ad.hasta !== ad.desde ? ad.hasta : null, acuses: true, ciec: ciec });
+                            jobs.push(x.job_id);
+                            seguirDiot(x.job_id, quien, ad, "No se pudo consultar la DIOT con la contraseña.");
+                            avisos.push(conDecl ? "Después, la DIOT " + textoAnios(ad) + " con su propio captcha."
+                                : "Acuses de la DIOT " + textoAnios(ad) + " de " + (quien.alias || quien.rfc) + ": escribe el captcha cuando aparezca.");
+                        } catch (e) {
+                            if (!jobs.length) throw e;                 // solo la DIOT: el error se queda en la ventana
+                            alerta("La DIOT no salió: " + ((e && e.message) || "intenta de nuevo."));
+                        }
+                    }
+                }
+                if (avisos.length) avisoBreve(avisos.join(" "));
                 Fiscontable.refrescarDescargas();
-                return [d.job_id];
+                return jobs;
             }
         });
     }
 
-    /* Los acuses de la DIOT del año (los de «Impresión de acuse» que falten): SOLO consulta. Presentar la DIOT sigue con la
-       e.firma, la vista previa y el PIN (botón «DIOT en ceros»). 3-dic-2026 (pase 48 J): con lo elegido en el selector. */
-    function seguirDiot(jobId, quien, fallo) {
+    /* Los acuses de la DIOT de los años elegidos (los de «Impresión de acuse» que falten): SOLO consulta. Presentar la DIOT vive en
+       Declarar (e.firma, vista previa y PIN). 3-dic-2026 (pase 48 P): los pide «Buscar y descargar» con la casilla DIOT; al
+       terminar, su aviso en la lista de resultados («DIOT: nada de 2026»). */
+    var SIN_DIOT_ANTES = "La DIOT se consulta de 2020 en adelante.";
+    function seguirDiot(jobId, quien, anios, fallo) {
         var dicho = "";
         var reloj = setInterval(async function () {
             try {
@@ -400,53 +502,32 @@
                     return;
                 }
                 clearInterval(reloj);
-                if (t.estado === "completado") { avisoBreve(t.progreso || "Listo."); if (elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc); }
-                else if (t.estado !== "cancelado") alerta(t.mensaje_error || fallo);
+                if (t.estado === "completado" && elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc);
+                if (t.estado !== "cancelado") pintarResultadoDiot(quien, anios, t, fallo);
+                Fiscontable.refrescarDescargas();
             } catch (e) { clearInterval(reloj); }
         }, 3000);
     }
 
-    async function diotAcuses() {
-        sinAlerta();
-        if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
-        var quien = { rfc: elegido.rfc, alias: elegido.alias || "" }, anio = aniosElegidos().hasta;
-        if (acceso) acceso.usado();                                // 3-dic-2026 (pase 48 M2): esa empresa lo recuerda
-        if (!conCiec()) { diotEfirma(quien, anio); return; }
-        if (!window.FcConContrasena) return;
-        var guardada = await ciecGuardada(quien.rfc);
-        FcConContrasena.abrir({
-            rfc: quien.rfc, nombre: quien.alias || quien.rfc, que: "Acuses de la DIOT " + anio, guardada: guardada,
-            nota: "El SAT pide un captcha. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
-            enviar: async function (ciec) {
-                var d = await FcConContrasena.pedir("/api/declaraciones/diot/ciec", { rfc: quien.rfc, ejercicio: anio, acuses: true, ciec: ciec });
-                return [d.job_id];
-            },
-            alEmpezar: function (jobs) {
-                avisoBreve("Consultando la DIOT de " + (quien.alias || quien.rfc) + " con la contraseña. Escribe el captcha cuando aparezca.");
-                seguirDiot(jobs[0], quien, "No se pudo consultar la DIOT con la contraseña.");
-            }
-        });
-    }
-
-    // 3-dic-2026 (pase 48 J): con la e.firma guardada de la empresa (sin captcha); solo lectura, en el servidor
-    async function diotEfirma(quien, anio) {
-        var b = document.getElementById("btn-diot-ciec");
-        b.disabled = true;
+    // 3-dic-2026 (pase 48 J): con la e.firma guardada de la empresa (sin captcha); solo lectura, en el servidor. (pase 48 P) Con los
+    // años elegidos (de 2020 en adelante). Regresa el aviso para la línea de abajo del botón.
+    async function diotEfirma(quien, anios) {
+        var ad = aniosDiot(anios);
+        if (!ad) { pintarResultadoDiot(quien, anios, { estado: "error", mensaje_error: SIN_DIOT_ANTES }); return ""; }
         try {
             var resp = await fetch(API + "/api/declaraciones/diot/efirma", { method: "POST", credentials: "include",
-                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rfc: quien.rfc, ejercicio: anio }) });
-            if (!resp.ok) { alerta(await leerError(resp)); return; }
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rfc: quien.rfc, ejercicio: ad.desde, ejercicio_hasta: ad.hasta !== ad.desde ? ad.hasta : null }) });
+            if (!resp.ok) { alerta("La DIOT no salió: " + (await leerError(resp))); return ""; }
             var d = await resp.json();
-            avisoBreve(d.aviso || "Bajando los acuses de la DIOT con la e.firma.");
             Fiscontable.refrescarDescargas();
-            seguirDiot(d.job_id, quien, "No se pudieron bajar los acuses de la DIOT con la e.firma.");
+            seguirDiot(d.job_id, quien, ad, "No se pudieron bajar los acuses de la DIOT con la e.firma.");
+            return d.aviso || "Bajando los acuses de la DIOT con la e.firma.";
         } catch (e) {
             alerta(await leerError(null));
-        } finally {
-            b.disabled = false;
+            return "";
         }
     }
-    document.getElementById("btn-diot-ciec").addEventListener("click", diotAcuses);
 
     // Una línea que dice qué pasó con lo que se acaba de pedir (y se va sola); los errores siguen en la alerta de arriba
     var relojAviso = null;
@@ -604,6 +685,14 @@
             : "No terminó la búsqueda de " + nombreDe(b) + ": " + (b.mensaje_error || "no se pudo completar.");
         var t = document.createElement("span");
         t.textContent = texto;
+        // 3-dic-2026 (pase 48 P; el dueño: «el anterior me deja pero no me trae nada»): qué trajo cada portal, corto
+        if (b.por_portal && b.por_portal.length && b.estado !== "cancelado") {
+            t.appendChild(document.createElement("br"));
+            var pp = document.createElement("b");
+            pp.className = "decl-por-portal";
+            pp.textContent = b.por_portal.join(" · ");
+            t.appendChild(pp);
+        }
         caja.appendChild(t);
         if (b.estado === "completado") {
             var v = document.createElement("button");
@@ -630,6 +719,34 @@
         if (b.estado === "completado" && b.en_pc && b.en_pc.rutas && b.en_pc.rutas.length) {
             caja.appendChild(Fiscontable.cajaEnPc(b.en_pc, function (bt) { bajar(b, bt, "Descargar aquí"); }));
         }
+        lista.insertBefore(caja, lista.firstChild);
+        while (lista.children.length > 4) lista.removeChild(lista.lastChild);
+    }
+
+    /* 3-dic-2026 (pase 48 P): el aviso de los acuses de la DIOT en la misma lista, corto: «Beta · DIOT: 2 de 2026 en el SAT, 1 acuse(s)
+       nuevo(s)» o «Beta · DIOT: nada de 2026» (el servidor junta los años: diot_acuses.resumen_diot) */
+    function pintarResultadoDiot(quien, anios, t, fallo) {
+        var lista = document.getElementById("resultado");
+        lista.hidden = false;
+        var bien = t.estado === "completado";
+        var caja = document.createElement("div");
+        caja.className = "fc-resultado fc-resultado--" + (bien ? "bien" : "mal");
+        caja.dataset.diot = "1";
+        var resto = String((bien ? t.progreso : t.mensaje_error) || "").replace(/^Con (e\.firma|contraseña) \(solo consulta\)\.\s*/, "");
+        var x = document.createElement("span");
+        x.textContent = (quien.alias || quien.rfc) + " · " + (bien ? (resto || "DIOT " + textoAnios(anios) + ": listo.")
+            : "DIOT " + textoAnios(anios) + ": " + (resto || fallo || "no se pudo."));
+        caja.appendChild(x);
+        if (bien && / en el SAT/.test(resto)) {                    // hay DIOT en el SAT: a «Declaraciones guardadas» de su año
+            var v = document.createElement("button");
+            v.type = "button"; v.textContent = "Ver las de " + (quien.alias || quien.rfc);
+            v.addEventListener("click", function () { abrirGuardadas(quien, anios.hasta); });
+            caja.appendChild(v);
+        }
+        var c = document.createElement("button");
+        c.type = "button"; c.textContent = "×"; c.setAttribute("aria-label", "Cerrar aviso"); c.style.textDecoration = "none";
+        c.addEventListener("click", function () { caja.remove(); if (!lista.children.length) lista.hidden = true; });
+        caja.appendChild(c);
         lista.insertBefore(caja, lista.firstChild);
         while (lista.children.length > 4) lista.removeChild(lista.lastChild);
     }
