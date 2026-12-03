@@ -342,10 +342,13 @@
         var captcha = pruebas.filter(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).captcha; }).length;
         var unaVez = pruebas.some(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).una_vez; });
         var primera = unaVez && con.length ? (E.datos.empresas.find(function (e) { return e.clave === con[0]; }) || {}).alias : "";
+        // 3-dic-2026 (pase 48 Q): el aviso corto de las pruebas que lo traen (p. ej. «¿El SAT cuenta el captcha mal?»)
+        var avisos = pruebas.map(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).aviso || ""; }).filter(Boolean);
         if (!(await Fiscontable.confirmar({ titulo: "¿Probar ahora?", si: "Probar ahora",
             texto: (deEmpresa ? empresas.length + " empresa(s) y " : "") + pruebas.length + " prueba(s)." + (sat ? " Se entra al SAT con la e.firma de cada empresa, como cuando pides un trámite; puede tardar unos minutos por empresa." : "") +
                 (captcha ? " Las de contraseña (" + con.length + " empresa(s)) piden captcha: deja esta pantalla abierta." : "") +
                 (primera ? " Mediciones y errores: con " + primera + "." : "") +
+                (avisos.length ? " " + avisos.join(" ") : "") +
                 " No tiene efecto fiscal y no le llega nada a ningún cliente." }))) return;
         boton.disabled = true;
         try {
