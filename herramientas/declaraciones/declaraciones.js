@@ -15,9 +15,17 @@
  * 3-dic-2026 (pase 48 J; el dueño: «para bajar acuses sí»): «Acuses de la DIOT del año» con las dos entradas: con Contraseña,
  * como antes (/api/declaraciones/diot/ciec, captcha); con e.firma, la e.firma guardada de la empresa
  * (/api/declaraciones/diot/efirma, solo lectura). Presentar la DIOT en ceros no cambia (e.firma, vista previa y PIN).
+ *
+ * 3-dic-2026 (pase 48 K, el dueño): el módulo se llama «Declaraciones presentadas»; la DIOT en ceros se pasó a Declarar
+ * (/herramientas/declarar/) y «…/declaraciones/#diot» lleva allá. «Declaraciones guardadas» filtra por Mes y Documento (el
+ * conteo y los ZIP respetan lo filtrado).
  */
 (function () {
     "use strict";
+    // 3-dic-2026 (pase 48 K): la DIOT en ceros ya vive en Declarar; los enlaces de antes (#diot) llevan allá
+    function aDeclarar() { if (location.hash === "#diot") { location.replace("/herramientas/declarar/#diot"); return true; } return false; }
+    if (aDeclarar()) return;
+    window.addEventListener("hashchange", aDeclarar);
     var API = Fiscontable.API;
 
     var elegido = null;
@@ -109,15 +117,19 @@
         document.getElementById("linea-diot-ciec").hidden = !(ciec || elegido.efirmaGuardada);
         b.title = ciec ? "Con la contraseña del SAT (pide captcha): los acuses del año que no estén guardados"
             : "Con la e.firma guardada: los acuses del año que no estén guardados";
-        // Presentar no va con contraseña: solo se dice a quien puede presentar (botón «DIOT en ceros» a la vista)
-        var btnDiot = document.getElementById("btn-diot");
-        document.getElementById("nota-diot-presentar").hidden = !(ciec && btnDiot && !btnDiot.hidden);
+        // Presentar no va con contraseña: solo se dice a quien puede presentar (3-dic-2026, pase 48 K: lo dice el servidor; antes
+        // era el botón «DIOT en ceros», que se pasó a Declarar)
+        document.getElementById("nota-diot-presentar").hidden = !(ciec && puedePresentar);
         btnBuscar.title = ciec ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
     }
-    // (revisión del pase 48 J) diot.js enseña «DIOT en ceros» cuando contesta el servidor, a veces después de elegir la
-    // empresa: la nota de presentar se vuelve a revisar entonces
-    var btnDiotVer = document.getElementById("btn-diot");
-    if (btnDiotVer && window.MutationObserver) new MutationObserver(pintarAcceso).observe(btnDiotVer, { attributes: true, attributeFilter: ["hidden"] });
+    // (revisión del pase 48 J) quién puede presentar llega del servidor, a veces después de elegir la empresa: la nota de
+    // presentar se vuelve a revisar entonces. 3-dic-2026 (pase 48 K): se pregunta aquí (/api/declaraciones/diot); antes lo
+    // decía el botón «DIOT en ceros» de diot.js, que se pasó a Declarar
+    var puedePresentar = false;
+    fetch(API + "/api/declaraciones/diot", { credentials: "include" })
+        .then(function (r) { return r.ok ? r.json() : {}; })
+        .then(function (d) { puedePresentar = !!(d && d.permitido); pintarAcceso(); })
+        .catch(function () { /* sin la nota: no pasa nada */ });
 
     function alElegir(quien) {
         elegido = quien;
@@ -144,6 +156,10 @@
 
     /* -------------------------------------------------- guardadas (almacén) */
     var MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+    // 3-dic-2026 (pase 48 K): el filtro «Documento» de «Declaraciones guardadas» (valor = tipo_documento del almacén; 21 = el acuse
+    // de la DIOT)
+    var DOCUMENTOS_FILTRO = [{ valor: "", texto: "Todos" }, { valor: "1", texto: "Detalle" }, { valor: "2", texto: "Pago" },
+                             { valor: "3", texto: "Recibo" }, { valor: "21", texto: "Informativa (DIOT)" }];
     var almacen = null;
 
     async function pedirAlmacen(rfc, ejercicio) {
@@ -203,7 +219,7 @@
                     if (!g.portal && d.portal) g.portal = d.portal;
                     if ((d.descargado_en || "") > g.guardada) g.guardada = d.descargado_en || "";
                     g.docs.push({ id: d.id, etiqueta: d.documento || "Documento", nombre: d.nombre, url: API + "/api/declaraciones/almacen/archivo?id=" + d.id,
-                                  titulo: d.documento + " · " + mes + " " + a.ejercicio + " · " + rfc, _o: +d.tipo_documento || 9 });
+                                  titulo: d.documento + " · " + mes + " " + a.ejercicio + " · " + rfc, _o: +d.tipo_documento || 9, tipo: +d.tipo_documento || 0 });
                 });
                 var filas = orden.map(function (k) {
                     var g = grupos[k];
@@ -216,15 +232,40 @@
                 });
                 // El mes más reciente primero; dentro del mes, la guardada al último arriba
                 filas.sort(function (x, y) { return (y.mes - x.mes) || (y.guardada > x.guardada ? 1 : y.guardada < x.guardada ? -1 : 0); });
-                return { nota: filas.length + " declaración(es) · " + a.documentos.length + " documento(s) del " + a.ejercicio + ".", documentos: filas };
+                // 3-dic-2026 (pase 48 K): el conteo de arriba es de lo que se ve con los filtros de Mes y Documento
+                return { documentos: filas, nota: function (vistas) {
+                    var n = vistas.reduce(function (t, f) { return t + f.docs.length; }, 0);
+                    return vistas.length + " declaración(es) · " + n + " documento(s) del " + a.ejercicio + ".";
+                } };
             },
-            zip: function (ids, ej) { return API + "/api/declaraciones/almacen/zip?rfc=" + encodeURIComponent(rfc) + "&ejercicio=" + encodeURIComponent(ej) + "&ids=" + ids.join(","); }
+            // 3-dic-2026 (pase 48 K, el dueño): además del ejercicio y «Buscar…», Mes (solo los que hay) y Documento. Con Documento,
+            // cada declaración enseña solo ese documento y la que no lo tiene no sale; los ZIP llevan solo lo filtrado (también el
+            // servidor filtra con mes y documento)
+            filtros: [
+                { clave: "mes", etiqueta: "Mes", opciones: function (filas) {
+                    var hay = {};
+                    filas.forEach(function (f) { if (f.mes >= 1 && f.mes <= 12) hay[f.mes] = 1; });
+                    return [{ valor: "", texto: "Todos" }].concat(Object.keys(hay).map(Number).sort(function (x, y) { return x - y; })
+                        .map(function (m) { return { valor: String(m), texto: MESES[m] }; }));
+                } },
+                { clave: "doc", etiqueta: "Documento", opciones: DOCUMENTOS_FILTRO }
+            ],
+            aplicar: function (filas, v) {
+                var mes = +(v.mes || 0), tipo = +(v.doc || 0);
+                return filas.filter(function (f) { return !mes || f.mes === mes; }).map(function (f) {
+                    if (!tipo) return f;
+                    var docs = f.docs.filter(function (x) { return x.tipo === tipo; });
+                    return docs.length ? Object.assign({}, f, { docs: docs }) : null;
+                }).filter(Boolean);
+            },
+            zip: function (ids, ej, v) {
+                return API + "/api/declaraciones/almacen/zip?rfc=" + encodeURIComponent(rfc) + "&ejercicio=" + encodeURIComponent(ej) + "&ids=" + ids.join(",") +
+                    (v && v.mes ? "&mes=" + encodeURIComponent(v.mes) : "") + (v && v.doc ? "&documento=" + encodeURIComponent(v.doc) : "");
+            }
         });
         return true;
     }
     document.getElementById("btn-guardadas").addEventListener("click", function () { abrirGuardadas(elegido); });
-    // 23-nov-2026 (DIOT en ceros, diot.js): al terminar un lote, el acuse ya está en el almacén de la empresa elegida
-    window.addEventListener("fiscontable:diot-terminada", function () { if (elegido) cargarAlmacen(elegido.rfc); });
 
     function alLimpiar() {
         elegido = null;
@@ -463,7 +504,7 @@
         var corre = curso.length + fila.length > 0;
         var estado = corre ? [curso.length ? curso.length + " en curso" : "", fila.length ? fila.length + " en fila" : ""].filter(Boolean).join(" · ")
             : (fin.length === 1 ? (fin[0].estado === "completado" ? "Terminó" : fin[0].estado === "cancelado" ? "Detenida" : "Se detuvo con error") : "Terminaron");
-        panel.pintar({ titulo: "Declaraciones", corre: corre, estado: estado, filas: filas });
+        panel.pintar({ titulo: "Declaraciones presentadas", corre: corre, estado: estado, filas: filas });
     }
 
     // Lo que llega del servidor (o lo que se acaba de pedir, mientras contesta): se guarda, se ordena y se pinta

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Declarar | Fiscontable</title>
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612030858">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612030858">
+    <link rel="stylesheet" href="/herramientas/declarar/diot.css?v=202612030858">
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto». Su primera función es la DIOT en ceros, que se pasó tal cual
+     de Declaraciones (diot.js y diot.css, mismo permiso y mismo backend /api/declaraciones/diot/*). -->
+<div id="app-header" data-carriles="1"
+     data-modulo="presentar"
+     data-titulo="Declarar"
+     data-migas="Herramientas|/herramientas/"></div>
+<script src="/assets/js/nucleo.js?v=202612030858"></script>
+<script src="/assets/js/barra.js?v=202612030858"></script>
+
+<main class="flex-grow w-full mod-pagina mod-pagina--angosta">
+
+    <div class="mod-cabeza"><h1>Declarar</h1></div>
+
+    <section class="ficha" id="ficha-diot">
+        <h2 class="ficha__titulo">DIOT en ceros</h2>
+        <p class="ficha__nota">Normal y «La presenta sin operaciones», de una o varias empresas a la vez (hasta 20). Antes de enviar,
+            revisas cada una y confirmas con tu PIN.</p>
+        <p class="ficha__nota" id="diot-motivo" hidden></p>
+        <button type="button" class="boton-principal" id="btn-diot" hidden title="Presentar la DIOT sin operaciones de una o varias empresas (hasta 20)">Presentar DIOT en ceros</button>
+    </section>
+
+    <p class="ficha__nota">Las demás declaraciones se presentarán aquí más adelante. Las que ya presentaste están en
+        <a href="/herramientas/declaraciones/" style="color:var(--acento);text-decoration:underline">Declaraciones presentadas</a>.</p>
+
+</main>
+
+<script src="/herramientas/declarar/declarar.js?v=202612030858"></script>
+<script src="/herramientas/declarar/diot.js?v=202612030858"></script>
+
+</body>
+</html>

@@ -1,5 +1,6 @@
 /**
- * diot.js — «DIOT en ceros» en Declaraciones (Avance 1, 23-nov-2026, decisión G del dueño).
+ * diot.js — «DIOT en ceros» (Avance 1, 23-nov-2026, decisión G del dueño). 3-dic-2026 (pase 48 K, el dueño): se pasó tal cual
+ * de Declaraciones a Declarar (/herramientas/declarar/); mismo flujo, mismo permiso y mismo backend (/api/declaraciones/diot/*).
  * Una ventana con tres pasos: elegir empresas (hasta 20) y mes → revisar (lo que bloquea y lo que avisa, con las facturas
  * con IVA pagadas en el mes y «Presentar en ceros de todos modos») → confirmar (tabla + «Revisé la vista previa» + PIN)
  * → avance del robot (una por una, en el servidor). Solo la ve quien puede presentar (titular y administrador).
@@ -28,12 +29,21 @@
     var sinRed = "";
     async function cargar() {
         sinRed = "";
+        var falla = "";
         try { info = await pedir("/api/declaraciones/diot"); }
         catch (e) {
             info = null;
+            falla = String(e && e.message || "");
             sinRed = e instanceof TypeError || /no responde|conexi[oó]n|sin red/i.test(String(e && e.message || "")) ?
                 "No se pudo revisar si puedes presentar la DIOT en ceros: no hubo respuesta del servidor. Revisa tu conexión; " +
                 "se vuelve a intentar sola al recuperarla." : "";
+        }
+        // 3-dic-2026 (pase 48 K): en Declarar, a quien no puede presentar se le dice por qué (antes el botón solo no salía)
+        var porQue = document.getElementById("diot-motivo");
+        if (porQue) {
+            var m = sinRed ? "" : info ? (info.permitido ? "" : info.motivo || "") : falla;
+            porQue.textContent = m;
+            porQue.hidden = !m;
         }
         if (!boton) return;
         boton.hidden = !(info && info.permitido) && !sinRed;
@@ -338,7 +348,7 @@
             var sinAcuse = d.filas.filter(function (f) { return f.estado === "enviado" && !f.acuse_id; }).length;
             sub(!c.enviado ? (c.ya_presentada ? "Terminó: ya estaban presentadas en el SAT; no se envió ninguna." : "Terminó sin presentar ninguna.") :
                 sinAcuse ? "Terminó. " + sinAcuse + (sinAcuse === 1 ? " acuse no se pudo guardar: bájalo" : " acuses no se pudieron guardar: bájalos") + " en el SAT (Impresión de acuse)." :
-                "Terminó. Los acuses quedaron en «Declaraciones guardadas» de cada empresa.");
+                "Terminó. Los acuses quedaron en Declaraciones presentadas, en «Declaraciones guardadas» de cada empresa.");
             cargar();
             window.dispatchEvent(new CustomEvent("fiscontable:diot-terminada"));
         }

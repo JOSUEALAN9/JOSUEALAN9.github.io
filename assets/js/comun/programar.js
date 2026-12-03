@@ -11,6 +11,9 @@
    tarjeta solo aparece cuando hay programaciones. El turno
    corre en el servidor entre 2:00 y 6:30 con pausas al azar; solo usa las
    e.firmas guardadas del directorio.
+   3-dic-2026 (pase 48 K): en Declaraciones presentadas, Constancia y Opinión la tarjeta va dentro del bloque plegado
+   «Automático y programado» (details.fc-plegable, con la línea de lo automático); cada renglón dice «Automática», «Una vez»
+   o «Lote subido».
    ============================================================ */
 (function () {
     "use strict";
@@ -25,6 +28,12 @@
     };
     var ESTADO_PROG = { programada: "Programada", en_curso: "Trabajando", terminada: "Terminada", cancelada: "Cancelada" };
 
+    // 3-dic-2026 (pase 48 K): sin origen = la programó la persona («Programar una vez»); «lote» = el lote subido; lo demás
+    // («repetida», la de cada mes; «historico», «envio»…) lo arma Fiscontable solo
+    function origenTexto(p) {
+        var o = p.parametros && p.parametros.origen;
+        return o === "lote" ? "Lote subido" : o ? "Automática" : "Una vez";
+    }
     function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
     function hora(iso) { var f = new Date(iso); return f.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); }
     function dia(iso) {
@@ -182,7 +191,14 @@
             '    <button type="button" class="boton-principal" data-fp="enviar">Programar</button></div>' +
             "</div></div>";
 
-        function $(nombre) { return caja.querySelector('[data-fp="' + nombre + '"]'); }
+        // 3-dic-2026 (pase 48 K): la tarjeta puede ir dentro del bloque plegado «Automático y programado» (un <details> cerrado no
+        // pinta lo de adentro): la ventana de programar se pasa al <body> para que «Programar una vez» la abra igual
+        var fondo = caja.querySelector('[data-fp="fondo"]');
+        document.body.appendChild(fondo);
+        function $(nombre) {
+            if (nombre === "fondo") return fondo;
+            return caja.querySelector('[data-fp="' + nombre + '"]') || fondo.querySelector('[data-fp="' + nombre + '"]');
+        }
         if (document.querySelector("[data-programar]")) caja.querySelector(".fp-tarjeta").hidden = true;
 
         /* ---- lista de programaciones */
@@ -198,7 +214,9 @@
                 } else {
                     linea = (p.resumen && p.resumen.mensaje) || ESTADO_PROG[p.estado];
                 }
-                if (p.parametros && p.parametros.origen === "lote") linea = "Lote subido · " + linea;
+                // 3-dic-2026 (pase 48 K, el dueño): cada renglón dice si fue «Automática» (la de cada mes y lo que arma el sistema) o
+                // «Una vez» (lo que programó la persona); el lote, «Lote subido», como antes
+                linea = origenTexto(p) + " · " + linea;
                 var chips = Object.keys(ESTADOS).filter(function (k) { return c[k]; }).map(function (k) {
                     return '<span class="fp-chip ' + ESTADOS[k][1] + '">' + ESTADOS[k][0] + " " + c[k] + "</span>";
                 }).join(" ");
@@ -343,6 +361,9 @@
                 (clientes || []).forEach(function (q) { q.marcado = false; });
                 abiertas[p.id] = (p.conteo && p.conteo.revisar) > 0;        // si hay e.firmas con problema, se ven de una vez
                 await cargarLista();
+                // 3-dic-2026 (revisión del pase 48 K): con la tarjeta dentro del bloque plegado, lo recién programado no se veía
+                var plegado = caja.closest("details");
+                if (plegado) plegado.open = true;
             } catch (e) {
                 $("error").textContent = e.message; $("error").hidden = false;
             } finally {
@@ -355,6 +376,8 @@
         recargas.push(function (abrirId) {
             if (abrirId) abiertas[abrirId] = true;
             cargarLista();
+            var plegado = caja.closest("details");          // 3-dic-2026 (pase 48 K): lo recién programado se ve aunque esté plegado
+            if (plegado) plegado.open = true;
             caja.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
     }

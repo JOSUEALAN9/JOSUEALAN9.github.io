@@ -3,33 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Declaraciones | Fiscontable</title>
+    <title>Declaraciones presentadas | Fiscontable</title>
     <link rel="stylesheet" href="/assets/css/common.css?v=202612030858">
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612030858">
-    <link rel="stylesheet" href="/herramientas/declaraciones/diot.css?v=202612030858">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-carriles="1"
      data-modulo="declaraciones"
-     data-titulo="Declaraciones"
+     data-titulo="Declaraciones presentadas"
      data-migas="Herramientas|/herramientas/"></div>
 <script src="/assets/js/nucleo.js?v=202612030858"></script>
 <script src="/assets/js/barra.js?v=202612030858"></script>
 
 <main class="flex-grow w-full mod-pagina mod-pagina--angosta">
 
-    <div class="mod-cabeza"><h1>Declaraciones</h1>
+    <!-- 3-dic-2026 (pase 48 K, el dueño): «Declaraciones presentadas» (con «Declarar» a un lado se confundían). La DIOT en ceros
+         se pasó a Declarar (/herramientas/declarar/); «…/declaraciones/#diot» lleva allá (declaraciones.js) -->
+    <div class="mod-cabeza"><h1>Declaraciones presentadas</h1>
         <div class="mod-cabeza__acciones">
-            <button type="button" class="fc-btn" id="btn-diot" hidden title="Presentar la DIOT sin operaciones de una o varias empresas (hasta 20)">DIOT en ceros</button>
             <button type="button" class="fc-btn" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
         </div>
     </div>
 
     <div id="alerta" class="fc-aviso" style="margin:0 0 16px" hidden></div>
-
-    <div id="linea-programa"></div>
-    <div id="programar-madrugada"></div>
 
     <div id="paso-cliente"></div>
 
@@ -117,6 +114,13 @@
         <div id="resultado" hidden></div>
     </section>
 
+    <!-- 3-dic-2026 (pase 48 K, el dueño: «ocupa media pantalla y crecerá»): lo automático y lo programado, abajo, en un solo
+         bloque plegado (cerrado de fábrica). «Programar una vez» sigue arriba. -->
+    <details class="fc-plegable" id="automatico-programado">
+        <summary>Automático y programado</summary>
+        <div id="linea-programa"></div>
+        <div id="programar-madrugada"></div>
+    </details>
 
 </main>
 
@@ -128,7 +132,6 @@
 <script src="/assets/js/comun/con-contrasena.js?v=202612030858"></script>
 <script src="/assets/js/comun/acceso-sat.js?v=202612030858"></script>
 <script src="/herramientas/declaraciones/declaraciones.js?v=202612030858"></script>
-<script src="/herramientas/declaraciones/diot.js?v=202612030858"></script>
 <script src="/assets/js/comun/acciones.js?v=202612030858"></script>
 <script src="/assets/js/comun/programar.js?v=202612030858"></script>
 <script src="/assets/js/comun/programacion.js?v=202612030858"></script>

@@ -602,8 +602,9 @@ function obligacionesTexto(c) {
 }
 function menuAcciones(c) {
     const r = encodeURIComponent(c.rfc), a = encodeURIComponent(c.alias);
+    // 3-dic-2026 (pase 48 K): «Declaraciones presentadas» es el nombre del módulo
     const enlaces = [["Constancia", `/herramientas/constancias/?rfc=${r}&cliente=${a}`], ["Opinión 32-D", `/herramientas/opinion/?rfc=${r}&cliente=${a}`],
-        ["Declaraciones", `/herramientas/declaraciones/?rfc=${r}&cliente=${a}`], ["Descargar XML", `/herramientas/descarga-xml/?rfc=${r}&cliente=${a}`]];
+        ["Declaraciones presentadas", `/herramientas/declaraciones/?rfc=${r}&cliente=${a}`], ["Descargar XML", `/herramientas/descarga-xml/?rfc=${r}&cliente=${a}`]];
     if (tieneIsn(c.rfc)) enlaces.push(["ISN", `/herramientas/isn/?empresa=${r}`]);
     estatalesDe(c.rfc).forEach(([k, , corto]) => enlaces.push([corto, `/herramientas/isn/estatal.html?i=${k}&empresa=${r}`]));
     return `<div class="xml-menu cli-mas"><button type="button" class="ui-icono-btn" data-mas="${esc(c.rfc)}" aria-haspopup="true" aria-label="Acciones de ${esc(c.alias)}" title="Acciones">⋯</button>

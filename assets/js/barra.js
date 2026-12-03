@@ -83,7 +83,10 @@
         opinion:       { nombre: "Opinión 32-D",          permiso: "opinion" },
         voucheo:       { nombre: "Voucheo",               permiso: "voucheo" },
         isn:           { nombre: "Impuestos estatales",   permiso: "isn" },
-        declaraciones: { nombre: "Declaraciones",         permiso: "declaraciones" },
+        // 3-dic-2026 (pase 48 K, el dueño): «Declaraciones presentadas» (con «Declarar» a un lado se confundían). Declarar (clave
+        // «presentar») abre con el mismo permiso; su primera función es la DIOT en ceros
+        declaraciones: { nombre: "Declaraciones presentadas", permiso: "declaraciones" },
+        presentar:     { nombre: "Declarar",              permiso: "declaraciones" },
         descarga_xml:  { nombre: "Descarga masiva de XML", permiso: "descarga_xml" },
         retenciones:   { nombre: "CFDI de Retenciones",   permiso: "descarga_xml" },
         facturar:      { nombre: "Facturar",              permiso: "facturacion" },
@@ -104,15 +107,19 @@
         constancias: ["Arriba eliges Una empresa o Todos los clientes.",
                       "Una empresa: toma la empresa activa (o «Cambiar empresa»), su e.firma o la guardada, y Generar. Si ya tienes la del mes, puedes verla, bajarla, mandarla por correo o pedir una nueva.",
                       "Todos los clientes: ya vienen marcados los que tienen e.firma guardada; quita los que no quieras y Generar. Para quien no la tiene guardada, abre «Con una carpeta» y arrastra la plantilla con sus .cer y .key.",
-                      "Programar una vez la deja para la noche; lo que se repite cada mes se cambia con «Cambiar» (Configuración › Lo automático). Todo queda en Mis descargas."],
+                      "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado». Todo queda en Mis descargas."],
         opinion: ["Arriba eliges Una empresa o Todos los clientes.",
                   "Una empresa: toma la empresa activa (o «Cambiar empresa»), su e.firma o la guardada, y Generar. Si ya tienes la del mes, puedes verla, bajarla, mandarla por correo o pedir una nueva.",
                   "Todos los clientes: ya vienen marcados los que tienen e.firma guardada; quita los que no quieras y Generar. Para quien no la tiene guardada, abre «Con una carpeta» y arrastra la plantilla con sus .cer y .key.",
-                  "Programar una vez la deja para la noche; lo que se repite se cambia con «Cambiar» (Configuración › Lo automático). Todo queda en Mis descargas."],
+                  "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado». Todo queda en Mis descargas."],
         declaraciones: ["Toma la empresa activa (o «Cambiar empresa»). Solo empresas dadas de alta.",
                         "Si no tiene e.firma guardada, súbela. Elige persona moral o física, el año y los portales (nuevo o anterior).",
-                        "Buscar y descargar baja solo lo que aún no tienes. Todo queda en «Declaraciones guardadas»: ahí ves cada una o las bajas en ZIP.",
-                        "Programar una vez la deja para la noche."],
+                        "Buscar y descargar baja solo lo que aún no tienes. Todo queda en «Declaraciones guardadas»: ahí filtras por mes y documento y bajas en ZIP lo que ves.",
+                        "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado»."],
+        // 3-dic-2026 (pase 48 K): Declarar, con la DIOT en ceros (antes en Declaraciones)
+        presentar: ["«Presentar DIOT en ceros»: elige el mes y hasta 20 empresas con e.firma guardada.",
+                    "Revisar te enseña lo que bloquea y lo que avisa (facturas con IVA pagadas en el mes).",
+                    "Confirma con «Revisé la vista previa» y tu PIN. Fiscontable las presenta una por una y deja cada acuse en Declaraciones presentadas."],
         facturar: ["Elige arriba la empresa que factura. La primera vez sigue «Activar facturación» o entra a Configurar: régimen, C.P., series, CSD y timbres.",
                    "Nueva factura va en 4 pasos: datos y receptor, relacionados, conceptos (también desde Excel o XML) y revisar y timbrar.",
                    "Antes de timbrar se revisa todo sin gastar timbre; al confirmar se manda al SAT.",
@@ -252,14 +259,16 @@
         { clave: "conciliacion", grupo: "Cierre del mes", nombre: "Conciliación de pagos", alias: "conciliacion ppd complementos de pago cobranza", num: 1, desc: "Facturas a crédito contra sus complementos de pago", url: "/herramientas/conciliacion/", permiso: "conciliacion", icono: I.cruce, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "iva", grupo: "Cierre del mes", nombre: "Papel de trabajo IVA", num: 2, alias: "papel de trabajo de iva", desc: "IVA cobrado y pagado del mes", url: "/herramientas/iva/", permiso: "iva", icono: I.porciento, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 3, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "presentar", grupo: "Cierre del mes", pronto: true, num: 4, nombre: "Declarar", alias: "presentar declaraciones", desc: "En preparación", url: null, permiso: null, icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        // 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto»; su primera función es la DIOT en ceros (mismo permiso que
+        // Declaraciones presentadas)
+        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Declarar", alias: "presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 5, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         { clave: "opinion", grupo: "Cumplimiento", nombre: "Opinión 32-D", alias: "opinion de cumplimiento", desc: "De una empresa o de varias a la vez", url: "/herramientas/opinion/", permiso: "opinion", icono: I.escudo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "constancias", grupo: "Cumplimiento", nombre: "Constancia fiscal", alias: "constancia de situacion fiscal csf", desc: "De una empresa o de varias a la vez", url: "/herramientas/constancias/", permiso: "constancias", icono: I.medalla, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "buzon", grupo: "Cumplimiento", nombre: "Buzón Tributario", desc: "Comunicados, cancelaciones y notificaciones", url: "/herramientas/buzon/", permiso: "buzon", icono: I.buzon, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "listas", grupo: "Cumplimiento", nombre: "Listas del SAT", desc: "69, 69-B y demás listas negras", url: "/herramientas/listas-sat/", permiso: "validador", icono: I.alerta, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "declaraciones", grupo: "Cumplimiento", nombre: "Declaraciones", alias: "declaraciones presentadas acuses", desc: "Acuses, pagos y recibos", url: "/herramientas/declaraciones/", permiso: "declaraciones", icono: I.archivo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "declaraciones", grupo: "Cumplimiento", nombre: "Declaraciones presentadas", alias: "declaraciones presentadas acuses guardadas", desc: "Acuses, pagos y recibos", url: "/herramientas/declaraciones/", permiso: "declaraciones", icono: I.archivo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         // Nómina en laboratorio: solo el administrador la ve (soloAdmin) y el servidor solo a él le entrega la página
         { clave: "nomina", grupo: "Nómina", soloAdmin: true, nombre: "Nómina", alias: "nomina motor prueba recibos imss isr", desc: "Prueba del motor de cálculo (solo administrador)", url: "/herramientas/nomina/", permiso: null, icono: "M9 7a3 3 0 106 0 3 3 0 00-6 0zM5 21v-1a5 5 0 015-5h4a5 5 0 015 5v1M17 4.5a3 3 0 010 5.5M19.5 15.5A4.5 4.5 0 0122 19.5V21", tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
@@ -646,8 +655,9 @@
             { g: "Tu cuenta", i: D.calendario, n: "Lo programado", d: "Constancias, opiniones y declaraciones que tocan", u: cfg + "automatico&sub=programado", a: "programaciones constancia opinion declaraciones calendario" },
             { g: "Tu cuenta", i: D.pc, n: "Conectar esta PC", d: "Fiscontable Agente para Windows", u: "/agente/", a: "agente windows instalar descargar computadora pcs conectadas" },
             { g: "Ajustes de módulos", i: D.engrane, n: "Ajustes de Facturar", d: "Emisor, series, sello, logo y correo", u: cfg + "facturacion", a: "csd timbres folio serie smtp", si: con("facturacion") },
-            // 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): abre Declaraciones con la ventana de la DIOT (diot.js, #diot)
-            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Declaraciones · presentar la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declaraciones/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
+            // 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): abre la ventana de la DIOT (diot.js, #diot). 3-dic-2026 (pase 48 K):
+            // ahora en Declarar
+            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Declarar · presentar la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declarar/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
             { g: "Ajustes de módulos", i: D.engrane, n: "Impuestos por empresa", d: "Flujo o devengado, estatales y reglas", u: cfg + "impuestos", a: "reglas fiscales isr iva diot", si: con("marcas") },
             // 26-nov-2026 (el dueño, k1: «no aparece en la búsqueda de Ctrl+K»)
             { g: "Ajustes de módulos", i: D.candado, n: "Cierre de meses", d: "Configuración › Cierre de meses: cerrar o abrir meses por empresa, con PIN", u: cfg + "cierres", a: "cierre cerrar mes meses cerrados abrir candado bloquear congelar marcas fiscales pin", si: con("marcas") },
@@ -5677,6 +5687,8 @@
         ["#fc-btn-periodo", "Periodo general", "El mes con el que abren los módulos que trabajan por periodo."],
         [".mod-acciones--barra", "Acciones del módulo", "Lo que puedes hacer con lo que ves. «Ir a ▾» abre otro módulo con el mismo periodo."],
         ["#linea-programa .fpu", "Programación", "Lo que se ejecuta de forma programada y con qué frecuencia. «Cambiar» para ajustarlo."],
+        // 3-dic-2026 (pase 48 K): en Declaraciones presentadas, Constancia y Opinión la línea va plegada en «Automático y programado»
+        ["#automatico-programado > summary", "Automático y programado", "Lo que corre solo y lo que programaste. Ábrelo para verlo o cambiarlo."],
         [".fct-barra, .xml-toolbar", "La tabla", "Busca, filtra (los filtros quedan como etiquetas), elige columnas, guarda vistas y exporta a Excel."],
         ["#fc-btn-actividad", "Avisos", "Arriba, lo que requiere atención (el número rojo); abajo, lo nuevo de cada grupo: Buzón, CFDI, Automáticos, Cumplimiento, Envíos y Despacho."],
         ["#fc-btn-descargas", "Descargas", "Los archivos que pediste: constancias, opiniones, XML y reportes."],
