@@ -271,10 +271,16 @@
 
     function vigilarCiec(jobId, rfc) {
         if (!jobId) return;
+        var dicho = "";
         var reloj = setInterval(async function () {
             try {
                 var t = await api("/api/trabajos/" + encodeURIComponent(jobId));
-                if (t.estado === "procesando") return;
+                if (t.estado === "procesando") {
+                    // 2-dic-2026 (pase 48 H, el dueño: «no se rechazan, se ponen en fila»): si espera a otro trámite con
+                    // contraseña de la misma persona, se dice (el texto del backend: core/fila.EN_FILA)
+                    if (/^En fila/.test(t.progreso || "") && dicho !== t.progreso) { dicho = t.progreso; aviso(esc(t.progreso), "ok"); }
+                    return;
+                }
                 clearInterval(reloj);
                 $("btn-revisar-ciec").disabled = false;
                 if (t.estado === "completado") aviso(esc(t.progreso || "Listo."), "ok");

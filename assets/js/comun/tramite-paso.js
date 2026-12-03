@@ -239,7 +239,8 @@
                 if (!r.ok) throw new Error(await Fiscontable.leerError(r));
                 var t = await r.json();
                 if (t.estado === "procesando") {
-                    nota(t.progreso ? (/captcha/i.test(t.progreso) ? t.progreso : "Sacando: " + t.progreso) : "Sacando los documentos…");
+                    // (pase 48 H) «En fila: …» va tal cual: no se está sacando nada todavía
+                    nota(t.progreso ? (/captcha|^En fila/i.test(t.progreso) ? t.progreso : "Sacando: " + t.progreso) : "Sacando los documentos…");
                     siguiendo = setTimeout(vuelta, 2500);
                     return;
                 }

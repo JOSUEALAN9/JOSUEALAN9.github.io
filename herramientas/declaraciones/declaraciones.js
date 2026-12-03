@@ -300,7 +300,7 @@
                     ejercicio_hasta: anios.hasta !== anios.desde ? String(anios.hasta) : "", portales: portales,
                     forzar: document.getElementById("forzar").checked, ciec: ciec });
                 seguir(d.job_id, { job_id: d.job_id, rfc: quien.rfc, alias: quien.alias, anios: textoAnios, estado: "corriendo",
-                                   progreso: "Abriendo el SAT…", propia: true, puede_detener: true });
+                                   progreso: d.en_fila ? "En fila." : "Abriendo el SAT…", propia: true, puede_detener: true });
                 if (d.aviso) avisoBreve(d.aviso);
                 Fiscontable.refrescarDescargas();
                 return [d.job_id];
@@ -325,11 +325,16 @@
             },
             alEmpezar: function (jobs) {
                 avisoBreve("Consultando la DIOT de " + (quien.alias || quien.rfc) + " con la contraseña. Escribe el captcha cuando aparezca.");
+                var dicho = "";
                 var reloj = setInterval(async function () {
                     try {
                         var r = await fetch(API + "/api/trabajos/" + encodeURIComponent(jobs[0]), { credentials: "include" });
                         var t = r.ok ? await r.json() : { estado: "error", mensaje_error: await leerError(r) };
-                        if (t.estado === "procesando") return;
+                        if (t.estado === "procesando") {
+                            // 2-dic-2026 (pase 48 H): en fila detrás de otro trámite con contraseña de la misma persona
+                            if (/^En fila/.test(t.progreso || "") && dicho !== t.progreso) { dicho = t.progreso; avisoBreve(t.progreso); }
+                            return;
+                        }
                         clearInterval(reloj);
                         if (t.estado === "completado") { avisoBreve(t.progreso || "Listo."); if (elegido && elegido.rfc === quien.rfc) cargarAlmacen(quien.rfc); }
                         else if (t.estado !== "cancelado") alerta(t.mensaje_error || "No se pudo consultar la DIOT con la contraseña.");
