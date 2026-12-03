@@ -731,13 +731,18 @@
         $("btn-revisar-una").addEventListener("click", function () { if (!E.rfc) return; if (conCiec()) revisarCiec(null); else revisar([E.rfc]); });
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
+        // 3-dic-2026 (el dueño, en pruebas: cambió de empresa y seguía «Revisión terminada… Port And Destinations Listo»): el
+        // resultado de una revisión YA TERMINADA se quita al cambiar de empresa; mientras una sigue en curso, se queda a la vista
+        function soltarProgreso() { if (!E.trabajo) $("progreso").hidden = true; }
         $("empresa").addEventListener("change", function () {
+            soltarProgreso();
             E.rfc = this.value; E.abierto = null;
             try { Fiscontable.elegirEmpresa(E.rfc); } catch (e) { /* */ }
             verVista("empresa");
         });
         window.addEventListener("fiscontable:empresa", function (ev) {
             if (ev.detail && ev.detail.rfc && ev.detail.rfc !== E.rfc && E.panel && E.panel.empresas.some(function (x) { return x.rfc === ev.detail.rfc; })) {
+                soltarProgreso();
                 E.rfc = ev.detail.rfc; if (E.vista === "empresa") cargarEmpresa();
             }
         });
