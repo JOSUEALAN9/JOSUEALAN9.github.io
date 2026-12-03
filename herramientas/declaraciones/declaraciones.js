@@ -155,7 +155,7 @@
         var ciec = conCiec();
         fEfirma.hidden = ciec || !!elegido.efirmaGuardada;
         cajaDiot.hidden = !hayDiot();
-        cajaDiot.title = ciec ? "Acuses de la DIOT de esos años (solo consulta). Con contraseña, la DIOT pide su propio captcha."
+        cajaDiot.title = ciec ? "Acuses de la DIOT de esos años (solo consulta)."
             : "Acuses de la DIOT de esos años, con la e.firma guardada (solo consulta).";
         btnBuscar.title = ciec ? "Con la contraseña del SAT: pide captcha. Solo se buscan y bajan acuses." : "";
     }
@@ -448,7 +448,7 @@
         FcConContrasena.abrir({
             rfc: quien.rfc, nombre: quien.alias || quien.rfc, guardada: guardada,
             que: conDecl ? "Declaraciones " + textoA + (traer.diot ? " y DIOT" : "") : "Acuses de la DIOT " + textoA,
-            nota: conDecl && traer.diot ? "El SAT pide un captcha para las declaraciones y otro para la DIOT. Solo se buscan y bajan acuses."
+            nota: conDecl && traer.diot ? "El SAT pide un captcha. Solo se buscan y bajan acuses."
                 : conDecl ? "El SAT pide un captcha. Se buscan y bajan los acuses; no se presenta nada."
                 : "El SAT pide un captcha. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
             enviar: async function (ciec) {
@@ -471,7 +471,7 @@
                                 ejercicio_hasta: ad.hasta !== ad.desde ? ad.hasta : null, acuses: true, ciec: ciec });
                             jobs.push(x.job_id);
                             seguirDiot(x.job_id, quien, ad, "No se pudo consultar la DIOT con la contraseña.");
-                            avisos.push(conDecl ? "Después, la DIOT " + textoAnios(ad) + " con su propio captcha."
+                            avisos.push(conDecl ? "Después, la DIOT " + textoAnios(ad) + "."
                                 : "Acuses de la DIOT " + textoAnios(ad) + " de " + (quien.alias || quien.rfc) + ": escribe el captcha cuando aparezca.");
                         } catch (e) {
                             if (!jobs.length) throw e;                 // solo la DIOT: el error se queda en la ventana
