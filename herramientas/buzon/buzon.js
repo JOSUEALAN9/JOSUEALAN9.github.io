@@ -723,7 +723,7 @@
             var bloqueado = e.target.closest(".bz-switch[title]");
             if (bloqueado && bloqueado.querySelector("input:disabled") && Fiscontable.avisar) { Fiscontable.avisar(bloqueado.title); return; }
             var b = e.target.closest("[data-abrir]");
-            if (b) { E.rfc = b.dataset.abrir; E.seccion = "comunicados"; E.abierto = null; verVista("empresa"); }
+            if (b) { if (b.dataset.abrir !== E.rfc) soltarProgreso(); E.rfc = b.dataset.abrir; E.seccion = "comunicados"; E.abierto = null; verVista("empresa"); }
         });
         $("btn-revisar").addEventListener("click", function () { revisar(elegidas()); });
         // 3-dic-2026 (pase 48 I): con lo elegido en «Contraseña | e.firma»
@@ -732,7 +732,8 @@
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
         // 3-dic-2026 (el dueño, en pruebas: cambió de empresa y seguía «Revisión terminada… Port And Destinations Listo»): el
-        // resultado de una revisión YA TERMINADA se quita al cambiar de empresa; mientras una sigue en curso, se queda a la vista
+        // resultado de una revisión YA TERMINADA se quita al cambiar de empresa (selector de aquí, barra de arriba y «Abrir» de la
+        // tabla); mientras una sigue en curso, se queda a la vista
         function soltarProgreso() { if (!E.trabajo) $("progreso").hidden = true; }
         $("empresa").addEventListener("change", function () {
             soltarProgreso();
