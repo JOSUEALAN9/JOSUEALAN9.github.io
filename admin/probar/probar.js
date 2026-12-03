@@ -8,7 +8,7 @@
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { datos: null, corrida: null, reloj: null, marcadas: null, cap: { reloj: null, mostrado: null, enviados: {} }, con: new Set() };
+    var E = { datos: null, corrida: null, reloj: null, marcadas: null, cap: { reloj: null, mostrado: null, enviados: {}, omitidos: {} }, con: new Set() };
     // 25-nov-2026: «El SAT no contestó» (ni al volver a probar al final de la corrida) va aparte de «Falló»: no es de Fiscontable
     // 2-dic-2026 (pase 48 F): «Sin captcha» (nadie lo escribió a tiempo) tampoco es «Falló»
     var ICONO = { ok: "✔", falla: "✘", sin_sat: "⚠", sin_captcha: "✎", no_aplica: "–", pendiente: "⏳", corriendo: "↻", espera: "·", detenida: "–" };
@@ -139,7 +139,7 @@
         var s = ESTADO[c.estado] || ["", c.estado], vivo = c.estado === "en_curso";
         var html = '<div class="pt-cab"><h2>Corrida del ' + esc(fecha(c.creada)) + "</h2>" + '<span class="ui-estado ui-estado--' + s[0] + '">' + esc(s[1]) + "</span></div>" +
             '<p class="pt-sub">' + (c.origen === "semanal" ? "La de cada semana · " : "") + Object.keys(c.resultados).filter(function (k) { return k !== "general"; }).length + " empresa(s) · " +
-            c.pruebas.length + " prueba(s)" + (c.terminada ? " · terminó a las " + esc(new Date(c.terminada + "Z").toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })) : "") + "</p>" +
+            c.pruebas.length + " prueba(s)" + (c.mediciones_con ? " · mediciones y errores con " + esc(c.mediciones_con) : "") + (c.terminada ? " · terminó a las " + esc(new Date(c.terminada + "Z").toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })) : "") + "</p>" +
             '<div class="pt-barra" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + hechas + '"><span style="width:' + (total ? Math.round(100 * hechas / total) : 0) + '%"></span></div>' +
             '<div class="pt-cuenta"><span><b>' + hechas + "</b> de " + total + " pruebas</span>" + chips(todo) +
             '<span class="pt-acciones" style="margin-left:auto">' + (vivo ? '<button type="button" class="ui-btn ui-btn--peligro ui-btn--28" data-hacer="detener">Detener</button>'
@@ -240,6 +240,13 @@
             var lista = [];
             try { lista = (await api("/api/admin/probar/captcha")).captchas || []; } catch (e) { lista = []; }
             var c = lista.find(function (x) { return !E.cap.enviados[x.id]; });
+            // (revisión del pase 48 L) «No escribirlo» mientras llegaba «Otro captcha»: el nuevo (otro id, la misma prueba)
+            // también se omite, sin enseñarlo
+            if (c && c.ref && E.cap.omitidos[c.ref]) {
+                E.cap.enviados[c.id] = 1;
+                try { await api("/api/admin/probar/captcha/" + encodeURIComponent(c.id) + "/omitir", { method: "POST" }); } catch (e) { /* ya no esperaba */ }
+                c = null;
+            }
             if (c && (E.cap.mostrado !== c.id || !FcCaptcha.abierta())) {
                 E.cap.mostrado = c.id;
                 FcCaptcha.mostrar({
@@ -251,10 +258,17 @@
                     },
                     alDetener: async function () {
                         E.cap.enviados[c.id] = 1;
+                        if (c.ref) E.cap.omitidos[c.ref] = 1;
                         try { await api("/api/admin/probar/captcha/" + encodeURIComponent(c.id) + "/omitir", { method: "POST" }); } catch (e) { /* ya no esperaba */ }
-                    }
+                    },
+                    // 3-dic-2026 (pase 48 L): «Otro captcha», igual que en los trámites (la imagen nueva llega con otro id)
+                    otro: c.otro ? async function () {
+                        await api("/api/admin/probar/captcha/" + encodeURIComponent(c.id) + "/otro", { method: "POST" });
+                        E.cap.enviados[c.id] = 1;
+                        setTimeout(vueltaCaptcha, 900);
+                    } : null
                 });
-            } else if (!c && E.cap.mostrado && FcCaptcha.abierta()) {
+            } else if (!c && E.cap.mostrado && FcCaptcha.abierta() && !FcCaptcha.esperandoOtro()) {
                 FcCaptcha.ocultar();               // ese captcha ya no espera (se acabó el tiempo o se detuvo la corrida)
                 E.cap.mostrado = null;
             }
@@ -320,14 +334,18 @@
         if (!pruebas.length) { Fiscontable.toast("Marca al menos una prueba."); return; }
         var deEmpresa = pruebas.some(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).de_empresa; });
         if (deEmpresa && !empresas.length) { Fiscontable.toast("Elige al menos una empresa."); return; }
-        var con = manualesMarcadas().length ? Array.from(E.con) : [];
+        // 3-dic-2026 (pase 48 L): en el orden de la lista; las mediciones y los errores van solo con la primera
+        var con = manualesMarcadas().length ? E.datos.empresas.filter(function (e) { return E.con.has(e.clave); }).map(function (e) { return e.clave; }) : [];
         if (manualesMarcadas().length && !con.length) { Fiscontable.toast("Elige con qué empresas van las pruebas con contraseña."); return; }
         var sat = pruebas.filter(function (p) { return ["xml_ws", "xml_portal", "constancia", "opinion", "buzon", "declaraciones", "diot", "paso_efirma"].indexOf(p) >= 0; }).length;
         // 2-dic-2026 (pase 48 F): las de contraseña piden captcha: hay que tener la pantalla abierta
         var captcha = pruebas.filter(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).captcha; }).length;
+        var unaVez = pruebas.some(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).una_vez; });
+        var primera = unaVez && con.length ? (E.datos.empresas.find(function (e) { return e.clave === con[0]; }) || {}).alias : "";
         if (!(await Fiscontable.confirmar({ titulo: "¿Probar ahora?", si: "Probar ahora",
             texto: (deEmpresa ? empresas.length + " empresa(s) y " : "") + pruebas.length + " prueba(s)." + (sat ? " Se entra al SAT con la e.firma de cada empresa, como cuando pides un trámite; puede tardar unos minutos por empresa." : "") +
                 (captcha ? " Las de contraseña (" + con.length + " empresa(s)) piden captcha: deja esta pantalla abierta." : "") +
+                (primera ? " Mediciones y errores: con " + primera + "." : "") +
                 " No tiene efecto fiscal y no le llega nada a ningún cliente." }))) return;
         boton.disabled = true;
         try {

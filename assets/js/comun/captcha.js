@@ -5,8 +5,11 @@
  * (--modal-chica) y los mismos botones («Detener…» y «Continuar»), para que la constancia, la opinión y el trámite de paso
  * con contraseña enseñen el mismo captcha. Es un <dialog> (encima de otra ventana abierta, como la del trámite de paso).
  *
- *   FcCaptcha.mostrar({ imagen, sub, aviso, detener, enviar(texto) -> Promise, alDetener() })   la ventana
- *   FcCaptcha.ocultar() · FcCaptcha.abierta()
+ *   FcCaptcha.mostrar({ imagen, sub, aviso, detener, enviar(texto) -> Promise, alDetener(), otro() -> Promise })   la ventana
+ *   FcCaptcha.ocultar() · FcCaptcha.abierta() · FcCaptcha.esperandoOtro()
+ *   3-dic-2026 (pase 48 L): «Otro captcha» (solo si se da otro()): pide una imagen nueva sin mandar nada al SAT (no cuenta
+ *       como intento). La ventana se queda abierta hasta que llega la nueva (esperandoOtro(): quien la abrió no la cierra
+ *       mientras tanto). El servidor dice hasta cuándo se puede (su tope por entrada).
  *   FcCaptcha.vigilar(jobIds)   para lo que entra con contraseña sin navegador (backend core/captcha.py): pregunta cada 2.5 s
  *       por los captchas de ESTA persona (GET /api/captcha/pendientes; los de sus compañeros no le llegan), enseña el
  *       primero, manda el texto (POST /api/captcha/{id}) y «Detener» cancela ese trámite. Sigue mientras alguno de esos
@@ -16,7 +19,8 @@
     "use strict";
     if (window.FcCaptcha) return;
     var API = window.Fiscontable && Fiscontable.API;
-    var dlg = null, actual = null, ocupado = false;
+    var dlg = null, actual = null, ocupado = false, otroDesde = 0;
+    var ESPERA_OTRO = 30000;           // lo más que la ventana espera abierta la imagen nueva de «Otro captcha»
 
     function q(sel) { armar(); return dlg.querySelector(sel); }
 
@@ -31,6 +35,9 @@
             '<p id="captcha-sub">El SAT lo pide para entrar con la contraseña.</p></div></div>' +
             '<div class="fc-modal__cuerpo">' +
             '<img id="captcha-img" class="fc-captcha__img" alt="Captcha del SAT">' +
+            // (pase 48 L) junto a la imagen, como enlace chico (el mismo renglón «ficha__nota» + «fc-enlace-chico» de con-contrasena.js)
+            '<p class="ficha__nota" id="captcha-otro-linea" hidden><button type="button" id="captcha-otro" class="fc-enlace-chico" ' +
+            'title="Trae otra imagen; no cuenta como intento">Otro captcha</button></p>' +
             '<input type="text" id="captcha-texto" class="campo__control fc-captcha__texto" autocomplete="off" spellcheck="false" ' +
             'maxlength="12" placeholder="Lo que dice la imagen" aria-label="Texto de la imagen">' +
             '<p id="captcha-error" class="fc-captcha__error" role="alert" hidden></p></div>' +
@@ -41,6 +48,7 @@
         // Esc no la cierra (volvería a salir en la siguiente vuelta): se escribe o se detiene, como antes
         dlg.addEventListener("cancel", function (e) { e.preventDefault(); });
         dlg.querySelector("#captcha-enviar").addEventListener("click", enviar);
+        dlg.querySelector("#captcha-otro").addEventListener("click", pedirOtro);
         dlg.querySelector("#captcha-texto").addEventListener("keydown", function (e) {
             if (e.key === "Enter") { e.preventDefault(); enviar(); }
         });
@@ -64,6 +72,12 @@
         q("#captcha-texto").value = "";
         q("#captcha-sub").textContent = actual.sub || "El SAT lo pide para entrar con la contraseña.";
         q("#captcha-detener").textContent = actual.detener || "Detener";
+        var b = q("#captcha-otro");
+        q("#captcha-otro-linea").hidden = typeof actual.otro !== "function";
+        b.disabled = false;
+        b.textContent = "Otro captcha";
+        q("#captcha-enviar").disabled = false;
+        otroDesde = 0;
         error(actual.aviso || "");
         if (!dlg.open) {
             if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
@@ -73,13 +87,35 @@
 
     function ocultar() {
         actual = null;
+        otroDesde = 0;
         if (dlg && dlg.open) dlg.close();
     }
 
     function abierta() { return !!(dlg && dlg.open); }
 
+    function esperandoOtro() { return !!otroDesde && abierta() && Date.now() - otroDesde < ESPERA_OTRO; }
+
+    async function pedirOtro() {
+        if (!actual || typeof actual.otro !== "function" || ocupado) return;
+        var a = actual, b = q("#captcha-otro"), continuar = q("#captcha-enviar");
+        ocupado = true; b.disabled = true; continuar.disabled = true;
+        b.textContent = "Trayendo otro…";
+        try {
+            await a.otro();
+            if (actual === a) { otroDesde = Date.now(); error(""); }
+        } catch (e) {
+            if (actual === a) {
+                q("#captcha-otro-linea").hidden = true; continuar.disabled = false;
+                error((e && e.message) || "No se pudo pedir otro. Escribe este.");
+            }
+        } finally {
+            ocupado = false;
+            q("#captcha-texto").focus();
+        }
+    }
+
     async function enviar() {
-        if (!actual || ocupado) return;
+        if (!actual || ocupado || otroDesde) return;
         var texto = q("#captcha-texto").value.trim();
         if (!texto) { q("#captcha-texto").focus(); return; }
         var b = q("#captcha-enviar"), a = actual;
@@ -134,9 +170,15 @@
                     V.enviados[c.id] = 1;
                     if (c.ref) await pedir("/api/trabajos/" + encodeURIComponent(c.ref) + "/cancelar", { method: "POST" });
                     document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: c.ref, rfc: c.rfc } }));
-                }
+                },
+                // 3-dic-2026 (pase 48 L): la imagen nueva llega como otro captcha (otro id) en la siguiente vuelta
+                otro: c.otro ? async function () {
+                    await pedir("/api/captcha/" + encodeURIComponent(c.id) + "/otro", { method: "POST" });
+                    V.enviados[c.id] = 1;
+                    setTimeout(function () { if (!V.ocupado) { V.ocupado = true; vuelta().finally(function () { V.ocupado = false; }); } }, 900);
+                } : null
             });
-        } else if (!c && V.mostrado && abierta() && actual && actual.enviar) {
+        } else if (!c && V.mostrado && abierta() && actual && actual.enviar && !esperandoOtro()) {
             ocultar();                 // ese captcha ya no espera (se acabó el tiempo o lo detuvieron en otra pestaña)
             V.mostrado = null;
         }
@@ -152,5 +194,5 @@
         vuelta().finally(function () { V.ocupado = false; });
     }
 
-    window.FcCaptcha = { mostrar: mostrar, ocultar: ocultar, abierta: abierta, vigilar: vigilar };
+    window.FcCaptcha = { mostrar: mostrar, ocultar: ocultar, abierta: abierta, vigilar: vigilar, esperandoOtro: esperandoOtro };
 })();

@@ -976,7 +976,8 @@
         // 2-dic-2026 (pase 48): cada persona tiene su sesión del portal; la ventana del captcha sale solo a quien la pidió
         var pendiente = E.solicitudes.find(function (s) { return s.estado === "captcha" && s.captcha && s.tuya !== false; });
         if (pendiente) { mostrarCaptcha(pendiente); return; }
-        if (E.captcha.id && FcCaptcha.abierta()) FcCaptcha.ocultar();
+        // (pase 48 L) mientras el portal trae «Otro captcha», la ventana se queda abierta
+        if (E.captcha.id && FcCaptcha.abierta() && !FcCaptcha.esperandoOtro()) FcCaptcha.ocultar();
     }
 
     // 2-dic-2026 (pase 48 B): la ventana es la común (assets/js/comun/captcha.js), la misma de la constancia y la opinión con
@@ -1000,7 +1001,13 @@
                 if (E.captcha.id === id) E.captcha.enviado = true;
                 setTimeout(cargarSolicitudes, 1500);
             },
-            alDetener: function () { return detener(id); }
+            alDetener: function () { return detener(id); },
+            // 3-dic-2026 (pase 48 L): «Otro captcha»: el portal vuelve a abrir su entrada (sin mandar nada al SAT) y la imagen
+            // nueva llega como un captcha nuevo de la misma búsqueda
+            otro: s.captcha_otro ? async function () {
+                await api("/api/descarga-xml/solicitudes/" + encodeURIComponent(id) + "/captcha/otro", { method: "POST" });
+                setTimeout(cargarSolicitudes, 1500);
+            } : null
         });
     }
 
