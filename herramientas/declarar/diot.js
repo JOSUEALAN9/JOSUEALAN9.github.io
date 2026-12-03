@@ -4,6 +4,8 @@
  * Una ventana con tres pasos: elegir empresas (hasta 20) y mes → revisar (lo que bloquea y lo que avisa, con las facturas
  * con IVA pagadas en el mes y «Presentar en ceros de todos modos») → confirmar (tabla + «Revisé la vista previa» + PIN)
  * → avance del robot (una por una, en el servidor). Solo la ve quien puede presentar (titular y administrador).
+ * 3-dic-2026 (pase 48 R): con las recibidas del mes sin revisar completas contra la lista del SAT, la empresa no se puede y trae
+ * «Descargar el mes» (la acción de Descarga masiva), «Descargando…» y, al terminar, «Volver a revisar».
  */
 (function () {
     "use strict";
@@ -98,6 +100,7 @@
     }
     function cerrar() {
         clearInterval(sondeo); sondeo = null;
+        pararDescargas();
         if (dlg) { try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); dlg = null; }
     }
     function q(k) { return dlg.querySelector('[data-i="' + k + '"]'); }
@@ -200,6 +203,7 @@
     }
     function elegir() {
         clearInterval(sondeo); sondeo = null;
+        pararDescargas();
         vistaActual = "elegir";
         sub("Normal y «La presenta sin operaciones». Elige el mes y hasta " + info.tope + " empresas; antes de presentar te enseñamos lo que hay que revisar.");
         q("cuerpo").innerHTML = '<div class="dt-lista dt-pendientes" data-i="pendientes" hidden></div>' +
@@ -251,8 +255,88 @@
             pintarRevision();
         } catch (e) { error(e.message); b.disabled = false; b.textContent = "Revisar"; }
     }
+
+    /* 3-dic-2026 (pase 48 R, el dueño: «¿qué pasa si no tengo facturas descargadas…? ¿un acceso a descargar o cómo?»): si las
+       recibidas del mes no están revisadas completas contra la lista del SAT, la empresa sale bloqueada con «Descargar el mes».
+       El botón hace lo mismo que «Revisar contra el SAT» de Descarga masiva (POST /api/descarga-xml/cuadre/{rfc}/mes/{mes}/revisar,
+       por el web service), un mes tras otro; mientras va dice «Descargando…» y pregunta cada 5 s cómo va (GET del mismo cuadro,
+       hasta 30 min, como Descarga masiva). Al terminar ofrece «Volver a revisar» (vuelve a correr la revisión de todo el lote). */
+    var bajando = {};                   // rfc → {meses, desde, timer}
+    function pararDescargas() {
+        Object.keys(bajando).forEach(function (r) { clearTimeout(bajando[r].timer); });
+        bajando = {};
+    }
+    function botonBajar(rfc, n) {
+        return '<button type="button" class="fc-btn" data-bajar="' + esc(rfc) + '" title="Pide al SAT la lista de ' + (n > 1 ? "esos meses" : "ese mes") +
+            ' y baja lo que falte, como «Revisar contra el SAT» de Descarga masiva">Descargar el mes</button>';
+    }
+    function cajaDescarga(f) {
+        var d = f.descarga;
+        if (!d || (!d.puede && d.estado !== "descargando")) return "";
+        return '<div class="dt-acciones" data-descarga="' + esc(f.rfc) + '">' + (d.estado === "descargando" ?
+            '<button type="button" class="fc-btn" disabled>Descargando…</button>' : botonBajar(f.rfc, d.meses.length)) + "</div>";
+    }
+    function ponerDescarga(rfc, html) {
+        var c = dlg && dlg.querySelector('[data-descarga="' + rfc + '"]');
+        if (c) c.innerHTML = html;
+    }
+    async function volverARevisar(b) {
+        if (b) { b.disabled = true; b.textContent = "Revisando…"; }
+        var ack = {};
+        q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (c.checked) ack[c.dataset.ack] = 1; });
+        try {
+            revision = await pedir("/api/declaraciones/diot/revisar", { rfcs: revision.filas.map(function (f) { return f.rfc; }),
+                ejercicio: revision.ejercicio, mes: revision.mes });
+            if (!dlg) return;
+            pintarRevision();
+            q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (ack[c.dataset.ack]) c.checked = true; });
+            resumir();
+        } catch (e) { error(e.message); if (b) { b.disabled = false; b.textContent = "Volver a revisar"; } }
+    }
+    function terminoDescarga(rfc, texto) {
+        delete bajando[rfc];
+        ponerDescarga(rfc, '<span class="dt-item__msj">' + esc(texto) + '</span><button type="button" class="fc-btn" data-rerevisar>Volver a revisar</button>');
+    }
+    async function seguirDescarga(rfc) {
+        var b = bajando[rfc];
+        if (!b || !dlg) return;
+        var sigue = false, fallo = "";
+        for (var i = 0; i < b.meses.length; i++) {
+            try {
+                var e = await pedir("/api/descarga-xml/cuadre/" + encodeURIComponent(rfc) + "/mes/" + b.meses[i]);
+                (e.tipos || []).forEach(function (t) {
+                    if (t.tipo !== "recibidos") return;
+                    if (t.esperando || t.por_llegar || (t.portal && t.portal.vivo)) sigue = true;
+                    else if (t.estado === "error") fallo = "El SAT no contestó.";
+                });
+            } catch (err) { sigue = true; }           // un tropiezo de la red: se vuelve a preguntar en la siguiente vuelta
+        }
+        if (bajando[rfc] !== b) return;               // se cerró la ventana o se volvió a revisar mientras tanto
+        if (!sigue) return terminoDescarga(rfc, fallo || "Terminó la descarga.");
+        if (Date.now() - b.desde > 30 * 60 * 1000) return terminoDescarga(rfc, "Sigue descargando; vuelve a revisar más tarde.");
+        b.timer = setTimeout(function () { seguirDescarga(rfc); }, 5000);
+    }
+    function vigilarDescarga(rfc, meses) {
+        if (bajando[rfc]) clearTimeout(bajando[rfc].timer);
+        bajando[rfc] = { meses: meses, desde: Date.now(), timer: null };
+        bajando[rfc].timer = setTimeout(function () { seguirDescarga(rfc); }, 5000);
+    }
+    async function bajarMes(b) {
+        var rfc = b.dataset.bajar, f = revision.filas.filter(function (x) { return x.rfc === rfc; })[0];
+        if (!f || !f.descarga) return;
+        b.disabled = true; b.textContent = "Descargando…";
+        try {
+            for (var i = 0; i < f.descarga.meses.length; i++) {
+                await pedir("/api/descarga-xml/cuadre/" + encodeURIComponent(rfc) + "/mes/" + f.descarga.meses[i] + "/revisar", { via: "ws" });
+            }
+            vigilarDescarga(rfc, f.descarga.meses);
+        } catch (e) {
+            ponerDescarga(rfc, botonBajar(rfc, f.descarga.meses.length) + '<span class="ui-ayuda ui-ayuda--error">' + esc(e.message) + "</span>");
+        }
+    }
     function pintarRevision() {
         var r = revision;
+        pararDescargas();
         sub(r.periodo + " · Normal · sin operaciones. Revisa cada empresa antes de presentar.");
         q("cuerpo").innerHTML = '<div class="dt-resumen" data-i="resumen"></div><div class="dt-lista">' + r.filas.map(function (f) {
             var chip = !f.puede ? '<span class="dt-chip dt-chip--mal">No se puede</span>' : f.requiere_ack ? '<span class="dt-chip dt-chip--aviso">Revisa</span>' :
@@ -266,6 +350,7 @@
                 }).join("") + "</tbody></table></div>" + (f.n_facturas > f.facturas.length ? '<p class="dt-nota">Y ' + (f.n_facturas - f.facturas.length) + " más.</p>" : "") + "</details>" : "";
             return '<div class="dt-item"><div class="dt-item__fila"><span class="dt-item__nombre">' + esc(f.nombre) + ' <span class="dt-item__rfc">' + esc(f.rfc) + "</span></span>" + chip + "</div>" +
                 (f.bloqueos.length ? '<ul class="dt-bloqueos">' + f.bloqueos.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+                cajaDescarga(f) +
                 (f.avisos.length ? '<ul class="dt-avisos">' + f.avisos.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + fact +
                 (f.puede && f.requiere_ack ? '<label class="ui-check"><input type="checkbox" data-ack="' + esc(f.rfc) + '"> Presentar en ceros de todos modos</label>' : "") + "</div>";
         }).join("") + '</div><p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p>';
@@ -273,6 +358,18 @@
         q("atras").addEventListener("click", elegir);
         q("seguir").addEventListener("click", confirmar);
         q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { c.addEventListener("change", resumir); });
+        // (pase 48 R) «Descargar el mes» y «Volver a revisar»; una que ya se estaba descargando se sigue sola
+        var cuerpo = q("cuerpo");
+        if (!cuerpo.dataset.escuchaDescargas) {          // (no «data-bajar»: el cuerpo mismo contestaría a closest("[data-bajar]"))
+            cuerpo.dataset.escuchaDescargas = "1";
+            cuerpo.addEventListener("click", function (ev) {
+                var b = ev.target.closest("[data-bajar]");
+                if (b && !b.disabled) return bajarMes(b);
+                var o = ev.target.closest("[data-rerevisar]");
+                if (o && !o.disabled) volverARevisar(o);
+            });
+        }
+        r.filas.forEach(function (f) { if (f.descarga && f.descarga.estado === "descargando") vigilarDescarga(f.rfc, f.descarga.meses); });
         resumir();
     }
     function van() {
@@ -311,6 +408,7 @@
     /* Paso 4: avance del robot */
     function avance(lote, d) {
         vistaActual = lote;
+        pararDescargas();
         sub("Fiscontable las presenta una por una. Puedes cerrar esta ventana: sigue sola y te avisamos al terminar.");
         q("cuerpo").innerHTML = '<div class="dt-resumen" data-i="resumen"></div><div class="dt-lista" data-i="filas"></div>';
         pie('<button type="button" class="fc-btn" data-i="detener">Detener las que faltan</button><button type="button" class="fc-btn fc-btn--principal" data-i="listo">Cerrar</button>');
@@ -355,7 +453,7 @@
     }
 
     if (boton) boton.addEventListener("click", abrir);
-    window.addEventListener("pagehide", function () { clearInterval(sondeo); });
+    window.addEventListener("pagehide", function () { clearInterval(sondeo); pararDescargas(); });
     window.addEventListener("online", function () { if (sinRed) cargar(); });
     window.addEventListener("hashchange", desdeBuscador);
     // sin permiso (o sin el módulo) el servidor dice que no y el botón no aparece; sin red, sale deshabilitado con el motivo

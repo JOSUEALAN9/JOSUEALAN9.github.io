@@ -51,6 +51,8 @@
 .dt-marcadas > summary { cursor: pointer; list-style: revert; }
 .dt-acciones { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .dt-reviso--chico { margin-top: 0; font-size: 13.5px; }
+/* 3-dic-2026 (pase 48 R): «Descargar el mes» / «Descargando…» / «Volver a revisar», alineado con el motivo de arriba */
+.dt-item > [data-descarga] { padding-left: 18px; }
 .dt-reviso--chico input { width: 16px; height: 16px; }
 @media (max-width: 640px) {
     .dt-empresas { max-height: none; }
