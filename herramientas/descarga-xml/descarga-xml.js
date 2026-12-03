@@ -208,8 +208,8 @@
 
     /* ================================================================ sesión del portal */
     // Como en Mi Admin: se entra una vez y las siguientes búsquedas del mismo RFC (emitidas o
-    // recibidas) usan esa sesión, sin contraseña ni captcha, hasta "Cerrar sesión" o 13 min sin uso (2-dic-2026, pase 48 A4;
-    // antes 30). (A4) Si otra persona de la cuenta ya tiene abierta una sesión con esta empresa, el servidor la da como
+    // recibidas) usan esa sesión, sin contraseña ni captcha, hasta "Cerrar sesión" o 10 min sin uso (3-dic-2026, pase 48 M2;
+    // antes 13 y 30; mientras, el servidor la visita cada 4 min para que el SAT no la cierre). (A4) Si otra persona de la cuenta ya tiene abierta una sesión con esta empresa, el servidor la da como
     // «compartida»: tu búsqueda se atiende ahí (sin contraseña ni captcha) y «Cerrar sesión» no es tuyo.
 
     function sesionUsable() {

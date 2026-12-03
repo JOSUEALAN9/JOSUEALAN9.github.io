@@ -426,7 +426,7 @@
             P.llaves = k;
         }
         // solo al cambiar de empresa: lo que la persona escogió en esta pantalla no se le cambia cada vez que se recarga el panel
-        if (acceso && P.accesoRfc !== rfc) { P.accesoRfc = rfc; acceso.empresa({ efirma: k.efirma, alta: true }); pintarAcceso(); }
+        if (acceso && P.accesoRfc !== rfc) { P.accesoRfc = rfc; acceso.empresa({ rfc: rfc, efirma: k.efirma, alta: true }); pintarAcceso(); }   // (M2) por empresa
         return k;
     }
 
@@ -484,6 +484,7 @@
             var b = e.target.closest("[data-leer]"); if (!b) return;
             e.stopPropagation();
             // 3-dic-2026 (pase 48 I): con Contraseña, un visor a la vez (la ventana común y su captcha)
+            if (acceso) acceso.usado();             // 3-dic-2026 (pase 48 M2): esa empresa recuerda con qué se leyó
             if (conCiec()) leerCiec(b.dataset.leer.split(",")[0], null);
             else leerAhora(b.dataset.leer.split(","));
         });

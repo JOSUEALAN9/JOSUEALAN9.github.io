@@ -887,6 +887,7 @@ body.fc-sin-scroll { overflow: hidden; }
 
 .marca { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
 .marca input { width: 16px; height: 16px; accent-color: var(--acento); }
+.marca[hidden] { display: none; }        /* 3-dic-2026 (pase 48 M2): «Guardarla para esta empresa» se esconde sin campo */
 
 .interruptor {
     display: flex; align-items: flex-start; gap: 11px;

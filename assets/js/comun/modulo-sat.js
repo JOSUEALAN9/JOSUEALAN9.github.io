@@ -238,7 +238,7 @@
         estado = info;
         // 3-dic-2026 (pase 48 I): caídas sin error: sin e.firma (ni guardada ni su .cer a la mano), Contraseña; sin dar de
         // alta, e.firma (Contraseña apagada con su porqué)
-        if (acceso) acceso.empresa({ efirma: !!(estado.efirma || quien.cer), alta: puedeCiec() });
+        if (acceso) acceso.empresa({ rfc: quien.rfc, efirma: !!(estado.efirma || quien.cer), alta: puedeCiec() });   // (M2) por empresa
 
         // Si ya se sigue un trabajo de esta empresa (se pidió y luego se cambió de empresa), se retoma ese mismo
         // seguimiento: no se abre otro (antes se abrían dos y el PDF se bajaba dos veces).
@@ -401,13 +401,41 @@
 
     /* --- Estado D (2-dic-2026, pase 48 B): con la contraseña del SAT y captcha --- */
 
+    /* 3-dic-2026 (pase 48 M2): «Guardarla para esta empresa» (apagada de fábrica; se guarda solo si el SAT la acepta) y el aviso
+       cuando el SAT rechazó la guardada (se pide escribirla; la guardada solo va con «Usar la guardada»). Lo común vive en
+       con-contrasena.js (FcConContrasena.estado / apartar / usarGuardada). */
+    var ciecInfo = { rfc: "", rechazada: null, puedeGuardar: false };
+    function escribirCiec(si) {
+        if ($("ciec-guardada-nota")) $("ciec-guardada-nota").hidden = si || !!ciecInfo.rechazada;
+        if ($("ciec-nota-guardada")) $("ciec-nota-guardada").hidden = !!ciecInfo.rechazada;
+        if ($("campo-ciec")) $("campo-ciec").hidden = !si;
+        if ($("caja-guardar-ciec")) { $("caja-guardar-ciec").hidden = !si || !ciecInfo.puedeGuardar; if (!si) $("chk-guardar-ciec").checked = false; }
+    }
+    async function revisarCiecGuardada(quien) {
+        if (!window.FcConContrasena || !FcConContrasena.estado) return;
+        var e = await FcConContrasena.estado(quien.rfc);
+        if (!e || !elegido || elegido.rfc !== quien.rfc || vistaActual !== "ciec") return;
+        ciecInfo = { rfc: quien.rfc, rechazada: e.rechazada || null, puedeGuardar: !!e.puede_guardar };
+        if (e.rechazada && $("ciec-rechazada")) {
+            $("ciec-rechazada-texto").textContent = e.aviso;
+            $("ciec-rechazada").hidden = false;
+            escribirCiec(true);
+        } else {
+            escribirCiec(!$("campo-ciec").hidden);
+        }
+    }
+
     function vistaCiec() {
         var guardada = !!(estado && estado.ciec);
+        ciecInfo = { rfc: elegido ? elegido.rfc : "", rechazada: null, puedeGuardar: false };
         marcar("ciec", "ciec");
         pintarPaso2(filaAcceso() +
             '<div class="ficha fade-in">' +
               '<p class="ficha__nota" style="margin-bottom:14px">Con la contraseña del SAT: pide un captcha.' +
-                (guardada ? " Se usará la contraseña guardada de este cliente." : " La contraseña no se guarda.") + "</p>" +
+                (guardada ? '<span id="ciec-nota-guardada"> Se usará la contraseña guardada de este cliente.</span>' : "") + "</p>" +
+              '<p class="fc-ciec-respaldo" id="ciec-rechazada" role="status" hidden style="margin:0 0 12px">' +
+                '<span class="fc-ciec-respaldo__texto" id="ciec-rechazada-texto"></span>' +
+                '<button type="button" class="pc-cambiar" id="btn-ciec-usar-guardada" style="padding:2px 8px">Usar la guardada</button></p>' +
               (guardada
                 ? '<p class="pc-pista pc-pista--bien" id="ciec-guardada-nota">Contraseña guardada ' +
                     '<button type="button" class="pc-cambiar" id="btn-ciec-otra" style="margin-left:6px;padding:2px 8px">Escribir otra</button></p>'
@@ -415,6 +443,8 @@
               '<label class="campo" id="campo-ciec"' + (guardada ? " hidden" : "") + '>' +
                 '<span class="campo__etiqueta">Contraseña del SAT (CIEC)</span>' +
                 '<input type="password" id="ciec" autocomplete="new-password" class="campo__control"></label>' +
+              '<label class="marca" id="caja-guardar-ciec" hidden style="margin:10px 0 14px;font-size:13px">' +
+                '<input type="checkbox" id="chk-guardar-ciec"> Guardarla para esta empresa</label>' +
               (MODULO.adicional ?
                 '<label class="interruptor"><input type="checkbox" id="chk-adicional-ciec">' +
                 "<span><strong>Traer también la " + esc(MODULO.adicional) + "</strong>" +
@@ -422,9 +452,20 @@
               '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>" +
             "</div>");
         if ($("btn-ciec-otra")) $("btn-ciec-otra").addEventListener("click", function () {
-            $("ciec-guardada-nota").hidden = true; $("campo-ciec").hidden = false; $("ciec").focus();
+            escribirCiec(true); $("ciec").focus();
+        });
+        $("btn-ciec-usar-guardada").addEventListener("click", async function () {
+            var quien = elegido;
+            if (!quien) return;
+            try { await FcConContrasena.usarGuardada(quien.rfc); } catch (e) { alerta("error", e.message || "No se pudo."); return; }
+            if (!elegido || elegido.rfc !== quien.rfc) return;
+            ciecInfo.rechazada = null;
+            $("ciec-rechazada").hidden = true;
+            if ($("ciec")) $("ciec").value = "";
+            escribirCiec(false);
         });
         $("btn-generar-ciec").addEventListener("click", generarConCiec);
+        if (elegido) revisarCiecGuardada(elegido);
     }
 
     var trabajosCiec = {};       // 2-dic-2026 (pase 48 E): los trámites con contraseña (si fallan, se vuelve a esa ficha)
@@ -435,12 +476,17 @@
         if (!quien || !estado) return;
         if (enCurso[quien.rfc]) { alerta("error", "Ya se está generando este documento. Espera a que termine."); return; }
         var escrita = $("ciec") && !$("campo-ciec").hidden ? $("ciec").value : "";
-        if (!escrita && !estado.ciec) { alerta("error", "Escribe la contraseña del SAT (CIEC) de esta empresa."); return; }
+        var conGuardada = !escrita && estado.ciec && !(ciecInfo.rfc === quien.rfc && ciecInfo.rechazada);
+        if (!escrita && !conGuardada) { alerta("error", "Escribe la contraseña del SAT (CIEC) de esta empresa."); return; }
+        var guardar = !!escrita && $("caja-guardar-ciec") && !$("caja-guardar-ciec").hidden && $("chk-guardar-ciec").checked;
         var adicional = $("chk-adicional-ciec") ? $("chk-adicional-ciec").checked : false;
         var boton = $("btn-generar-ciec");
         boton.disabled = true; boton.textContent = "Arrancando…";
         var sigue = function () { return !!(elegido && elegido.rfc === quien.rfc); };
+        if (acceso) acceso.usado();                          // (M2) esta empresa recuerda «Contraseña»
         try {
+            // (M2) «Guardarla para esta empresa»: se aparta y se guarda solo si el SAT la acepta
+            if (guardar) await FcConContrasena.apartar({ rfc: quien.rfc, nombre: quien.alias || quien.rfc, ciec: escrita });
             var resp = await fetch(API + "/api/ciec/tramite", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ rfcs: [quien.rfc], constancia: MODULO.tipo === "csf" || adicional, opinion: MODULO.tipo === "opinion" || adicional,
                                        ciec: escrita || null }) });
@@ -467,6 +513,7 @@
             alerta("error", "Ya se está generando este documento. Espera a que termine.");
             return;
         }
+        if (acceso) acceso.usado();                          // (M2) esta empresa recuerda «e.firma»
         sinAlerta();
         vistaProgreso("Arrancando…");
         // Mientras el servidor contesta se puede cambiar de empresa: lo que regrese es de «quien», no de la que esté en pantalla
@@ -613,6 +660,7 @@
             alerta("error", "Ya se está generando este documento. Espera a que termine.");
             return;
         }
+        if (acceso) acceso.usado();                          // (M2) esta empresa recuerda «e.firma»
 
         var cer = elegido.cer || ($("cer") && $("cer").files[0]);
         var key = $("key").files[0];

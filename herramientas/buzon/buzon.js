@@ -240,7 +240,7 @@
         $("empresa-estado").innerHTML = estadoRevision(e);
         // 3-dic-2026 (pase 48 I): sin e.firma guardada, Contraseña (sin error); todas las del Buzón están dadas de alta. Solo al
         // cambiar de empresa: al terminar una revisión no se le cambia lo que escogió
-        if (E.acceso && E.accesoRfc !== E.rfc) { E.accesoRfc = E.rfc; E.acceso.empresa({ efirma: !!e.efirma, alta: true }); }
+        if (E.acceso && E.accesoRfc !== E.rfc) { E.accesoRfc = E.rfc; E.acceso.empresa({ rfc: E.rfc, efirma: !!e.efirma, alta: true }); }   // (M2) por empresa
         pintarRevisarUna();
         pintarPestanas();
         pintarSeccion();
@@ -728,7 +728,11 @@
         $("btn-revisar").addEventListener("click", function () { revisar(elegidas()); });
         // 3-dic-2026 (pase 48 I): con lo elegido en «Contraseña | e.firma»
         if (E.acceso) $("buzon-acceso").replaceWith(E.acceso.el);
-        $("btn-revisar-una").addEventListener("click", function () { if (!E.rfc) return; if (conCiec()) revisarCiec(null); else revisar([E.rfc]); });
+        $("btn-revisar-una").addEventListener("click", function () {
+            if (!E.rfc) return;
+            if (E.acceso) E.acceso.usado();             // 3-dic-2026 (pase 48 M2): esa empresa recuerda con qué se revisó
+            if (conCiec()) revisarCiec(null); else revisar([E.rfc]);
+        });
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
         // 3-dic-2026 (el dueño, en pruebas: cambió de empresa y seguía «Revisión terminada… Port And Destinations Listo»): el

@@ -137,7 +137,7 @@
         sinAlerta();
         // 3-dic-2026 (pase 48 I): caídas sin error: sin e.firma (ni guardada ni su .cer), Contraseña; sin dar de alta, e.firma.
         // (Si lo recordado en el servidor llega después, el selector se acomoda solo y avisa con alCambiar.)
-        if (acceso) acceso.empresa({ efirma: !!(quien.efirmaGuardada || quien.cer), alta: !!quien.esCliente });
+        if (acceso) acceso.empresa({ rfc: quien.rfc, efirma: !!(quien.efirmaGuardada || quien.cer), alta: !!quien.esCliente });   // (M2) por empresa
         pintarAcceso();
         if (window.FcAutorizacion && !quien.efirmaGuardada) {        // 19-nov-2026: la autorización del titular
             autDecl = autDecl || window.FcAutorizacion.montar("decl-autoriza");
@@ -282,6 +282,7 @@
     async function buscar() {
         sinAlerta();
         if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
+        if (acceso) acceso.usado();                                // 3-dic-2026 (pase 48 M2): esa empresa lo recuerda
         if (conCiec()) { buscarCiec(null, null); return; }        // 3-dic-2026 (pase 48 I): con lo elegido en el selector
         // 24-nov-2026: la búsqueda se amarra AQUÍ a su empresa (y a sus años y portales); cambiar de empresa después ya no la toca
         var quien = { rfc: elegido.rfc, alias: elegido.alias || "" };
@@ -409,6 +410,7 @@
         sinAlerta();
         if (!elegido) { alerta("Primero indica de quién es el trabajo."); return; }
         var quien = { rfc: elegido.rfc, alias: elegido.alias || "" }, anio = aniosElegidos().hasta;
+        if (acceso) acceso.usado();                                // 3-dic-2026 (pase 48 M2): esa empresa lo recuerda
         if (!conCiec()) { diotEfirma(quien, anio); return; }
         if (!window.FcConContrasena) return;
         var guardada = await ciecGuardada(quien.rfc);
