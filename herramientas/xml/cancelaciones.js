@@ -214,6 +214,14 @@
                  error: "No se hizo", rechazo_receptor: "El receptor la rechazó", aceptada: "Aceptada", rechazada: "Rechazada" }[e] || e;
     }
 
+    // 4-dic-2026 (pase 49 Y1): «en_sat» = una solicitud del Buzón que se atendió fuera de Fiscontable y ya está cancelada en el SAT
+    // (la forma va en su detalle: «Automática (plazo vencido)», «Aceptada fuera de Fiscontable»…; el motivo, si se sabe)
+    function queHizo(h) {
+        if (h.accion === "cancelar") return "Cancelar (motivo " + (h.motivo || "") + ")";
+        if (h.accion === "en_sat") return "Solicitud del emisor" + (h.motivo ? " (motivo " + h.motivo + ")" : "");
+        return h.accion === "aceptar" ? "Aceptaste" : "Rechazaste";
+    }
+
     // Historial con filtros: texto, fechas y resultado; lo que se ve es lo que se exporta
     function historialVisible() {
         var q = ($("h-buscar").value || "").trim().toLowerCase(), de = $("h-desde").value, a = $("h-hasta").value, est = $("h-estado").value;
@@ -229,7 +237,7 @@
     }
     async function exportarHistorial() {
         var filas = historialVisible().map(function (h) {
-            return { en: h.en, que: h.accion === "cancelar" ? "Cancelar (motivo " + (h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste" : "Rechazaste",
+            return { en: h.en, que: queHizo(h),
                      uuid: h.uuid, rfc: (h.contraparte || {}).rfc, nombre: (h.contraparte || {}).nombre, total: h.total, resultado: estadoTexto(h.estado),
                      sat: h.estado_sat || "", quien: h.quien || "", detalle: h.texto || "", pruebas: h.pruebas ? "Sí" : "" };
         });
@@ -246,7 +254,7 @@
         $("h-cuenta").textContent = todas.length ? lista.length + " de " + todas.length : "";
         $("h-excel").disabled = !lista.length;
         $("tb-hist").innerHTML = lista.length ? lista.map(function (h) {
-            var que = h.accion === "cancelar" ? "Cancelar (motivo " + esc(h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste" : "Rechazaste";
+            var que = esc(queHizo(h));
             var proceso = h.estado === "en_proceso" || h.estado === "sin_confirmar";
             return "<tr><td>" + esc(fecha(h.en)) + '<br><span class="ca-gris">' + esc(h.quien || "") + "</span></td><td>" + que + (h.pruebas ? ' <span class="ca-gris">(pruebas)</span>' : "") + "</td>" +
                 "<td>" + uuidCorto(h.uuid) + "</td><td class=\"fi-nombre\">" + esc(h.contraparte.nombre || "") + "<small>" + esc(h.contraparte.rfc || "") + "</small></td>" +

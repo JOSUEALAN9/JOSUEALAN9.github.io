@@ -208,7 +208,9 @@
             else html += '<p class="det-enlace__estado">Vigente' + (c.es_cancelable ? " · " + esc(c.es_cancelable) : "") + (c.estatus_cancelacion ? " · " + esc(c.estatus_cancelacion) : "") + ".</p>";
             if (c.historial.length) {
                 html += '<ul class="det-enlace__hist">' + c.historial.slice(0, 4).map(function (h) {
-                    var que = h.accion === "cancelar" ? "Solicitud de cancelación (motivo " + esc(h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste la cancelación" : "Rechazaste la cancelación";
+                    // 4-dic-2026 (pase 49 Y1): «en_sat» = la solicitud del emisor se atendió fuera de Fiscontable (con su forma)
+                    var que = h.accion === "cancelar" ? "Solicitud de cancelación (motivo " + esc(h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste la cancelación" :
+                        h.accion === "en_sat" ? "Solicitud del emisor" + (h.motivo ? " (motivo " + esc(h.motivo) + ")" : "") + (h.texto ? " · " + esc(h.texto) : "") : "Rechazaste la cancelación";
                     return "<li>" + esc(f(h.en).slice(0, 10)) + " · " + que + " → <b>" + esc(h.estado_texto) + "</b>" + (h.pruebas ? " (pruebas)" : "") + "</li>";
                 }).join("") + "</ul>";
             }

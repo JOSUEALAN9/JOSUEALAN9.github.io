@@ -336,7 +336,8 @@
         var c = E.detalle.comunicados, n = E.detalle.notificaciones, h = E.detalle.hoy;
         return {
             comunicados: c.filter(function (x) { return !x.archivado && !x.visto; }).length,
-            cancelaciones: solicitudes().filter(function (x) { return (x.datos.limite || "") >= h; }).length,
+            // 4-dic-2026 (pase 49 Y1): la ya cancelada en el SAT no cuenta como por responder
+            cancelaciones: solicitudes().filter(function (x) { return (x.datos.limite || "") >= h && !x.datos.cancelada; }).length,
             notificaciones: n.filter(function (x) { return x.estado === "pendiente"; }).length,
             notificaciones_nuevas: n.filter(function (x) { return x.estado === "notificado" && !x.visto; }).length,
             archivados: c.filter(function (x) { return x.archivado; }).length
@@ -508,32 +509,47 @@
         return "";
     }
 
+    // 4-dic-2026 (pase 49 Y1, el dueño): si el CFDI ya está cancelado en el SAT (se atendió fuera de Fiscontable o venció el
+    // plazo), la solicitud sale «Cancelado» con la forma y el motivo (si el comunicado lo trae), no como pendiente. «Quedó en la
+    // bitácora» y su botón solo si de verdad tiene su renglón (datos.en_bitacora; no la de hace más de 30 días)
+    function textoCancelada(d) {
+        return (d.forma || "Cancelada en el SAT") + (d.motivo ? " · motivo " + d.motivo : "");
+    }
+
     function tarjetaCancelacion(c, dentro) {
-        var d = c.datos || {}, h = E.detalle.hoy, vencida = d.limite && d.limite < h;
-        var urg = !vencida && d.limite && (new Date(d.limite) - new Date(h)) / 864e5 <= 1;
+        var d = c.datos || {}, h = E.detalle.hoy, cancelada = !!d.cancelada, vencida = !cancelada && d.limite && d.limite < h;
+        var urg = !cancelada && !vencida && d.limite && (new Date(d.limite) - new Date(h)) / 864e5 <= 1;
         var cfdis = (d.cfdi || (d.uuids || []).map(function (u) { return { uuid: u }; })).map(function (x) {
             var info = x.en_biblioteca ? "En tu biblioteca: <b>$" + m(x.total) + "</b>" + (x.moneda && x.moneda !== "MXN" ? " " + esc(x.moneda) : "") + " · " + esc(fechaLocal(x.fecha)) +
+                (x.estado_sat === "Cancelado" && !cancelada ? " · <b>Cancelado</b>" : "") +
                 ' · <a class="bz-liga" target="_blank" rel="noopener" href="/herramientas/xml/detalle/?rfc=' + encodeURIComponent(E.rfc) + "&uuid=" + encodeURIComponent(x.uuid) + '">Ver CFDI</a>'
                 : '<span class="bz-tenue">No está en tu biblioteca de XML</span>';
             return '<li><code>' + esc(x.uuid) + "</code><br><small>" + info + "</small></li>";
         }).join("");
-        return '<div class="bz-cancel' + (vencida ? " bz-cancel--vencida" : urg ? " bz-cancel--urgente" : "") + (dentro ? " bz-cancel--dentro" : "") + '">' +
+        var plazo = cancelada ? '<span class="bz-sello bz-sello--gris">Cancelado</span>' :
+            d.limite ? (vencida ? "Plazo vencido el " + esc(diaSemana(d.limite)) : "Responde a más tardar el <b>" + esc(diaSemana(d.limite)) + "</b>") : "";
+        var pie = cancelada ? (historialCancel({ despues: d.despues }) || '<p class="bz-historial bz-historial--ok">✓ Ya está cancelada en el SAT: ' + esc(textoCancelada(d)) + "." + (d.en_bitacora ? " Quedó en la bitácora de Cancelaciones." : "") + "</p>") :
+            historialCancel(d) + '<p class="bz-nota">Acepta o rechaza en el <a class="bz-liga" target="_blank" rel="noopener" href="' + URL_CANCELACION_SAT + '">portal de facturas del SAT</a> (Cancelación → solicitudes recibidas). Plazo: 3 días hábiles desde que la recibiste.</p>';
+        return '<div class="bz-cancel' + (cancelada ? " bz-cancel--cancelada" : vencida ? " bz-cancel--vencida" : urg ? " bz-cancel--urgente" : "") + (dentro ? " bz-cancel--dentro" : "") + '">' +
             '<div class="bz-cancel__cabeza"><div><b>' + esc(d.emisor || "Emisor sin nombre") + "</b> pide cancelar " + ((d.uuids || []).length === 1 ? "una factura" : (d.uuids || []).length + " facturas") +
             '<br><small>Recibida el ' + esc(fechaLocal(c.fecha)) + (c.avisos > 1 ? " · el SAT te avisó " + c.avisos + " veces (es la misma solicitud)" : "") + "</small></div>" +
-            '<div class="bz-cancel__plazo">' + (d.limite ? (vencida ? "Plazo vencido el " + esc(diaSemana(d.limite)) : "Responde a más tardar el <b>" + esc(diaSemana(d.limite)) + "</b>") : "") + "</div></div>" +
-            (cfdis ? '<ul class="bz-uuids">' + cfdis + "</ul>" : "") + historialCancel(d) +
-            '<p class="bz-nota">Acepta o rechaza en el <a class="bz-liga" target="_blank" rel="noopener" href="' + URL_CANCELACION_SAT + '">portal de facturas del SAT</a> (Cancelación → solicitudes recibidas). Plazo: 3 días hábiles desde que la recibiste.</p></div>';
+            '<div class="bz-cancel__plazo">' + plazo + "</div></div>" +
+            (cfdis ? '<ul class="bz-uuids">' + cfdis + "</ul>" : "") + pie + "</div>";
     }
 
     function cancelaciones() {
         var lista = solicitudes();
         if (!lista.length) return '<p class="bz-vacio">No hay solicitudes de cancelación.</p>';
-        var h = E.detalle.hoy;
-        lista.sort(function (a, b) { var va = (a.datos.limite || "") < h, vb = (b.datos.limite || "") < h; return va - vb || (a.datos.limite || "").localeCompare(b.datos.limite || ""); });
+        var h = E.detalle.hoy, base = "/herramientas/xml/cancelaciones.html?rfc=" + encodeURIComponent(E.rfc || "");
+        // las por responder primero; luego las de plazo vencido y al final las ya canceladas en el SAT
+        var orden = function (x) { return x.datos.cancelada ? 2 : (x.datos.limite || "") < h ? 1 : 0; };
+        lista.sort(function (a, b) { return orden(a) - orden(b) || (a.datos.limite || "").localeCompare(b.datos.limite || ""); });
         return lista.map(function (c) {
-            return tarjetaCancelacion(c, false).replace("</div></div>", "</div></div>") +
-                '<div class="bz-acciones bz-acciones--cancel">' + (E.puedeCancelar ? '<a class="bz-btn bz-btn--si" href="/herramientas/xml/cancelaciones.html?rfc=' + encodeURIComponent(E.rfc || "") + '&vista=recibidas">Aceptar o rechazar en Cancelaciones →</a>' : "") +
-                '<button type="button" class="bz-btn" data-archivar="' + c.ids.join(",") + '" data-valor="1">Ya la respondí · archivar</button></div>';
+            var cancelada = !!c.datos.cancelada;
+            return tarjetaCancelacion(c, false) +
+                '<div class="bz-acciones bz-acciones--cancel">' + (E.puedeCancelar ? (cancelada ? (c.datos.en_bitacora ? '<a class="bz-btn" href="' + base + '&vista=historial">Ver en la bitácora →</a>' : "")
+                    : '<a class="bz-btn bz-btn--si" href="' + base + '&vista=recibidas">Aceptar o rechazar en Cancelaciones →</a>') : "") +
+                '<button type="button" class="bz-btn" data-archivar="' + c.ids.join(",") + '" data-valor="1">' + (cancelada ? "Archivar" : "Ya la respondí · archivar") + "</button></div>";
         }).join("");
     }
 
