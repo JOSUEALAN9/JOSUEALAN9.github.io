@@ -6,6 +6,9 @@
  * → avance del robot (una por una, en el servidor). Solo la ve quien puede presentar (titular y administrador).
  * 3-dic-2026 (pase 48 R): con las recibidas del mes sin revisar completas contra la lista del SAT, la empresa no se puede y trae
  * «Descargar el mes» (la acción de Descarga masiva), «Descargando…» y, al terminar, «Volver a revisar».
+ * 4-dic-2026 (pase 48 U, el dueño: «de todos modos, siempre»): eso ya no bloquea: es un aviso más (con «Presentar en ceros de
+ * todos modos»), «Descargar el mes» baja todo lo que falte en una sola petición y, con pagos de facturas que no están
+ * descargadas, «Descargar esas facturas».
  */
 (function () {
     "use strict";
@@ -257,24 +260,37 @@
     }
 
     /* 3-dic-2026 (pase 48 R, el dueño: «¿qué pasa si no tengo facturas descargadas…? ¿un acceso a descargar o cómo?»): si las
-       recibidas del mes no están revisadas completas contra la lista del SAT, la empresa sale bloqueada con «Descargar el mes».
-       El botón hace lo mismo que «Revisar contra el SAT» de Descarga masiva (POST /api/descarga-xml/cuadre/{rfc}/mes/{mes}/revisar,
-       por el web service), un mes tras otro; mientras va dice «Descargando…» y pregunta cada 5 s cómo va (GET del mismo cuadro,
-       hasta 30 min, como Descarga masiva). Al terminar ofrece «Volver a revisar» (vuelve a correr la revisión de todo el lote). */
+       recibidas del mes no están revisadas completas contra la lista del SAT, la empresa trae «Descargar el mes». Mientras va
+       dice «Descargando…» y pregunta cada 5 s cómo va (GET del cuadro de Descarga masiva, hasta 30 min). Al terminar ofrece
+       «Volver a revisar» (vuelve a correr la revisión de todo el lote).
+       4-dic-2026 (pase 48 U): ya no bloquea (es un aviso con «de todos modos») y el botón pide TODO de una vez en una sola
+       petición (POST /api/declaraciones/diot/descargar-mes: el mes de la DIOT y el siguiente, lo que falte); antes, mes por mes.
+       Junto, «Descargar esas facturas» (POST /api/declaraciones/diot/descargar-facturas) cuando hay pagos del mes de facturas
+       que no están descargadas: se piden al SAT y queda «Volver a revisar». */
     var bajando = {};                   // rfc → {meses, desde, timer}
     function pararDescargas() {
         Object.keys(bajando).forEach(function (r) { clearTimeout(bajando[r].timer); });
         bajando = {};
     }
     function botonBajar(rfc, n) {
-        return '<button type="button" class="fc-btn" data-bajar="' + esc(rfc) + '" title="Pide al SAT la lista de ' + (n > 1 ? "esos meses" : "ese mes") +
-            ' y baja lo que falte, como «Revisar contra el SAT» de Descarga masiva">Descargar el mes</button>';
+        return '<button type="button" class="fc-btn" data-bajar="' + esc(rfc) + '" title="Baja de una vez lo que falte de ' + (n > 1 ? "esos meses" : "ese mes") +
+            ', como «Revisar contra el SAT» de Descarga masiva">Descargar el mes</button>';
+    }
+    function botonFacturas(rfc) {
+        return '<button type="button" class="fc-btn" data-facturas="' + esc(rfc) + '" title="Pide al SAT las facturas de esos proveedores del último año">Descargar esas facturas</button>';
     }
     function cajaDescarga(f) {
-        var d = f.descarga;
-        if (!d || (!d.puede && d.estado !== "descargando")) return "";
-        return '<div class="dt-acciones" data-descarga="' + esc(f.rfc) + '">' + (d.estado === "descargando" ?
-            '<button type="button" class="fc-btn" disabled>Descargando…</button>' : botonBajar(f.rfc, d.meses.length)) + "</div>";
+        var d = f.descarga, p = f.pagos, html = "";
+        if (d && (d.puede || d.estado === "descargando")) {
+            html += '<span class="dt-bajar" data-descarga="' + esc(f.rfc) + '">' + (d.estado === "descargando" ?
+                '<button type="button" class="fc-btn" disabled>Descargando…</button>' : botonBajar(f.rfc, d.meses.length)) + "</span>";
+        }
+        if (p && (p.puede || p.bajando)) {
+            html += '<span class="dt-bajar" data-pagos="' + esc(f.rfc) + '">' + (p.bajando ?
+                '<button type="button" class="fc-btn" disabled>Descargando facturas…</button><button type="button" class="fc-btn" data-rerevisar>Volver a revisar</button>' :
+                botonFacturas(f.rfc)) + "</span>";
+        }
+        return html ? '<div class="dt-acciones dt-descargas">' + html + "</div>" : "";
     }
     function ponerDescarga(rfc, html) {
         var c = dlg && dlg.querySelector('[data-descarga="' + rfc + '"]');
@@ -326,12 +342,24 @@
         if (!f || !f.descarga) return;
         b.disabled = true; b.textContent = "Descargando…";
         try {
-            for (var i = 0; i < f.descarga.meses.length; i++) {
-                await pedir("/api/descarga-xml/cuadre/" + encodeURIComponent(rfc) + "/mes/" + f.descarga.meses[i] + "/revisar", { via: "ws" });
-            }
-            vigilarDescarga(rfc, f.descarga.meses);
+            var r = await pedir("/api/declaraciones/diot/descargar-mes", { rfc: rfc, ejercicio: revision.ejercicio, mes: revision.mes });
+            if (!r.meses || !r.meses.length) return terminoDescarga(rfc, "Ya está completo.");
+            vigilarDescarga(rfc, r.meses);
         } catch (e) {
             ponerDescarga(rfc, botonBajar(rfc, f.descarga.meses.length) + '<span class="ui-ayuda ui-ayuda--error">' + esc(e.message) + "</span>");
+        }
+    }
+    async function bajarFacturas(b) {
+        var rfc = b.dataset.facturas, caja = dlg && dlg.querySelector('[data-pagos="' + rfc + '"]');
+        b.disabled = true; b.textContent = "Pidiendo…";
+        try {
+            var r = await pedir("/api/declaraciones/diot/descargar-facturas", { rfc: rfc, ejercicio: revision.ejercicio, mes: revision.mes });
+            var n = (r.pedidas || 0) + (r.ya_iban || 0);
+            if (caja) caja.innerHTML = '<span class="dt-item__msj">' + esc(n ? "Pedidas al SAT. Cuando lleguen, vuelve a revisar." : "Ya están descargadas.") +
+                (r.quedan ? " " + esc("Faltan " + r.quedan + " proveedor(es): vuelve a pedirlas.") : "") +
+                '</span><button type="button" class="fc-btn" data-rerevisar>Volver a revisar</button>';
+        } catch (e) {
+            if (caja) caja.innerHTML = botonFacturas(rfc) + '<span class="ui-ayuda ui-ayuda--error">' + esc(e.message) + "</span>";
         }
     }
     function pintarRevision() {
@@ -350,21 +378,24 @@
                 }).join("") + "</tbody></table></div>" + (f.n_facturas > f.facturas.length ? '<p class="dt-nota">Y ' + (f.n_facturas - f.facturas.length) + " más.</p>" : "") + "</details>" : "";
             return '<div class="dt-item"><div class="dt-item__fila"><span class="dt-item__nombre">' + esc(f.nombre) + ' <span class="dt-item__rfc">' + esc(f.rfc) + "</span></span>" + chip + "</div>" +
                 (f.bloqueos.length ? '<ul class="dt-bloqueos">' + f.bloqueos.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
-                cajaDescarga(f) +
-                (f.avisos.length ? '<ul class="dt-avisos">' + f.avisos.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + fact +
+                (f.avisos.length ? '<ul class="dt-avisos">' + f.avisos.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+                cajaDescarga(f) + fact +
                 (f.puede && f.requiere_ack ? '<label class="ui-check"><input type="checkbox" data-ack="' + esc(f.rfc) + '"> Presentar en ceros de todos modos</label>' : "") + "</div>";
         }).join("") + '</div><p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p>';
         pie('<button type="button" class="fc-btn" data-i="atras">Atrás</button><button type="button" class="fc-btn fc-btn--principal" data-i="seguir"></button>');
         q("atras").addEventListener("click", elegir);
         q("seguir").addEventListener("click", confirmar);
         q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { c.addEventListener("change", resumir); });
-        // (pase 48 R) «Descargar el mes» y «Volver a revisar»; una que ya se estaba descargando se sigue sola
+        // (pase 48 R) «Descargar el mes» y «Volver a revisar»; una que ya se estaba descargando se sigue sola. (pase 48 U) y
+        // «Descargar esas facturas»
         var cuerpo = q("cuerpo");
         if (!cuerpo.dataset.escuchaDescargas) {          // (no «data-bajar»: el cuerpo mismo contestaría a closest("[data-bajar]"))
             cuerpo.dataset.escuchaDescargas = "1";
             cuerpo.addEventListener("click", function (ev) {
                 var b = ev.target.closest("[data-bajar]");
                 if (b && !b.disabled) return bajarMes(b);
+                var x = ev.target.closest("[data-facturas]");
+                if (x && !x.disabled) return bajarFacturas(x);
                 var o = ev.target.closest("[data-rerevisar]");
                 if (o && !o.disabled) volverARevisar(o);
             });
