@@ -453,6 +453,7 @@ tr.fa-conc__fila.fa-conc--pendiente td { background: rgb(var(--av-50)); }
 .fa-desglose th.fa-num, .fa-desglose td.fa-num { text-align: right; }
 .fa-desglose td { padding: 7px 8px; border-top: 1px solid rgb(var(--g-100)); font-variant-numeric: tabular-nums; }
 .fa-desglose tfoot td { background: rgb(var(--g-50)); font-weight: 700; }
+.fa-desglose tfoot tr.fa-desglose__local td { font-weight: 500; }          /* 4-dic-2026 (pase 49 Y3): la línea de impuesto local */
 tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px; }
 #xm-filas [data-desglose] { display: block; margin: 4px 0 0 auto; font-size: 12.5px; }
 .fa-pasos-excel[hidden], .fa-zona[hidden], .fa-otro-archivo[hidden] { display: none !important; }

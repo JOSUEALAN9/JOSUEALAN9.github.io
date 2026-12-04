@@ -3105,7 +3105,10 @@
 
     /* Cómo queda cada concepto, para no revolverse: unitario sin IVA, lo que equivale con IVA (como en el ticket),
        importe, descuento, IVA y total. filas: [{descripcion, cantidad, unitario, con_iva, importe, descuento, iva, retenciones, total}] */
-    function tablaDesglose(filas) {
+    /* 4-dic-2026 (pase 49 Y3): locales = los impuestos locales de la factura (totales.impuestos_locales de la masiva): van
+       abajo, después de los totales de los conceptos, con el total de la factura (totalFactura, el del servidor). Sin ellos, la
+       tabla de siempre. */
+    function tablaDesglose(filas, locales, totalFactura) {
         var n = function (v, dec) { return Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: dec == null ? 2 : dec, maximumFractionDigits: 6 }); };
         var t = filas.reduce(function (a, x) { a.imp += x.importe; a.desc += x.descuento; a.iva += x.iva; a.ret += x.retenciones; a.total += x.total; return a; }, { imp: 0, desc: 0, iva: 0, ret: 0, total: 0 });
         var conRet = t.ret > 0;
@@ -3116,8 +3119,18 @@
                     '<td class="fa-num">$' + n(x.importe) + '</td><td class="fa-num">' + (x.descuento ? "−$" + n(x.descuento) : "—") + '</td><td class="fa-num">$' + n(x.iva) + "</td>" +
                     (conRet ? '<td class="fa-num">' + (x.retenciones ? "−$" + n(x.retenciones) : "—") + "</td>" : "") + '<td class="fa-num"><b>' + dinero(x.total) + "</b></td></tr>";
             }).join("") + '</tbody><tfoot><tr><td colspan="4">Totales</td><td class="fa-num">$' + n(t.imp) + '</td><td class="fa-num">' + (t.desc ? "−$" + n(t.desc) : "—") +
-            '</td><td class="fa-num">$' + n(t.iva) + "</td>" + (conRet ? '<td class="fa-num">−$' + n(t.ret) + "</td>" : "") + '<td class="fa-num"><b>' + dinero(r2(t.total)) + "</b></td></tr></tfoot></table>" +
+            '</td><td class="fa-num">$' + n(t.iva) + "</td>" + (conRet ? '<td class="fa-num">−$' + n(t.ret) + "</td>" : "") + '<td class="fa-num"><b>' + dinero(r2(t.total)) + "</b></td></tr>" +
+            filasLocales(locales, totalFactura, conRet ? 8 : 7) + "</tfoot></table>" +
             '<p class="fa-nota">«Equivale con IVA» es el precio unitario con IVA, antes del descuento: compáralo con el de tu ticket.</p>';
+    }
+
+    /* Las líneas locales al pie del desglose: «Retención local · ISN Quintana Roo 3.00% sobre $240,000.00» y el total con ellas */
+    function filasLocales(locales, total, columnas) {
+        if (!(locales || []).length) return "";
+        return locales.map(function (x) {
+            return '<tr class="fa-desglose__local"><td colspan="' + columnas + '">' + (x.tipo === "traslado" ? "Traslado local" : "Retención local") + " · " + esc(x.nombre) + " " + esc(x.tasa) +
+                "% sobre " + dinero(x.base) + '</td><td class="fa-num">' + (x.tipo === "traslado" ? "" : "−") + dinero(x.importe) + "</td></tr>";
+        }).join("") + (total != null ? '<tr><td colspan="' + columnas + '">Total de la factura</td><td class="fa-num"><b>' + dinero(total) + "</b></td></tr>" : "");
     }
 
     function modoResultado(dlg, hay) {
@@ -3184,6 +3197,7 @@
         $("btn-xm-ok").disabled = true; $("btn-xm-ok").textContent = "Guardar como prefacturas";
         $("btn-xm-timbrar").disabled = true; $("btn-xm-timbrar").textContent = "Timbrar";
         $("dlg-masiva").querySelector("[data-cerrar]").textContent = "Cancelar";
+        $("xm-loc-nota").hidden = !locUsa();        // 4-dic-2026 (pase 49 Y3): su plantilla trae las columnas de impuesto local
         modoResultado($("dlg-masiva"), false);
         if (!$("dlg-masiva").open) $("dlg-masiva").showModal();
     }
@@ -3222,6 +3236,8 @@
                 return '<tr data-xm="' + esc(f.clave) + '" class="' + (f.errores.length && !yaSalio(f) ? "fa-fila-mal" : "") + '"><td><b>' + esc(f.clave) + "</b></td><td>" + esc(f.cliente.nombre || "—") + "<small>" + esc(f.cliente.rfc || "") + "</small></td>" +
                     "<td>" + esc(fecha) + (f.vence ? "<small>timbrar antes del " + esc(fechaCorta(f.vence + ":00") + " " + f.vence.slice(11, 16)) + "</small>" : "") + "</td>" +
                     '<td class="fa-num">' + f.conceptos + '</td><td class="fa-num">' + (f.total != null ? dinero(f.total) : "—") + (f.nota ? "<small>" + esc(f.nota) + "</small>" : "") +
+                    /* 4-dic-2026 (pase 49 Y3): el impuesto local que ya cuenta en ese total */
+                    ((f.totales || {}).impuestos_locales || []).map(function (x) { return "<small>" + esc(x.nombre) + " " + esc(x.tasa) + "%: " + (x.tipo === "traslado" ? "+" : "−") + dinero(x.importe) + "</small>"; }).join("") +
                     (f.desglose ? '<button type="button" class="fa-link" data-desglose="' + esc(f.clave) + '">Ver desglose</button>' : "") + "</td><td data-estado>" +
                     (f.ya_timbrada ? '<span class="fa-estado-ok">Ya timbrada (' + esc(sf(f.ya_timbrada)) + ")</span><small>No se vuelve a timbrar.</small>"
                         : f.revisando ? '<span class="fa-estado-revisando">Revisando con el PAC si se timbró (' + esc(sf(f.revisando)) + ").<br><b>No la vuelvas a timbrar.</b></span>"
@@ -3809,7 +3825,7 @@
             var tr = b.closest("tr"), sig = tr.nextElementSibling;
             if (sig && sig.classList.contains("fa-fila-desglose")) { sig.remove(); b.textContent = "Ver desglose"; return; }
             var f = (F.xm || []).filter(function (x) { return x.clave === b.dataset.desglose; })[0]; if (!f) return;
-            tr.insertAdjacentHTML("afterend", '<tr class="fa-fila-desglose"><td colspan="6">' + tablaDesglose(f.desglose) + "</td></tr>");
+            tr.insertAdjacentHTML("afterend", '<tr class="fa-fila-desglose"><td colspan="6">' + tablaDesglose(f.desglose, (f.totales || {}).impuestos_locales, f.total) + "</td></tr>");
             b.textContent = "Ocultar desglose";
         });
         $("c-pref-dias").addEventListener("change", async function () {
