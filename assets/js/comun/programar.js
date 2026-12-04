@@ -14,6 +14,11 @@
    3-dic-2026 (pase 48 K): en Declaraciones presentadas, Constancia y Opinión la tarjeta va dentro del bloque plegado
    «Automático y programado» (details.fc-plegable, con la línea de lo automático); cada renglón dice «Automática», «Una vez»
    o «Lote subido».
+   3-dic-2026 (pase 49 S1, el dueño: «que enseñe solo lo reciente, sin borrar el registro, pero ocultado por default»): el
+   bloque sigue plegado de fábrica (solo se abre al programar); la lista enseña solo lo reciente (lo que falta por correr y lo
+   de los últimos 30 días, corte del servidor: GET /api/programadas?vista=recientes) y abajo «Ver anteriores» trae lo de antes,
+   por páginas de 5 («Más antiguas» / «Más recientes»; vista=anteriores&pagina=N) para que el bloque no crezca sin fin. Nada se
+   borra.
    ============================================================ */
 (function () {
     "use strict";
@@ -81,7 +86,11 @@
             ".fp-fila{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.fp-fila>*{flex:1 1 150px}",
             ".fp-aviso{font-size:13px;border-radius:var(--radio-chico);padding:8px 10px;background:var(--acento-suave)}",
             ".fp-aviso--error{background:rgb(var(--er-50));color:rgb(var(--er-600))}",
-            ".fp-segmento{display:flex;gap:6px;flex-wrap:wrap}.fp-segmento label{flex:none}"
+            ".fp-segmento{display:flex;gap:6px;flex-wrap:wrap}.fp-segmento label{flex:none}",
+            // 3-dic-2026 (pase 49 S1): «Ver anteriores», chico y abajo; lo de antes, separado por su etiqueta
+            ".fp-vacio{font-size:13px;color:var(--texto-tenue);padding-top:2px}",
+            ".fp-antes{font-size:11.5px;font-weight:700;color:rgb(var(--g-600));text-transform:uppercase;letter-spacing:.04em;padding-top:6px}",
+            ".fp-pie{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px}"
         ].join("\n");
         var s = document.createElement("style");
         s.id = "fp-estilos";
@@ -164,6 +173,8 @@
         if (!caja) return;
         estilos();
         var modulo = cfg.modulo, abiertas = {}, clientes = null, ventana = null;
+        // 3-dic-2026 (pase 49 S1): lo reciente (lo que dice el servidor) y lo de antes que se fue pidiendo con «Ver anteriores»
+        var reciente = { lista: [], dias: 30, hayAnteriores: false }, antes = { lista: null, pagina: 0, hayMas: false, pidiendo: false };
 
         caja.innerHTML =
             '<div class="fp-tarjeta">' +
@@ -202,43 +213,65 @@
         if (document.querySelector("[data-programar]")) caja.querySelector(".fp-tarjeta").hidden = true;
 
         /* ---- lista de programaciones */
-        function pintarLista(lista) {
-            var html = "";
-            (lista || []).slice(0, 4).forEach(function (p) {
-                var c = p.conteo || {}, total = (p.tareas || []).length;
-                var linea;
-                if (p.estado === "programada") {
-                    linea = "Empieza " + dia(p.arranque) + " a las " + hora(p.arranque) + " · " + (c.pendiente || 0) + " por hacer";
-                } else if (p.estado === "en_curso") {
-                    linea = "Trabajando: " + (c.lista || 0) + " de " + total + " listos";
-                } else {
-                    linea = (p.resumen && p.resumen.mensaje) || ESTADO_PROG[p.estado];
-                }
-                // 3-dic-2026 (pase 48 K, el dueño): cada renglón dice si fue «Automática» (la de cada mes y lo que arma el sistema) o
-                // «Una vez» (lo que programó la persona); el lote, «Lote subido», como antes
-                linea = origenTexto(p) + " · " + linea;
-                var chips = Object.keys(ESTADOS).filter(function (k) { return c[k]; }).map(function (k) {
-                    return '<span class="fp-chip ' + ESTADOS[k][1] + '">' + ESTADOS[k][0] + " " + c[k] + "</span>";
-                }).join(" ");
-                html += '<div class="fp-prog"><div class="fp-prog__linea">' +
-                    '<span class="fp-chip ' + (p.estado === "terminada" ? "fp-verde" : p.estado === "cancelada" ? "fp-gris" : "fp-azul") + '">' +
-                    ESTADO_PROG[p.estado] + "</span>" +
-                    '<span class="fp-crece">' + esc(linea) + "</span>" +
-                    '<button type="button" class="fp-enlace" data-ver="' + p.id + '">' + (abiertas[p.id] ? "Ocultar" : "Detalle") + "</button>" +
-                    (p.estado === "programada" || p.estado === "en_curso" ? ' <button type="button" class="fp-enlace" data-cancelar="' + p.id + '">Cancelar</button>' : "") +
-                    (p.job_id && (c.lista || 0) > 0 && p.modulo !== "xml" ? ' <button type="button" class="fp-enlace" data-bajar="' + p.id + '">Descargar ZIP</button>' : "") +
-                    "</div>" + (chips ? '<div style="margin-top:4px">' + chips + "</div>" : "");
-                if (abiertas[p.id]) {
-                    html += '<table class="fp-tabla"><tbody>' + (p.tareas || []).map(function (t) {
-                        var e = ESTADOS[t.estado] || [t.estado, "fp-gris"];
-                        var extra = t.detalle && t.detalle.tipo ? " · " + t.detalle.tipo : "";
-                        var cuando = t.estado === "reintentar" && t.proximo_intento ? " (a las " + hora(t.proximo_intento) + ")" : "";
-                        return "<tr><td>" + esc(t.rfc) + esc(extra) + '</td><td><span class="fp-chip ' + e[1] + '">' + e[0] + "</span>" + cuando +
-                            (t.mensaje ? '<div class="ficha__nota">' + esc(t.mensaje) + "</div>" : "") + "</td></tr>";
-                    }).join("") + "</tbody></table>";
-                }
-                html += "</div>";
-            });
+        function renglon(p) {
+            var c = p.conteo || {}, total = (p.tareas || []).length;
+            var linea;
+            if (p.estado === "programada") {
+                linea = "Empieza " + dia(p.arranque) + " a las " + hora(p.arranque) + " · " + (c.pendiente || 0) + " por hacer";
+            } else if (p.estado === "en_curso") {
+                linea = "Trabajando: " + (c.lista || 0) + " de " + total + " listos";
+            } else {
+                // 3-dic-2026 (pase 49 S1): lo que ya corrió dice de qué noche es (en «Anteriores», si no, todos se ven iguales)
+                var noche = p.ventana_inicio || p.creado_en;
+                linea = (noche ? dia(noche) + " · " : "") + ((p.resumen && p.resumen.mensaje) || ESTADO_PROG[p.estado]);
+            }
+            // 3-dic-2026 (pase 48 K, el dueño): cada renglón dice si fue «Automática» (la de cada mes y lo que arma el sistema) o
+            // «Una vez» (lo que programó la persona); el lote, «Lote subido», como antes
+            linea = origenTexto(p) + " · " + linea;
+            var chips = Object.keys(ESTADOS).filter(function (k) { return c[k]; }).map(function (k) {
+                return '<span class="fp-chip ' + ESTADOS[k][1] + '">' + ESTADOS[k][0] + " " + c[k] + "</span>";
+            }).join(" ");
+            var html = '<div class="fp-prog"><div class="fp-prog__linea">' +
+                '<span class="fp-chip ' + (p.estado === "terminada" ? "fp-verde" : p.estado === "cancelada" ? "fp-gris" : "fp-azul") + '">' +
+                ESTADO_PROG[p.estado] + "</span>" +
+                '<span class="fp-crece">' + esc(linea) + "</span>" +
+                '<button type="button" class="fp-enlace" data-ver="' + esc(p.id) + '">' + (abiertas[p.id] ? "Ocultar" : "Detalle") + "</button>" +
+                (p.estado === "programada" || p.estado === "en_curso" ? ' <button type="button" class="fp-enlace" data-cancelar="' + esc(p.id) + '">Cancelar</button>' : "") +
+                (p.job_id && (c.lista || 0) > 0 && p.modulo !== "xml" ? ' <button type="button" class="fp-enlace" data-bajar="' + esc(p.id) + '">Descargar ZIP</button>' : "") +
+                "</div>" + (chips ? '<div style="margin-top:4px">' + chips + "</div>" : "");
+            if (abiertas[p.id]) {
+                html += '<table class="fp-tabla"><tbody>' + (p.tareas || []).map(function (t) {
+                    var e = ESTADOS[t.estado] || [t.estado, "fp-gris"];
+                    var extra = t.detalle && t.detalle.tipo ? " · " + t.detalle.tipo : "";
+                    var cuando = t.estado === "reintentar" && t.proximo_intento ? " (a las " + hora(t.proximo_intento) + ")" : "";
+                    return "<tr><td>" + esc(t.rfc) + esc(extra) + '</td><td><span class="fp-chip ' + e[1] + '">' + e[0] + "</span>" + cuando +
+                        (t.mensaje ? '<div class="ficha__nota">' + esc(t.mensaje) + "</div>" : "") + "</td></tr>";
+                }).join("") + "</tbody></table>";
+            }
+            return html + "</div>";
+        }
+
+        function pintarLista() {
+            var html = reciente.lista.map(renglon).join("");
+            var hayAntes = reciente.hayAnteriores || (antes.lista && antes.lista.length);
+            if (!html && hayAntes) html = '<p class="fp-vacio">Nada en los últimos ' + reciente.dias + " días.</p>";
+            if (antes.lista) {
+                // lo que ya está en lo reciente (p. ej. se volvió a programar) no sale dos veces
+                var ya = {};
+                reciente.lista.forEach(function (p) { ya[p.id] = true; });
+                var viejas = antes.lista.filter(function (p) { return !ya[p.id]; });
+                html += '<p class="fp-antes">Anteriores' + (antes.pagina > 1 ? " · página " + antes.pagina : "") + "</p>" +
+                    (viejas.length ? viejas.map(renglon).join("") : '<p class="fp-vacio">No hay más.</p>');
+            }
+            if (html) {
+                var pie = [];
+                if (!antes.lista && reciente.hayAnteriores) pie.push('<button type="button" class="fp-enlace" data-antes="ver">Ver anteriores</button>');
+                // 3-dic-2026 (pase 49 S1): páginas que se reemplazan (no se apilan) para que el bloque no crezca sin fin
+                if (antes.lista && antes.pagina > 1) pie.push('<button type="button" class="fp-enlace" data-antes="menos">‹ Más recientes</button>');
+                if (antes.lista && antes.hayMas) pie.push('<button type="button" class="fp-enlace" data-antes="mas">Más antiguas ›</button>');
+                if (antes.lista) pie.push('<button type="button" class="fp-enlace" data-antes="ocultar">Ocultar anteriores</button>');
+                if (pie.length) html += '<div class="fp-pie">' + pie.join("") + "</div>";
+            }
             $("lista").innerHTML = html;
             // Con botón "Programar descarga" en la página, la tarjeta solo aparece si hay programaciones
             if (document.querySelector("[data-programar]")) {
@@ -248,13 +281,37 @@
         }
 
         async function cargarLista() {
-            try { pintarLista(await api("/api/programadas?modulo=" + modulo)); } catch (e) { /* sin sesión o sin permiso: no se muestra */ }
+            try {
+                var r = await api("/api/programadas?modulo=" + modulo + "&vista=recientes");
+                if (Array.isArray(r)) reciente = { lista: r.slice(0, 4), dias: 30, hayAnteriores: false };    // servidor de antes
+                else reciente = { lista: r.programaciones || [], dias: r.dias || 30, hayAnteriores: !!r.hay_anteriores };
+                pintarLista();
+            } catch (e) { /* sin sesión o sin permiso: no se muestra */ }
+        }
+
+        async function cargarAnteriores(pagina) {
+            if (antes.pidiendo) return;
+            var esta = antes;                 // si mientras llega la respuesta se oculta, la respuesta ya no se pinta
+            esta.pidiendo = true;
+            try {
+                var r = await api("/api/programadas?modulo=" + modulo + "&vista=anteriores&pagina=" + pagina);
+                if (esta !== antes) return;
+                antes.lista = r.programaciones || []; antes.pagina = pagina; antes.hayMas = !!r.hay_mas;
+                pintarLista();
+                var titulo = caja.querySelector(".fp-antes");
+                if (titulo && pagina > 1) titulo.scrollIntoView({ block: "nearest" });
+            } catch (e) { if (esta === antes) Fiscontable.avisar(e.message); }
+            finally { esta.pidiendo = false; }
         }
 
         $("lista").addEventListener("click", async function (ev) {
             var b = ev.target.closest("button");
             if (!b) return;
-            if (b.dataset.ver) { abiertas[b.dataset.ver] = !abiertas[b.dataset.ver]; cargarLista(); }
+            if (b.dataset.ver) { abiertas[b.dataset.ver] = !abiertas[b.dataset.ver]; pintarLista(); cargarLista(); }
+            if (b.dataset.antes === "ver") cargarAnteriores(1);
+            if (b.dataset.antes === "mas") cargarAnteriores(antes.pagina + 1);
+            if (b.dataset.antes === "menos") cargarAnteriores(Math.max(1, antes.pagina - 1));
+            if (b.dataset.antes === "ocultar") { antes = { lista: null, pagina: 0, hayMas: false, pidiendo: false }; pintarLista(); }
             if (b.dataset.cancelar) {
                 if (!(await Fiscontable.preguntar("¿Cancelar esta programación? Lo que ya salió se queda."))) return;
                 try { await api("/api/programadas/" + b.dataset.cancelar + "/cancelar", { method: "POST" }); } catch (e) { Fiscontable.avisar(e.message); }
