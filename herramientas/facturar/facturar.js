@@ -1417,9 +1417,11 @@
 
     async function guardarProducto() {
         try {
-            await enviar("/api/facturacion/productos", "PUT", productoDeFormulario());
+            var p = await enviar("/api/facturacion/productos", "PUT", productoDeFormulario());
+            var despues = F.prDespues; F.prDespues = null;
             $("dlg-producto").close();
             await cargarProductos();
+            if (despues) despues(p);         // 4-dic-2026 (pase 49 D4): dado de alta desde la vista previa del Excel
         } catch (e) { $("pr-error").textContent = e.message; $("pr-error").hidden = false; }
     }
 
@@ -3192,8 +3194,8 @@
     }
 
     function abrirMasiva() {
-        F.xm = null;
-        ["xm-resumen", "xm-tabla", "xm-error"].forEach(function (id) { $(id).hidden = true; });
+        F.xm = null; F.xmArchivo = null; F.xmResp = null;
+        ["xm-resumen", "xm-tabla", "xm-error", "xm-leimos", "xm-preguntas"].forEach(function (id) { $(id).hidden = true; });
         $("btn-xm-ok").disabled = true; $("btn-xm-ok").textContent = "Guardar como prefacturas";
         $("btn-xm-timbrar").disabled = true; $("btn-xm-timbrar").textContent = "Timbrar";
         $("dlg-masiva").querySelector("[data-cerrar]").textContent = "Cancelar";
@@ -3202,20 +3204,31 @@
         if (!$("dlg-masiva").open) $("dlg-masiva").showModal();
     }
 
-    async function leerMasiva(archivo) {
+    /* 4-dic-2026 (pase 49 D4): al subir un archivo nuevo se empieza sin respuestas; al contestar algo arriba se vuelve a leer el
+       MISMO archivo con lo contestado (otraVez). Lo contestado también se recuerda en el servidor para la próxima. */
+    async function leerMasiva(archivo, otraVez) {
+        if (!otraVez) { F.xmArchivo = archivo; F.xmResp = { formas: {}, productos: {} }; }
         $("xm-error").hidden = true;
-        $("xm-resumen").hidden = false; $("xm-resumen").textContent = "Leyendo y revisando cada factura de " + archivo.name + "…";
-        $("xm-tabla").hidden = true;
+        $("xm-resumen").hidden = false; $("xm-resumen").textContent = (otraVez ? "Revisando otra vez " : "Leyendo y revisando cada factura de ") + archivo.name + "…";
+        if (!otraVez) { $("xm-tabla").hidden = true; $("xm-leimos").hidden = true; $("xm-preguntas").hidden = true; }
         var cuerpo = new FormData(); cuerpo.append("rfc", F.emisor.rfc); cuerpo.append("archivo", archivo);
+        cuerpo.append("respuestas", JSON.stringify(F.xmResp || {}));
+        /* 4-dic-2026 (revisión D4): si se contesta otra cosa mientras se lee, solo vale la última lectura (una respuesta vieja
+           que llegara después enseñaría y dejaría timbrar facturas armadas con lo de antes) */
+        var vez = F.xmVez = (F.xmVez || 0) + 1;
         try {
             var r = await json("/api/facturacion/excel/masiva", { method: "POST", body: cuerpo });
+            if (vez !== F.xmVez) return;
             F.xm = r.facturas;
             modoResultado($("dlg-masiva"), true);
+            pintarLeimos(r.columnas || [], archivo.name, r.facturas.length);
+            pintarPreguntas(r.preguntas || {});
             /* 22-nov-2026 (auditoría, factura-1): las que ya salieron (misma empresa, número de «Factura», cliente, mes y total)
                vienen marcadas del servidor y no se ofrecen; las parecidas (mismo número y cliente, otro total) solo si se pide. */
             var yaT = r.facturas.filter(yaSalio), malas = r.facturas.filter(function (f) { return f.errores.length && !yaSalio(f); });
-            var parecidas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && f.parecida; });
-            var buenas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !f.parecida; });
+            var faltan = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && falta(f); });
+            var parecidas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && f.parecida; });
+            var buenas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && !f.parecida; });
             var total = buenas.reduce(function (a, f) { return a + (f.total || 0); }, 0);
             F.xmAltas = { productos: r.productos_nuevos || [], clientes: r.clientes_nuevos || [] };
             var cuenta = function (xs, que) { var n = xs.filter(function (x) { return x.accion === "nuevo"; }).length, c = xs.length - n; return (n ? n + " " + que + (n === 1 ? " nuevo" : "s nuevos") : "") + (n && c ? " y " : "") + (c ? c + " por corregir" : ""); };
@@ -3223,6 +3236,7 @@
             $("xm-resumen").innerHTML = "<b>" + r.facturas.length + " factura" + (r.facturas.length === 1 ? "" : "s") + " en el archivo:</b> " +
                 (yaT.length ? yaT.length + " ya timbrada" + (yaT.length === 1 ? "" : "s") + " (no se vuelve" + (yaT.length === 1 ? "" : "n") + " a timbrar) · " : "") +
                 buenas.length + " nueva" + (buenas.length === 1 ? "" : "s") + " lista" + (buenas.length === 1 ? "" : "s") + " (" + dinero(total) + ")" +
+                (faltan.length ? " · " + faltan.length + " espera" + (faltan.length === 1 ? "" : "n") + " tu respuesta arriba" : "") +
                 (parecidas.length ? " · " + parecidas.length + " parecida" + (parecidas.length === 1 ? "" : "s") + " a otra ya timbrada" : "") +
                 (malas.length ? " y " + malas.length + " con algo que corregir en el Excel." : ".") +
                 (parecidas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-parecidas"> Timbrar también ' +
@@ -3233,15 +3247,17 @@
                 (r.errores_catalogo.length ? '<ul class="fa-xe-lista fa-xe-mal">' + r.errores_catalogo.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "");
             $("xm-filas").innerHTML = r.facturas.map(function (f) {
                 var fecha = f.captura.fecha ? fechaCorta(f.captura.fecha + ":00") + " " + f.captura.fecha.slice(11, 16) : "Al timbrar";
+                var monto = f.total != null ? dinero(f.total) : f.total_archivo != null ? dinero(f.total_archivo) + "<small>del archivo</small>" : "—";
                 return '<tr data-xm="' + esc(f.clave) + '" class="' + (f.errores.length && !yaSalio(f) ? "fa-fila-mal" : "") + '"><td><b>' + esc(f.clave) + "</b></td><td>" + esc(f.cliente.nombre || "—") + "<small>" + esc(f.cliente.rfc || "") + "</small></td>" +
                     "<td>" + esc(fecha) + (f.vence ? "<small>timbrar antes del " + esc(fechaCorta(f.vence + ":00") + " " + f.vence.slice(11, 16)) + "</small>" : "") + "</td>" +
-                    '<td class="fa-num">' + f.conceptos + '</td><td class="fa-num">' + (f.total != null ? dinero(f.total) : "—") + (f.nota ? "<small>" + esc(f.nota) + "</small>" : "") +
+                    '<td class="fa-num">' + f.conceptos + '</td><td class="fa-num">' + monto + (f.nota ? "<small>" + esc(f.nota) + "</small>" : "") +
                     /* 4-dic-2026 (pase 49 Y3): el impuesto local que ya cuenta en ese total */
                     ((f.totales || {}).impuestos_locales || []).map(function (x) { return "<small>" + esc(x.nombre) + " " + esc(x.tasa) + "%: " + (x.tipo === "traslado" ? "+" : "−") + dinero(x.importe) + "</small>"; }).join("") +
                     (f.desglose ? '<button type="button" class="fa-link" data-desglose="' + esc(f.clave) + '">Ver desglose</button>' : "") + "</td><td data-estado>" +
                     (f.ya_timbrada ? '<span class="fa-estado-ok">Ya timbrada (' + esc(sf(f.ya_timbrada)) + ")</span><small>No se vuelve a timbrar.</small>"
                         : f.revisando ? '<span class="fa-estado-revisando">Revisando con el PAC si se timbró (' + esc(sf(f.revisando)) + ").<br><b>No la vuelvas a timbrar.</b></span>"
-                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.map(esc).join("<br>") + "</span>"
+                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.concat(f.pendientes || []).map(esc).join("<br>") + "</span>"
+                        : falta(f) ? '<span class="fa-estado-revisando">' + f.pendientes.map(esc).join("<br>") + "</span>"
                         : f.parecida ? '<span class="fa-estado-revisando">Parecida a la ' + esc(sf(f.parecida)) + "</span>" : '<span class="fa-estado-ok">✓ Lista</span>') +
                     ((f.avisos || []).length ? '<small class="fa-xe-aviso">' + f.avisos.map(esc).join("<br>") + "</small>" : "") + "</td></tr>";
             }).join("");
@@ -3249,7 +3265,156 @@
             if ($("xm-parecidas")) $("xm-parecidas").addEventListener("change", contarMasiva);
             if ($("xm-con-errores")) $("xm-con-errores").addEventListener("change", contarMasiva);
             contarMasiva();
-        } catch (e) { $("xm-resumen").hidden = true; $("xm-error").textContent = e.message; $("xm-error").hidden = false; }
+        } catch (e) {
+            if (vez !== F.xmVez) return;
+            $("xm-resumen").hidden = true; $("xm-error").textContent = e.message; $("xm-error").hidden = false;
+            if (otraVez) contarMasiva();
+        }
+    }
+
+    /* 4-dic-2026 (pase 49 D4): le falta una respuesta de arriba (para quién son, «Tarjeta», un producto, un receptor…) */
+    function falta(f) { return !!(f.pendientes && f.pendientes.length); }
+
+    /* «Así leímos tus columnas»: encabezado del archivo → lo que se tomó de ahí (las que no se usan, en gris) */
+    function pintarLeimos(columnas, nombre, n) {
+        var p = $("xm-leimos");
+        p.innerHTML = "<b>" + esc(nombre) + "</b> · " + n + " factura" + (n === 1 ? "" : "s") + ". <span class=\"fa-xm-leimos__t\">Así leímos tus columnas:</span> " +
+            columnas.map(function (c) {
+                return '<span class="fa-xm-col' + (c.campo ? "" : " fa-xm-col--no") + '">' + esc(c.encabezado) + (c.encabezado === c.como ? "" : " → <b>" + esc(c.como) + "</b>") + "</span>";
+            }).join(" ");
+        p.hidden = !columnas.length;
+    }
+
+    /* Las preguntas que el archivo no contesta, una tarjeta por cada una. Las ya contestadas (ahora o la vez pasada) se quedan
+       a la vista, más discretas, para poder cambiarlas. */
+    function pintarPreguntas(pr) {
+        var caja = $("xm-preguntas"), h = [];
+        var tarjeta = function (falta, titulo, cuerpo, recordado, ancha) {
+            return '<div class="fa-xm-preg' + (falta ? " fa-xm-preg--falta" : "") + (ancha ? " fa-xm-preg--ancha" : "") + '"><p class="fa-xm-preg__t">' + titulo + "</p>" + cuerpo +
+                (recordado ? '<small class="fa-xm-preg__nota">Lo contestaste antes.</small>' : "") + "</div>";
+        };
+        var opciones = function (tipo, clave, elegido, ops) {
+            return '<div class="fa-tipo fa-tipo--chico">' + ops.map(function (o) {
+                return '<button type="button" data-xm-resp="' + tipo + '" data-xm-clave="' + esc(clave) + '" data-xm-v="' + o[0] + '" aria-pressed="' + (elegido === o[0]) + '"><b>' + esc(o[1]) + "</b></button>";
+            }).join("") + "</div>";
+        };
+        if (pr.cliente) {
+            var c = pr.cliente;
+            h.push(tarjeta(!c.elegido, "¿Para quién son?", selectorXm("cliente", "", c.elegido ? (c.nombre || c.elegido) + " · " + c.elegido : "Elegir receptor"), c.recordado));
+        }
+        (pr.formas || []).forEach(function (x) {
+            h.push(tarjeta(!x.elegido, "«" + esc(x.texto) + "» es", opciones("forma", x.clave, x.elegido, [["04", "Tarjeta de crédito (04)"], ["28", "Tarjeta de débito (28)"]]), x.recordado));
+        });
+        if (pr.precio_iva) {
+            var pi = pr.precio_iva;
+            h.push(tarjeta(!pi.elegido, "Tu columna «" + esc(pi.columna) + "», ¿ya trae IVA?", opciones("precio", pi.clave || "", pi.elegido, [["con", "Sí, con IVA"], ["sin", "No, sin IVA"]]), pi.recordado));
+        }
+        /* Revisión 4-dic-2026: «Descuento» a secas no se adivina: % o pesos, una vez por encabezado */
+        if (pr.descuento) {
+            var pd = pr.descuento;
+            h.push(tarjeta(!pd.elegido, "Tu columna «" + esc(pd.columna) + "», ¿viene en % o en pesos?", opciones("descuento", pd.clave || "", pd.elegido, [["pct", "En %"], ["pesos", "En pesos"]]), pd.recordado));
+        }
+        var prods = pr.productos || [], sin = prods.filter(function (x) { return !x.elegido; }).length;
+        if (prods.length) {
+            h.push(tarjeta(!!sin, sin ? sin + " producto" + (sin === 1 ? " no está" : "s no están") + " en tu catálogo" : "Productos relacionados con tu catálogo",
+                prods.map(function (x) {
+                    return '<div class="fa-xm-prod"><div class="fa-xm-prod__txt"><b>' + esc(x.texto) + "</b><small>Renglón " + x.renglones.join(", ") + (x.recordado ? " · lo relacionaste antes" : "") + "</small></div>" +
+                        selectorXm("producto", x.clave, x.elegido ? (x.elegido_nombre || "Producto del catálogo") : "Elegir de tu catálogo") +
+                        '<button type="button" class="fa-link" data-xm-alta-prod="' + esc(x.clave) + '" data-xm-texto="' + esc(x.texto) + '">o darlo de alta</button></div>';
+                }).join(""), false, true));
+        }
+        (pr.clientes || []).forEach(function (x) {
+            var reg = (F.cfg.catalogos || {}).regimenes || {};
+            h.push(tarjeta(true, "El receptor " + esc(x.rfc) + " no está en tus receptores",
+                '<button type="button" class="fa-link" data-xm-alta-cli="' + esc(x.rfc) + '">Darlo de alta</button>' +
+                '<div class="fa-xm-alta" data-xm-form="' + esc(x.rfc) + '" hidden><div class="fa-rejilla">' +
+                '<label class="fa-campo fa-c3"><span>Nombre o razón social</span><input data-a="nombre" maxlength="300"></label>' +
+                '<label class="fa-campo fa-c1"><span>C.P.</span><input data-a="cp" inputmode="numeric" maxlength="5"></label>' +
+                '<label class="fa-campo fa-c2"><span>Régimen</span><select data-a="regimen"><option value="">Elige…</option>' +
+                Object.keys(reg).map(function (k) { return '<option value="' + esc(k) + '">' + esc(k + " · " + reg[k]) + "</option>"; }).join("") + "</select></label></div>" +
+                '<p class="fa-error" data-a="error" hidden></p><button type="button" class="fa-btn fa-btn--principal fa-btn--chico" data-xm-guardar-cli="' + esc(x.rfc) + '">Guardar receptor</button></div>', false, true));
+        });
+        caja.innerHTML = h.join("");
+        caja.hidden = !h.length;
+    }
+
+    /* Selector con búsqueda (el mismo de «Elegir receptor»): sus receptores o su catálogo. La lista se arma al abrirlo. */
+    function selectorXm(tipo, clave, texto) {
+        return '<div class="fa-selector fa-xm-sel" data-xm-tipo="' + tipo + '" data-xm-clave="' + esc(clave) + '"><button type="button" class="fa-selector__boton" data-xm-abrir>' +
+            "<span>" + esc(texto) + '</span><span aria-hidden="true">▾</span></button><div class="fa-selector__panel" hidden>' +
+            '<input type="search" class="fa-buscar" data-xm-buscar placeholder="' + (tipo === "cliente" ? "Nombre o RFC…" : "Nombre o código…") + '" autocomplete="off">' +
+            '<div class="fa-selector__lista" data-xm-lista></div></div></div>';
+    }
+
+    function listaXm(sel) {
+        var tipo = sel.dataset.xmTipo, q = sel.querySelector("[data-xm-buscar]").value.trim().toLowerCase();
+        var items = tipo === "cliente"
+            ? [{ v: "XAXX010101000", b: "Público en general", s: "XAXX010101000 · factura global" }].concat((F.receptores || []).filter(function (r) { return !r.residencia; }).map(function (r) {
+                return { v: r.clave || r.rfc, b: r.nombre || r.rfc, s: r.rfc + (r.cp ? " · C.P. " + r.cp : "") };
+            }))
+            : (F.productos || []).map(function (p) { return { v: p.id, b: p.nombre, s: [p.codigo, p.clave_prod + " · " + p.clave_unidad, textoImpuesto(p)].filter(Boolean).join(" · ") }; });
+        var lista = items.filter(function (x) { return !q || (x.b + " " + x.s).toLowerCase().indexOf(q) !== -1; }).slice(0, 80);
+        sel.querySelector("[data-xm-lista]").innerHTML = lista.length ? lista.map(function (x) {
+            return '<button type="button" class="fa-opcion" data-xm-elegir="' + esc(x.v) + '"><span class="fa-opcion__ini">' + esc((x.b || "·").charAt(0)) + "</span><span><b>" + esc(x.b) + "</b><small>" + esc(x.s) + "</small></span></button>";
+        }).join("") : '<p class="fa-vacio-chico">' + (items.length ? "Nada coincide." : tipo === "cliente" ? "Todavía no hay receptores guardados." : "Tu catálogo está vacío: dalo de alta.") + "</p>";
+    }
+
+    /* Contestar: vale para esta lectura y se recuerda para la próxima (si la persona solo consulta, vale solo esta vez) */
+    async function contestarXm(tipo, clave, valor) {
+        if (!F.xmArchivo || F.xmCorriendo) return;
+        var r = F.xmResp, m = {};
+        if (tipo === "cliente") { r.cliente = valor; m.cliente = valor; }
+        else if (tipo === "precio") { r.precio_iva = valor; m.precios = {}; m.precios[clave] = valor; }      // se recuerda por encabezado
+        else if (tipo === "descuento") { r.descuento = valor; m.descuentos = {}; m.descuentos[clave] = valor; }
+        else if (tipo === "forma") { r.formas[clave] = valor; m.formas = {}; m.formas[clave] = valor; }
+        else if (tipo === "producto") { r.productos[clave] = valor; m.productos = {}; m.productos[clave] = valor; }
+        $("btn-xm-ok").disabled = true; $("btn-xm-timbrar").disabled = true;
+        enviar("/api/facturacion/excel/memoria", "PUT", Object.assign({ rfc: F.emisor.rfc }, m)).catch(function () {});
+        await leerMasiva(F.xmArchivo, true);
+    }
+
+    function preguntasXm(ev) {
+        var t = ev.target, b;
+        if ((b = t.closest("[data-xm-abrir]"))) {
+            var sel = b.closest(".fa-xm-sel"), panel = sel.querySelector(".fa-selector__panel"), abrir = panel.hidden;
+            $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
+            panel.hidden = !abrir;
+            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
+            return;
+        }
+        if ((b = t.closest("[data-xm-elegir]"))) {
+            var s2 = b.closest(".fa-xm-sel");
+            s2.querySelector(".fa-selector__panel").hidden = true;
+            contestarXm(s2.dataset.xmTipo, s2.dataset.xmClave, b.dataset.xmElegir);
+            return;
+        }
+        if ((b = t.closest("[data-xm-resp]"))) { if (b.getAttribute("aria-pressed") !== "true") contestarXm(b.dataset.xmResp, b.dataset.xmClave, b.dataset.xmV); return; }
+        if ((b = t.closest("[data-xm-alta-prod]"))) {
+            /* «Darlo de alta»: el mismo alta de producto de Facturar, con el nombre del archivo. Al guardarlo se relaciona solo. */
+            var clave = b.dataset.xmAltaProd;
+            abrirProducto(null);
+            $("pr-nombre").value = b.dataset.xmTexto || "";
+            F.prDespues = function (p) { if (p && p.id) contestarXm("producto", clave, p.id); };
+            return;
+        }
+        if ((b = t.closest("[data-xm-alta-cli]"))) {
+            var form = $("xm-preguntas").querySelector('[data-xm-form="' + CSS.escape(b.dataset.xmAltaCli) + '"]');
+            form.hidden = !form.hidden;
+            if (!form.hidden) form.querySelector('[data-a="nombre"]').focus();
+            return;
+        }
+        if ((b = t.closest("[data-xm-guardar-cli]"))) { guardarReceptorXm(b); }
+    }
+
+    async function guardarReceptorXm(b) {
+        var form = b.closest(".fa-xm-alta"), v = function (k) { return form.querySelector('[data-a="' + k + '"]').value.trim(); }, err = form.querySelector('[data-a="error"]');
+        if (!v("nombre") || !/^\d{5}$/.test(v("cp")) || !v("regimen")) { err.textContent = "Escribe su nombre, su C.P. (5 números) y su régimen, como vienen en su constancia."; err.hidden = false; return; }
+        b.disabled = true; err.hidden = true;
+        try {
+            await enviar("/api/facturacion/receptores", "PUT", { rfc_emisor: F.emisor.rfc, rfc: b.dataset.xmGuardarCli, nombre: v("nombre").toUpperCase(), cp: v("cp"), regimen: v("regimen") });
+            await cargarReceptores();
+            await leerMasiva(F.xmArchivo, true);
+        } catch (e) { err.textContent = e.message; err.hidden = false; b.disabled = false; }
     }
 
     async function guardarAltasExcel() {
@@ -3265,7 +3430,7 @@
     /* Las que se timbran (o se guardan): sin errores, que no hayan salido, y las parecidas solo si se marcó la casilla */
     function listasMasiva() {
         var conParecidas = !!($("xm-parecidas") && $("xm-parecidas").checked);
-        return (F.xm || []).filter(function (f) { return !f.errores.length && !yaSalio(f) && (!f.parecida || conParecidas); });
+        return (F.xm || []).filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && (!f.parecida || conParecidas); });
     }
     function contarMasiva() {
         if (F.xmCorriendo) return;
@@ -3274,7 +3439,7 @@
         $("btn-xm-timbrar").textContent = n ? "Timbrar " + n + " factura" + (n === 1 ? "" : "s") : "Timbrar";
         $("btn-xm-ok").disabled = !(n || m);
         $("btn-xm-ok").textContent = n ? "Solo guardar como prefactura" + (n === 1 ? "" : "s") : "Guardar como prefacturas por corregir";
-        if (!n && !m && (F.xm || []).some(yaSalio)) { $("btn-xm-ok").textContent = "Guardar como prefacturas"; }
+        if (!n && !m && (F.xm || []).some(function (f) { return yaSalio(f) || falta(f); })) { $("btn-xm-ok").textContent = "Guardar como prefacturas"; }
     }
     /* Una factura del Excel. Pasa por la misma revisión de parecidas que la factura suelta: si el servidor pregunta
        «¿de verdad es otra?», se le pregunta a la persona (antes se mandaba siempre «confirmar_duplicado»). */
@@ -3373,7 +3538,8 @@
 
     function porCorregir() {
         if (!$("xm-con-errores") || !$("xm-con-errores").checked) return [];
-        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f); });
+        /* 4-dic-2026 (revisión D4): la que espera una respuesta de arriba tampoco entra aquí (decisión 7 de la entrega) */
+        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f) && !falta(f); });
     }
 
     async function guardarPorCorregir() {
@@ -3810,7 +3976,13 @@
         $("btn-xe-ok").addEventListener("click", agregarExcel);
         $("btn-masiva").addEventListener("click", function () { $("dlg-borradores").close(); abrirMasiva(); });
         $("btn-xm-plantilla").addEventListener("click", function () { bajarPlantilla("/api/facturacion/excel/plantilla-masiva", this); });
-        zonaArchivo($("xm-zona"), $("xm-archivo"), leerMasiva);
+        zonaArchivo($("xm-zona"), $("xm-archivo"), function (a) { leerMasiva(a); });
+        $("xm-preguntas").addEventListener("click", preguntasXm);
+        $("xm-preguntas").addEventListener("input", function (ev) { var s = ev.target.closest("[data-xm-buscar]"); if (s) listaXm(s.closest(".fa-xm-sel")); });
+        $("dlg-producto").addEventListener("close", function () { F.prDespues = null; });
+        $("dlg-masiva").addEventListener("click", function (ev) {        // un clic fuera cierra la lista abierta
+            if (!ev.target.closest(".fa-xm-sel")) $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
+        });
         $("btn-xm-ok").addEventListener("click", guardarMasiva);
         $("btn-xm-timbrar").addEventListener("click", timbrarMasiva);
         document.querySelectorAll(".fa-otro-archivo").forEach(function (b) {

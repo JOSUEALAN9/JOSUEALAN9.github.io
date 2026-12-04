@@ -766,15 +766,19 @@
 <!-- Facturación masiva desde Excel → prefacturas -->
 <dialog id="dlg-masiva" class="fa-dialogo fa-dialogo--grande">
     <div class="fa-dialogo__cuerpo">
-        <div class="fa-dlg-cabeza"><h2>Facturación masiva desde Excel</h2><button type="button" class="fa-link fa-otro-archivo" hidden>Subir otro archivo</button></div>
+        <div class="fa-dlg-cabeza"><h2>Facturar desde Excel</h2><button type="button" class="fa-link fa-otro-archivo" hidden>Subir otro archivo</button></div>
+        <!-- 4-dic-2026 (pase 49 D4): la plantilla nueva (opción A del dueño): 4 columnas obligatorias, nombres parecidos y lo que
+             no se adivina se pregunta una vez. La tabla de un punto de venta también se sube tal cual. -->
         <ol class="fa-pasos-excel">
-            <li><b>Descarga la plantilla de esta empresa</b>, con sus receptores y su catálogo de hoy.
+            <li><b>Descarga la plantilla</b> (trae un ejemplo) o usa tu propia tabla, como la de tu punto de venta.
                 <button type="button" id="btn-xm-plantilla" class="fa-link">Descargar plantilla (.xlsx)</button></li>
-            <li><b>Por renglón: número de factura, receptor, producto y cantidad.</b> Todo lo demás sale de sus receptores y de tu catálogo. Opcional: la fecha (solo el día = 23:59 de ese día), otro precio, el total del renglón (se desglosa automáticamente) o una nueva descripción.<span id="xm-loc-nota" hidden> Si lleva impuesto local, elígelo en las últimas columnas (uno por factura).</span></li>
-            <li><b>Súbela:</b> se revisa cada factura con las mismas reglas que al timbrar. Luego las timbras de una vez o las guardas como prefacturas. Receptores o productos nuevos van en sus hojas y se guardan automáticamente. Si vuelves a subir un archivo, las que ya salieron aparecen como «Ya timbrada» y no se repiten.</li>
+            <li><b>Un renglón por concepto: Factura, Producto, Cantidad y Precio o Total.</b> Lo demás es opcional. Mismo número de factura = misma factura.<span id="xm-loc-nota" hidden> Si lleva impuesto local, va en las últimas columnas (uno por factura).</span></li>
+            <li><b>Súbela y revisa.</b> Lo que no se pueda adivinar se pregunta una vez y se recuerda. Nada se timbra sin tu revisión; si vuelves a subir un archivo, las que ya salieron aparecen como «Ya timbrada».</li>
         </ol>
         <label class="fa-zona" id="xm-zona"><input type="file" id="xm-archivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
             <b>Arrastra tu Excel aquí</b><span>o haz clic para elegirlo</span></label>
+        <p id="xm-leimos" class="fa-xm-leimos" hidden></p>
+        <div id="xm-preguntas" class="fa-xm-preguntas" hidden></div>
         <p id="xm-resumen" class="fa-nota" hidden></p>
         <div class="fa-tabla-caja fa-im-caja" id="xm-tabla" hidden><table class="fa-tabla"><thead><tr><th>Factura</th><th>Receptor</th><th>Fecha</th><th class="fa-num">Conceptos</th><th class="fa-num">Total</th><th>Revisión</th></tr></thead><tbody id="xm-filas"></tbody></table></div>
         <p id="xm-error" class="fa-error" hidden></p>
@@ -790,7 +794,7 @@
 <dialog id="dlg-borradores" class="fa-dialogo fa-dialogo--ancho">
     <div class="fa-dialogo__cuerpo">
         <div class="fa-dlg-cabeza"><h2>Prefacturas de esta empresa</h2>
-            <button type="button" id="btn-masiva" class="fa-btn fa-btn--suave fa-btn--chico" title="Varias facturas a la vez desde Excel">⬆ Facturación masiva (Excel)</button></div>
+            <button type="button" id="btn-masiva" class="fa-btn fa-btn--suave fa-btn--chico" title="Varias facturas a la vez desde Excel o desde la tabla de tu punto de venta">⬆ Facturar desde Excel</button></div>
         <p class="fa-nota">Facturas a medio hacer, que se repiten (igualas, rentas…) o que subiste desde Excel. Ábrela, revisa y timbra. Al timbrarla se conserva los días que elijas en Configuración, por si la quieres reutilizar.</p>
         <div id="lista-borradores" class="fa-lista"></div>
     </div>
