@@ -263,7 +263,8 @@
             // G-14: los documentos de esa declaración, adjuntos, por el correo de la cuenta
             enviar: function (x) {
                 Fiscontable.enviarCorreo({ titulo: "Enviar la declaración de " + (x.grupoTitulo || x.celdas[0] || "") + " · " + nombre,
-                                           ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: x.docs.map(function (a) { return a.id; }) } });
+                                           ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: x.docs.map(function (a) { return a.id; }) },
+                                           enlaces: "/api/declaraciones/enlaces" });
             },
             // 3-dic-2026 (pase 49 S2, el dueño: «¿se puede mandar por correo una selección de varias o solo una por una?»): las
             // marcadas o todas las filtradas, en un correo (con Documento filtrado, solo ese documento de cada una). El servidor
@@ -273,7 +274,8 @@
                 filas.forEach(function (x) { x.docs.forEach(function (a) { ids.push(a.id); }); });
                 Fiscontable.enviarCorreo({ titulo: filas.length === 1 ? "Enviar la declaración de " + (filas[0].grupoTitulo || filas[0].celdas[0] || "") + " · " + nombre
                                                                       : "Enviar " + filas.length + " declaraciones · " + nombre,
-                                           ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: ids } });
+                                           ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: ids },
+                                           enlaces: "/api/declaraciones/enlaces" });          // 4-dic-2026 (pase 49 CE): «Cortar enlace»
             },
             cargar: async function (ej) {
                 var a = await pedirAlmacen(rfc, ej), grupos = {}, orden = [];

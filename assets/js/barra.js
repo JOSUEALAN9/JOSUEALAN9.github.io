@@ -4108,9 +4108,49 @@
     }
 
     /* ------------------------------------------------- enviar por correo (G-14)
-       Fiscontable.enviarCorreo({ titulo: "Enviar constancia", ruta: "/api/documentos/enviar", datos: {rfc, tipo}, para: "" })
-       Pide a quién y un mensaje opcional; el servidor manda el archivo por el canal de la cuenta. */
+       Fiscontable.enviarCorreo({ titulo: "Enviar constancia", ruta: "/api/documentos/enviar", datos: {rfc, tipo}, para: "",
+                                  enlaces: "/api/declaraciones/enlaces" })
+       Pide a quién y un mensaje opcional; el servidor manda el archivo por el canal de la cuenta.
+       4-dic-2026 (pase 49 CE, el dueño: «Agregar Cortar enlace»): con `enlaces` (la ruta de los enlaces vivos de ese módulo), el
+       aviso de «va un enlace» trae «Cortar enlace» y, abajo del formulario, la lista corta de los que siguen funcionando, cada uno
+       con «Cortar enlace» (pregunta antes; el enlace deja de servir y el ZIP se borra, como «Revocar» en Envíos). */
     var dlgCorreo = null;
+    function fechaEnlace(iso) {
+        // el servidor da UTC sin zona y con microsegundos (isoformat); Safari no siempre lee más de 3 decimales (revisión 4-dic-2026)
+        var s = String(iso || "").replace(/(\.\d{3})\d+/, "$1");
+        var d = new Date(s + (s && !/(Z|[+-]\d\d:?\d\d)$/.test(s) ? "Z" : ""));
+        return isNaN(d) ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }).replace(/\.$/, "");
+    }
+    function pintarEnlaces(lista) {
+        var caja = dlgCorreo.querySelector(".fc-correo-enlaces"), antes = caja.querySelector("details");
+        lista = lista || [];
+        if (!lista.length) { caja.hidden = true; caja.innerHTML = ""; return; }
+        caja.innerHTML = '<details' + (antes && antes.open ? " open" : "") + "><summary>Enlaces enviados que siguen funcionando (" + lista.length + ")</summary><ul>" +
+            lista.map(function (x) {
+                var datos = [(x.para || []).join(", "), x.peso, "vence el " + fechaEnlace(x.vence),
+                             x.descargas === 1 ? "1 descarga" : (x.descargas || 0) + " descargas", x.quien ? "lo mandó " + x.quien : ""];
+                return '<li><div class="fc-correo-enlace__texto"><b>' + esc(x.titulo) + "</b><span>" + esc(datos.filter(Boolean).join(" · ")) + "</span></div>" +
+                    '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-cortar="' + esc(x.id) + '">Cortar enlace</button></li>';
+            }).join("") + "</ul></details>";
+        caja.hidden = false;
+    }
+    async function cargarEnlaces(op) {
+        if (!op.enlaces) { pintarEnlaces([]); return; }
+        try {
+            var r = await fetch(API + op.enlaces, { credentials: "include" });
+            if (!r.ok) return;
+            var d = await r.json();
+            if (dlgCorreo._op === op) pintarEnlaces(d.enlaces);
+        } catch (e) { /* sin la lista: el envío sigue igual */ }
+    }
+    async function cortarEnlace(op, id) {
+        var si = await confirmar({ titulo: "¿Cortar el enlace?", si: "Cortar enlace", peligro: true,
+                                   texto: "El enlace deja de funcionar para quien lo recibió y el ZIP se borra. Lo que ya bajó no cambia." });
+        if (!si) return null;
+        var r = await fetch(API + op.enlaces + "/" + encodeURIComponent(id) + "/cortar", { method: "POST", credentials: "include" });
+        if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
+        return r.json();
+    }
     function enviarCorreo(o) {
         if (!dlgCorreo) {
             dlgCorreo = document.createElement("dialog");
@@ -4118,11 +4158,32 @@
             dlgCorreo.innerHTML = '<form method="dialog" class="ui-modal__cuerpo"><h3></h3>' +
                 '<label class="fc-correo-campo">Para<input type="text" class="ui-input" name="para" placeholder="cliente@empresa.com, otro@empresa.com" required autocomplete="email"></label>' +
                 '<label class="fc-correo-campo">Mensaje (opcional)<textarea class="ui-input" name="mensaje" rows="3" maxlength="1000"></textarea></label>' +
-                '<p class="fc-correo-error" hidden></p></form><div class="ui-modal__cuerpo fc-correo-listo" role="status" hidden></div><div class="ui-modal__pie">' +
+                '<p class="fc-correo-error" hidden></p><div class="fc-correo-enlaces" hidden></div></form>' +
+                '<div class="ui-modal__cuerpo fc-correo-listo" role="status" hidden></div><div class="ui-modal__pie">' +
                 '<button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-correo="no">Cancelar</button>' +
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-correo="si">Enviar</button></div>';
             document.body.appendChild(dlgCorreo);
             dlgCorreo.addEventListener("click", async function (e) {
+                var c = e.target.closest("[data-cortar]");
+                if (c) {
+                    var opC = dlgCorreo._op, enAviso = !!c.closest(".fc-correo-listo");
+                    c.disabled = true;
+                    try {
+                        var hecho = await cortarEnlace(opC, c.dataset.cortar);
+                        if (!hecho) return;
+                        if (enAviso) {
+                            dlgCorreo.querySelector(".fc-correo-listo").innerHTML = bloqueEstado({ icono: "sobre", titulo: "Enlace cortado",
+                                detalle: "Ya no funciona para quien lo recibió y el ZIP se borró." });
+                        } else brindis("Enlace cortado: ya no funciona para quien lo recibió.");
+                        if (dlgCorreo._op === opC) pintarEnlaces(hecho.enlaces);
+                    } catch (x) {
+                        // revisión (4-dic-2026): el brindis queda detrás de la ventana abierta; el error va dentro de ella
+                        var er = enAviso ? c.closest(".fc-correo-listo").querySelector(".fc-correo-error") : dlgCorreo.querySelector("form .fc-correo-error");
+                        if (!er) { er = document.createElement("p"); er.className = "fc-correo-error"; c.closest(".fc-correo-listo").appendChild(er); }
+                        er.textContent = x.message; er.hidden = false;
+                    } finally { if (c.isConnected) c.disabled = false; }
+                    return;
+                }
                 var b = e.target.closest("[data-correo]"); if (!b) return;
                 if (b.dataset.correo === "no" || b.dataset.correo === "listo") { dlgCorreo.close(); return; }
                 var f = dlgCorreo.querySelector("form"), err = dlgCorreo.querySelector(".fc-correo-error"), op = dlgCorreo._op;
@@ -4138,7 +4199,10 @@
                     // un enlace; la ventana se queda con el aviso del servidor («El archivo pesa 23 MB: en el correo va un enlace…»)
                     if (d && d.aviso) {
                         var listo = dlgCorreo.querySelector(".fc-correo-listo");
-                        listo.innerHTML = bloqueEstado({ icono: "sobre", tono: "ok", titulo: "Enviado a " + f.para.value.trim(), detalle: d.aviso });
+                        listo.innerHTML = bloqueEstado({ icono: "sobre", tono: "ok", titulo: "Enviado a " + f.para.value.trim(), detalle: d.aviso,
+                            acciones: d.enlace_id && op.enlaces ? [{ id: "fc-correo-cortar", texto: "Cortar enlace" }] : [] });
+                        var bc = listo.querySelector("#fc-correo-cortar");
+                        if (bc) { bc.dataset.cortar = d.enlace_id; bc.className = "ui-btn ui-btn--terciario ui-btn--32"; }
                         listo.hidden = false; f.hidden = true;
                         dlgCorreo.querySelector('[data-correo="no"]').hidden = true;
                         b.textContent = "Listo"; b.dataset.correo = "listo";
@@ -4160,6 +4224,8 @@
         si.textContent = "Enviar"; si.dataset.correo = "si";
         f.hidden = false; dlgCorreo.querySelector(".fc-correo-listo").hidden = true;
         dlgCorreo.querySelector('[data-correo="no"]').hidden = false;
+        pintarEnlaces([]);
+        cargarEnlaces(o);
         dlgCorreo.showModal();
         f.para.focus();
     }

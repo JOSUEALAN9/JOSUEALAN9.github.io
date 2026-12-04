@@ -2299,6 +2299,16 @@ button.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-correo-campo { display: grid; gap: 4px; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-700)); }
 .fc-correo-campo textarea { resize: vertical; min-height: 72px; padding-top: 8px; }
 .fc-correo-error { color: rgb(var(--er-700)); font-size: var(--t-13); margin: 0; }
+/* 4-dic-2026 (pase 49 CE): los enlaces de «Enviar por correo» que siguen funcionando, plegados, con «Cortar enlace» */
+.fc-correo-enlaces { border-top: 1px solid var(--linea); padding-top: var(--e-3); min-width: 0; }
+.fc-correo-enlaces[hidden] { display: none; }
+.fc-correo-enlaces summary { cursor: pointer; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-700)); }
+.fc-correo-enlaces ul { list-style: none; margin: var(--e-3) 0 0; padding: 0; display: grid; gap: var(--e-2); max-height: 240px; overflow-y: auto; }
+.fc-correo-enlaces li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); padding: var(--e-2) var(--e-3);
+                        border: 1px solid var(--linea); border-radius: 10px; min-width: 0; }
+.fc-correo-enlace__texto { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.fc-correo-enlace__texto b { font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-900)); overflow-wrap: anywhere; }
+.fc-correo-enlace__texto span { font-size: var(--t-12); color: rgb(var(--g-600)); overflow-wrap: anywhere; }
 .dm-avanzado { margin: 0 0 12px; }
 .dm-avanzado > summary { cursor: pointer; font-size: var(--t-13); color: rgb(var(--g-600)); padding: 4px 0; list-style-position: inside; }
 .dm-avanzado > summary b { color: rgb(var(--g-900)); font-weight: 600; }

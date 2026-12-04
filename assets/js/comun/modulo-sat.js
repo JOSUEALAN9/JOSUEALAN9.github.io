@@ -1498,7 +1498,8 @@
             Fiscontable.enviarCorreo({
                 titulo: una ? "Enviar " + MODULO.nombre.toLowerCase() + " de " + (una.alias || una.rfc) : "Enviar " + n + " " + pluralDoc(n) + " en ZIP",
                 ruta: "/api/" + MODULO.slug + "/exportar/enviar",
-                datos: una ? { alcance: "una", rfc: una.rfc } : { alcance: "todas" } });
+                datos: una ? { alcance: "una", rfc: una.rfc } : { alcance: "todas" },
+                enlaces: "/api/" + MODULO.slug + "/exportar/enlaces" });          // 4-dic-2026 (pase 49 CE): «Cortar enlace»
         });
     }
 
