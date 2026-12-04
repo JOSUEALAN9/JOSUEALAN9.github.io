@@ -170,7 +170,10 @@
         var puede = E.perfil && (E.perfil.modulos_permitidos || []).indexOf("validador") !== -1;
         if (n) lineas.push("<b>" + n.toLocaleString("es-MX") + " CFDI del periodo sin validar</b> ante el SAT: si alguno está cancelado, el resultado cambia." +
             (puede ? ' <button type="button" class="xml-btn" id="iva-validar">Validar ahora</button>' : ""));
-        if (listas.length) lineas.push("<b>Listas del SAT que no están al día:</b> " + listas.map(function (l) {
+        // 4-dic-2026 (pase 49 Y4): la línea la arma el servidor (la misma del Excel: dice si falta revisarlas o si el SAT no publica)
+        if (listas.length) lineas.push(d.aviso_listas
+            ? "<b>" + esc(d.aviso_listas.slice(0, d.aviso_listas.indexOf(": ") + 1)) + "</b>" + esc(d.aviso_listas.slice(d.aviso_listas.indexOf(": ") + 1))
+            : "<b>Listas del SAT que no están al día:</b> " + listas.map(function (l) {
             return esc(l.nombre) + " (" + (l.estado === "Sin descargar" ? "sin descargar" : "al " + dmy(l.fecha)) + ")";
         }).join(", ") + ". El aviso de proveedores en listas puede no estar al día.");
         // 24-nov-2026 (revisión): los meses cerrados en UNA línea (un periodo de varios meses ya presentados no llena la caja)
