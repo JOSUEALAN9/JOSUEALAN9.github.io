@@ -178,9 +178,15 @@
             // Ya se había respondido y el emisor la volvió a pedir
             var previas = p.respuestas || [];
             var ultima = previas[previas.length - 1] || (p.antes ? { accion: p.antes.respuesta, en: p.antes.en } : null);
-            var otraVez = ultima ? '<span class="ca-otra-vez">↻ ' + (p.veces > 1 ? p.veces + "ª solicitud" : "Otra solicitud") + " · la " +
-                (ultima.accion === "aceptar" ? "aceptaste" : ultima.accion === "rechazar" ? "rechazaste" : "respondiste") +
-                (ultima.en ? " el " + esc(fechaCorta(ultima.en.slice(0, 10))) : "") + " y el emisor la volvió a pedir</span>" : "";
+            // (revisión) la rechazó aquí, el emisor la volvió a pedir y esa venció: lo último es el vencimiento, no el rechazo
+            if (p.antes && p.antes.respuesta === "plazo_vencido" && ultima && (p.antes.en || "") > (ultima.en || "")) ultima = { accion: p.antes.respuesta, en: p.antes.en };
+            // 4-dic-2026 (pase 49, plazo vencido): si la anterior venció sin respuesta se dice su último día (antes.limite, día de
+            // México; antes.en va en UTC y daría el día siguiente)
+            var vencio = ultima && ultima.accion === "plazo_vencido";
+            var otraVez = ultima ? '<span class="ca-otra-vez">↻ ' + (p.veces > 1 ? p.veces + "ª solicitud" : "Otra solicitud") + " · " +
+                (vencio ? "la anterior venció" + (p.antes.limite ? " el " + esc(fechaCorta(p.antes.limite)) : "") + " sin respuesta" :
+                 "la " + (ultima.accion === "aceptar" ? "aceptaste" : ultima.accion === "rechazar" ? "rechazaste" : "respondiste") +
+                 (ultima.en ? " el " + esc(fechaCorta(ultima.en.slice(0, 10))) : "")) + " y el emisor la volvió a pedir</span>" : "";
             return "<tr><td>" + uuidCorto(p.uuid) + (p.pruebas ? ' <span class="ca-gris">(pruebas)</span>' : "") + '<span class="ca-bloque">' + origen + "</span>" + otraVez +
                 (p.limite ? '<span class="ca-gris ca-bloque">Responde a más tardar el ' + esc(fechaCorta(p.limite)) + "</span>" : "") + "</td>" +
                 "<td class=\"fi-nombre\">" + (x ? esc(x.emisor.nombre || "") + "<small>" + esc(x.emisor.rfc || "") + "</small>"
@@ -211,7 +217,8 @@
 
     function estadoTexto(e) {
         return { en_proceso: "En proceso (el receptor debe aceptar)", sin_confirmar: "Enviada, el SAT aún no la refleja", cancelado: "Cancelada",
-                 error: "No se hizo", rechazo_receptor: "El receptor la rechazó", aceptada: "Aceptada", rechazada: "Rechazada" }[e] || e;
+                 error: "No se hizo", rechazo_receptor: "El receptor la rechazó", aceptada: "Aceptada", rechazada: "Rechazada",
+                 plazo_vencido: "Venció el plazo sin respuesta" }[e] || e;     // 4-dic-2026 (pase 49): nadie respondió a tiempo
     }
 
     // 4-dic-2026 (pase 49 Y1): «en_sat» = una solicitud del Buzón que se atendió fuera de Fiscontable y ya está cancelada en el SAT
@@ -256,10 +263,11 @@
         $("tb-hist").innerHTML = lista.length ? lista.map(function (h) {
             var que = esc(queHizo(h));
             var proceso = h.estado === "en_proceso" || h.estado === "sin_confirmar";
+            var color = h.estado === "error" || h.estado === "rechazo_receptor" ? "no" : proceso || h.estado === "plazo_vencido" ? "proc" : "si";
             return "<tr><td>" + esc(fecha(h.en)) + '<br><span class="ca-gris">' + esc(h.quien || "") + "</span></td><td>" + que + (h.pruebas ? ' <span class="ca-gris">(pruebas)</span>' : "") + "</td>" +
                 "<td>" + uuidCorto(h.uuid) + "</td><td class=\"fi-nombre\">" + esc(h.contraparte.nombre || "") + "<small>" + esc(h.contraparte.rfc || "") + "</small></td>" +
                 '<td class="xml-num">' + (h.total != null ? m(h.total) : "") + "</td>" +
-                '<td class="fi-motivo"><span class="ca-pill ca-pill--' + (h.estado === "error" || h.estado === "rechazo_receptor" ? "no" : proceso ? "proc" : "si") + '">' + esc(estadoTexto(h.estado)) + "</span>" +
+                '<td class="fi-motivo"><span class="ca-pill ca-pill--' + color + '">' + esc(estadoTexto(h.estado)) + "</span>" +
                 (h.texto ? '<span class="ca-gris ca-bloque">' + esc(h.texto) + "</span>" : "") + (h.estado_sat ? '<span class="ca-gris ca-bloque">SAT: ' + esc(h.estado_sat) + "</span>" : "") + "</td>" +
                 '<td class="ca-acciones">' + (proceso && !h.pruebas ? '<button type="button" class="xml-btn" data-revisar="' + h.id + '">Revisar en el SAT</button>' : "") +
                 (h.hay_acuse ? '<button type="button" class="xml-enlace" data-acuse="' + h.id + '">Acuse</button>' : "") + "</td></tr>";
