@@ -3910,6 +3910,7 @@
         pintarLateral();
         prepararBloqueo(p);
         vigilarChipEmpresa();
+        nombreCelular();
         pintarVerComo(p);
         vigilarSoloConsulta();
         pintarAmbiente(p);
@@ -4430,32 +4431,146 @@
         });
     }
 
-    /* ------------------------------------------------- selector de empresa repetido en los módulos (G-02)
-       Varios módulos traen su recuadro «Empresa · RFC». Si muestra la misma empresa que la barra, se vuelve un enlace
-       discreto «Otro contribuyente ▾» (el menú del módulo sigue igual); si el módulo trabaja con otra, se queda visible. */
-    var chipVigilado = false, chipCambiando = false;
-    function revisarChipEmpresa() {
+    /* ------------------------------------------------- «Cambiar empresa ▾» de los módulos (G-02; pase 49 D1)
+       4-dic-2026 (el dueño eligió la opción A del tema 1): una sola forma en todos los módulos. El selector propio de cada
+       módulo (su recuadro «Empresa · RFC», o el de comun/cambiar-empresa.js donde no tenía uno) se vuelve SIEMPRE el enlace
+       verde «Cambiar empresa ▾» al final de la fila del título; en el celular lleva el nombre de la empresa con la que trabaja
+       (la barra ahí solo enseña el edificio). Si el módulo trabaja con otra que no es la de la barra, debajo del título sale la
+       franja fija «Trabajando con <b>Nombre</b> · RFC. No es tu empresa activa. Volver a <activa>». «Volver» usa el propio
+       menú del módulo (el renglón de la empresa activa), así cada módulo regresa con su lógica de siempre. Al abrir el menú se
+       le pone arriba un buscador (nombre o RFC). Antes (G-02) el enlace solo salía con la misma empresa; con otra se veía el
+       recuadro, que repetía la empresa como un segundo selector. */
+    var chipVigilado = null, chipCambiando = false;
+    function partesChip() {
         var et = document.getElementById("empresa-etiqueta"), ti = document.getElementById("empresa-titulo");
-        if (!et || !ti || chipCambiando) return;
-        var boton = et.closest(".ctx-campo"); if (!boton) return;
-        var activa = perfilActual && perfilActual.empresa_activa && perfilActual.empresa_activa.rfc;
-        var m = /Empresa · ([A-ZÑ&0-9]{12,13})/.exec(et.textContent || "");
-        if (!m) return;                                           // vacío o ya convertido por el propio módulo
+        var boton = et && et.closest(".ctx-campo");
+        if (!boton || !ti) return null;
+        var caja = boton.parentElement, lista = caja ? caja.querySelector(".xml-menu__lista") : null;
+        return { et: et, ti: ti, boton: boton, caja: caja, lista: lista };
+    }
+    function franjaOtra(c, rfc, nombre, activa) {
+        var cabeza = c.caja.closest(".fc-cabeza, .mod-cabeza, .xml-cabeza, .vi-cabeza") || c.caja.parentElement;
+        var f = document.getElementById("fc-otra");
+        var oculto = c.caja.hidden || !!c.caja.closest("[hidden]") || getComputedStyle(c.caja).visibility === "hidden";
+        if (!rfc || oculto) { if (f) f.hidden = true; return; }       // en «Todas mis empresas» no sale
+        if (!f) {
+            f = document.createElement("div");
+            f.id = "fc-otra"; f.className = "fc-otra"; f.setAttribute("role", "status");
+        }
+        if (f.previousElementSibling !== cabeza && cabeza && cabeza.parentNode) cabeza.parentNode.insertBefore(f, cabeza.nextSibling);
+        var nomActiva = activa.alias || activa.nombre || activa.rfc;
+        f.innerHTML = "<span>Trabajando con <b>" + esc(nombre || rfc) + "</b>" + (nombre && nombre !== rfc ? " · " + esc(rfc) : "") +
+            ". No es tu empresa activa.</span>" +
+            '<button type="button" class="fc-otra__volver" data-volver="' + esc(activa.rfc) + '">Volver a ' + esc(nomActiva) + "</button>";
+        f.hidden = false;
+    }
+    function volverActiva(rfc) {
+        var c = partesChip();
+        if (!c) return;
+        if (typeof c.caja.fcVolver === "function") { c.caja.fcVolver(rfc); return; }
+        var lista = c.lista;
+        if (lista && lista.hidden) c.boton.click();          // el módulo pinta su menú al abrirlo
+        var intentos = 0;
+        (function buscar() {
+            var b = lista && lista.querySelector('[data-rfc="' + rfc + '"], [data-empresa="' + rfc + '"]');
+            if (b) { b.classList.remove("xml-activa"); b.click(); if (lista) lista.hidden = true; return; }
+            if (++intentos < 30) { setTimeout(buscar, 80); return; }
+            if (lista) lista.hidden = true;
+            elegirEmpresa(rfc);                              // sin renglón en su menú: la barra avisa y el módulo se mueve solo
+        })();
+    }
+    function buscadorChip(lista) {
+        if (!lista || lista.querySelector(".fc-ce__buscar")) return;
+        var items = lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]");
+        if (items.length < 2) return;
+        var q = document.createElement("input");
+        q.type = "search"; q.className = "fc-ce__buscar"; q.placeholder = "Buscar por nombre o RFC…"; q.setAttribute("autocomplete", "off");
+        q.setAttribute("aria-label", "Buscar empresa");
+        lista.insertBefore(q, lista.firstChild);
+        var nada = document.createElement("p"); nada.className = "fc-ce__nada"; nada.textContent = "Ninguna coincide."; nada.hidden = true;
+        q.insertAdjacentElement("afterend", nada);
+        var limpio = function (t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+        q.addEventListener("click", function (e) { e.stopPropagation(); });
+        q.addEventListener("input", function () {
+            var t = limpio(q.value.trim()), hay = 0;
+            lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]").forEach(function (b) {
+                var fila = b.closest(".xml-otra__fila") || b, si = !t || limpio(b.textContent).indexOf(t) !== -1;
+                fila.classList.toggle("fc-ce__oculto", !si);
+                if (si) hay++;
+            });
+            nada.hidden = !!hay;
+        });
+        if (window.innerWidth > 700) setTimeout(function () { try { q.focus(); } catch (e) { /* nada */ } }, 0);
+    }
+    function revisarChipEmpresa() {
+        var c = partesChip();
+        if (!c || chipCambiando) return;
+        var m = /Empresa · ([A-ZÑ&0-9]{12,13})/.exec(c.et.textContent || "");
+        var activa = perfilActual && perfilActual.empresa_activa;
+        if (!m) {                                                  // ya convertido, o el módulo todavía no tiene empresa
+            // (revisión D1) el módulo escribió algo sin RFC («Empresa», «Elegir empresa»): ya no trabaja con la de antes; la franja
+            // no puede seguir diciendo esa empresa
+            if ((c.et.textContent || "").trim()) {
+                delete c.boton.dataset.fcRfc; delete c.boton.dataset.fcNombre;
+                var f0 = document.getElementById("fc-otra"); if (f0) f0.hidden = true;
+                return;
+            }
+            if (c.boton.dataset.fcRfc && activa) {
+                var otro = c.boton.dataset.fcRfc !== activa.rfc;
+                franjaOtra(c, otro ? c.boton.dataset.fcRfc : null, c.boton.dataset.fcNombre, activa);
+            }
+            return;
+        }
         chipCambiando = true;
-        var mismo = !!activa && m[1] === activa;
-        boton.classList.toggle("ctx-campo--discreto", mismo);
-        if (mismo) { et.textContent = ""; ti.textContent = "Cambiar empresa"; }
+        var rfc = m[1];
+        var marca = c.ti.querySelector(".ctx-marca");
+        var nombre = (c.ti.textContent.replace(marca ? marca.textContent : "", "") || "").trim() || rfc;
+        c.boton.classList.add("ctx-campo--discreto");
+        c.boton.classList.remove("ctx-campo--vacio");
+        if (c.caja) c.caja.classList.add("fc-ce");
+        c.boton.dataset.fcRfc = rfc; c.boton.dataset.fcNombre = nombre;
+        c.boton.title = "Cambiar empresa (ahora: " + nombre + " · " + rfc + ")";
+        c.et.textContent = "";
+        c.ti.innerHTML = '<span class="fc-ce__txt">Cambiar empresa</span><span class="fc-ce__nombre">' + esc(nombre) + "</span>";
+        franjaOtra(c, activa && rfc !== activa.rfc ? rfc : null, nombre, activa || {});
         chipCambiando = false;
     }
     function vigilarChipEmpresa() {
         revisarChipEmpresa();
-        if (chipVigilado) return;
-        var et = document.getElementById("empresa-etiqueta");
-        if (!et) return;
-        chipVigilado = true;
-        new MutationObserver(function () { setTimeout(revisarChipEmpresa, 0); }).observe(et, { childList: true, characterData: true, subtree: true });
-        window.addEventListener("fiscontable:empresa", function () { setTimeout(revisarChipEmpresa, 50); });
+        var c = partesChip();
+        if (!c || chipVigilado === c.et) return;
+        chipVigilado = c.et;
+        new MutationObserver(function () { setTimeout(revisarChipEmpresa, 0); }).observe(c.et, { childList: true, characterData: true, subtree: true });
+        if (c.lista) new MutationObserver(function () { if (!c.lista.hidden) buscadorChip(c.lista); }).observe(c.lista, { childList: true, attributes: true, attributeFilter: ["hidden"] });
     }
+    window.addEventListener("fiscontable:empresa", function () { setTimeout(revisarChipEmpresa, 50); setTimeout(nombreCelular, 50); });
+    document.addEventListener("click", function (e) {
+        var v = e.target.closest && e.target.closest(".fc-otra__volver");
+        if (v) volverActiva(v.dataset.volver);
+    });
+    /* (pase 49 D1, regla 4 del tema 1) Los módulos que solo usan la empresa de la barra (Visores, Validador) en computadora siguen
+       igual; en el celular, donde la barra solo enseña el edificio, llevan el nombre debajo del título («Beta Servicios ▾»), que
+       abre el selector de la barra. */
+    var NOMBRE_EN_CELULAR = { visores: 1, validador: 1 };
+    function nombreCelular() {
+        if (!NOMBRE_EN_CELULAR[clave] || document.getElementById("empresa-etiqueta")) return;
+        var h1 = document.querySelector("main .mod-cabeza h1, main .fc-cabeza h1");
+        if (!h1) return;
+        var e = perfilActual && perfilActual.empresa_activa, caja = document.getElementById("fc-ce-barra");
+        if (!e) { if (caja) caja.hidden = true; return; }
+        if (!caja) {
+            caja = document.createElement("span");
+            caja.id = "fc-ce-barra"; caja.className = "fc-ce fc-ce--barra";
+            caja.innerHTML = '<button type="button" class="ctx-campo ctx-campo--discreto" aria-haspopup="menu"><span class="ctx-campo__texto"><strong></strong></span>' +
+                '<span class="ctx-campo__flecha" aria-hidden="true">▾</span></button>';
+            caja.firstChild.addEventListener("click", function (ev) { ev.stopPropagation(); abrirEmpresas(); });
+            h1.insertAdjacentElement("afterend", caja);
+        }
+        caja.hidden = false;
+        caja.querySelector("strong").textContent = e.alias || e.rfc;
+        caja.firstChild.title = "Cambiar empresa (" + (e.alias || e.rfc) + " · " + e.rfc + ")";
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { if (perfilActual) nombreCelular(); });
 
     /* ------------------------------------------------- acciones del módulo (G-06)
        La columna de acciones de la derecha (.mod-acciones: SAT, Reportes, Compartir, Con este periodo) se vuelve una
@@ -6143,6 +6258,8 @@
         abrirConfiguracion: abrirConfiguracion,
         verPdf: verPdf,
         pdfEn: pdfEn,
+        // 4-dic-2026 (pase 49 D1): comun/cambiar-empresa.js avisa que ya puso su enlace (llega después de leer el perfil)
+        vigilarEmpresaModulo: function () { vigilarChipEmpresa(); },
         empresaActiva: function () {
             return perfil().then(function (p) { return p && !p._error ? (p.empresa_activa || null) : null; });
         },

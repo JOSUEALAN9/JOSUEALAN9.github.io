@@ -16,21 +16,37 @@
 <script src="/assets/js/nucleo.js?v=202612041740"></script>
 <script src="/assets/js/barra.js?v=202612041740"></script>
 
-<main class="flex-grow w-full mod-pagina mod-pagina--angosta">
+<!-- 4-dic-2026 (pase 49 D1): a todo el ancho, como Buzón y Visores, para que la fila del título quepa en una línea (antes angosta) -->
+<main class="flex-grow w-full mod-pagina">
 
-    <div class="mod-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1, opción A de los temas 1, 1b y 2): una sola fila del título. «Una empresa | Todas mis empresas»;
+         «Cambiar empresa ▾» (antes un botón en su propia línea); «⋯» (Más) junta Trámite de paso, Programar una vez y Exportar
+         guardadas (antes tres botones en otra fila); a la derecha «Contraseña | e.firma» (antes la fila «Acceso al SAT») pegado al
+         botón verde que lo usa. -->
+    <div class="mod-cabeza fc-cabeza">
         <div class="fc-titulo">
             <h1>Constancia fiscal</h1>
             <div class="fc-vista" role="tablist" aria-label="Forma de trabajar">
                 <button type="button" id="tab-individual" role="tab" aria-selected="true">Una empresa</button>
-                <button type="button" id="tab-masivo" role="tab" aria-selected="false">Todos los clientes</button>
+                <button type="button" id="tab-masivo" role="tab" aria-selected="false">Todas mis empresas</button>
             </div>
         </div>
-        <div class="mod-cabeza__acciones">
-            <button type="button" class="fc-btn" data-tramite-paso hidden title="Constancia y opinión de un RFC sin darlo de alta: no guarda la e.firma ni cuenta en tu tope">Trámite de paso</button>
-            <button type="button" class="fc-btn" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
-            <!-- 3-dic-2026 (pase 49 S2, el dueño: «todos los clientes, ZIP de todas»): las ya guardadas, en ZIP o por correo -->
-            <button type="button" class="fc-btn" data-exportar hidden title="Bajar en un ZIP o mandar por correo las constancias ya guardadas, sin pedirlas al SAT">Exportar guardadas</button>
+        <span id="pc-enlace"></span>
+        <div class="fc-cabeza__accion">
+            <div class="mod-menu fc-mas" id="cabeza-mas">
+                <button type="button" class="ui-btn ui-btn--secundario ui-btn--36 mod-menu__btn fc-mas__btn" aria-haspopup="menu" aria-expanded="false"
+                        aria-label="Más acciones" title="Más: Trámite de paso, Programar una vez, Exportar guardadas">⋯</button>
+                <div class="mod-menu__lista" role="menu" hidden>
+                    <button type="button" class="mod-accion" role="menuitem" data-tramite-paso hidden title="Constancia y opinión de un RFC sin darlo de alta: no guarda la e.firma ni cuenta en tu tope">Trámite de paso</button>
+                    <button type="button" class="mod-accion" role="menuitem" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+                    <!-- 3-dic-2026 (pase 49 S2, el dueño: «todos los clientes, ZIP de todas»): las ya guardadas, en ZIP o por correo -->
+                    <button type="button" class="mod-accion" role="menuitem" data-exportar hidden title="Bajar en un ZIP o mandar por correo las constancias ya guardadas, sin pedirlas al SAT">Exportar guardadas</button>
+                </div>
+            </div>
+            <div class="fc-cabeza__verde" id="cabeza-verde">
+                <span id="cabeza-acceso"></span>
+                <button type="button" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn fc-cabeza__btn--una" id="btn-cabeza" hidden></button>
+            </div>
         </div>
     </div>
 
@@ -99,6 +115,7 @@
 
 </main>
 
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612041740"></script>
 <script src="/assets/js/comun/paso-cliente.js?v=202612041740"></script>
 <script src="/assets/js/comun/autorizacion-efirma.js?v=202612041740"></script>
 <script src="/assets/js/comun/leer-cer.js?v=202612041740"></script>

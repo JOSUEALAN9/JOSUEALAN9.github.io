@@ -2578,3 +2578,79 @@ html.fc-incrustado .fc-reportar { display: none; }
 /* En el celular la tabla queda abajo del periodo: la etiqueta se pega a la pantalla para que se vea desde donde eliges */
 @media (max-width: 700px) { .fc-carga { position: fixed; top: auto; bottom: 84px; z-index: 60; } }
 @media (prefers-reduced-motion: reduce) { .fc-carga-barra span, .fc-carga__giro { animation: none; } .fc-carga-barra span { width: 100%; } .fc-carga--listo { animation: none; } }
+
+/* --- 4-dic-2026 (pase 49 D1, el dueño eligió la opción A de los temas 1, 1b y 2): una sola cabecera en todos los módulos ---
+   · «Cambiar empresa ▾» (.fc-ce): el mismo enlace verde, al final de la fila del título (después de las pestañas). Abre el
+     selector con buscador. La empresa vive en la barra: en computadora el módulo no repite su nombre; en el celular (la barra
+     solo enseña el edificio) el enlace lleva el nombre, debajo del título. Lo arma barra.js (empresaDelModulo) sobre el selector
+     propio de cada módulo, o comun/cambiar-empresa.js (FcEmpresa.enlace) donde el módulo no tenía uno.
+   · Con otra empresa, debajo del título, la franja fija .fc-otra: «Trabajando con … No es tu empresa activa. Volver a …».
+   · .fc-cabeza__accion: lo que va a la derecha de la fila del título; .fc-cabeza__verde junta «Contraseña | e.firma» y el
+     botón verde que lo usa: nunca se separan ni bajan de línea por su cuenta. En el celular van debajo del título, a lo ancho,
+     el selector a la izquierda y el botón ocupando el resto. */
+.fc-cabeza { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 10px 12px; }
+.fc-cabeza > .fc-titulo { min-width: 0; }
+.fc-cabeza__accion { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; flex-wrap: nowrap; max-width: 100%; }
+.fc-cabeza__accion[hidden], .fc-cabeza__verde[hidden], .fc-cabeza__accion [hidden] { display: none !important; }
+.fc-cabeza__verde { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; }
+.fc-cabeza__verde > .fc-acceso, .fc-cabeza__verde > .ui-btn { flex: none; white-space: nowrap; }
+.fc-cabeza__accion .ui-select { width: auto; min-width: 96px; }
+.fc-ce { position: relative; display: inline-flex; flex: none; }
+.fc-ce[hidden] { display: none !important; }
+.fc-ce > .ctx-campo, .fc-ce > .ctx-campo.ctx-campo--discreto { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; border: 1px solid transparent;
+    border-radius: var(--r-control, 8px); background: none; box-shadow: none; cursor: pointer; font: inherit; color: rgb(var(--ac-700)); text-align: left; }
+.fc-ce > .ctx-campo:hover { background: rgb(var(--g-100)); border-color: transparent; }
+.fc-ce .ctx-campo__texto { display: flex; min-width: 0; }
+.fc-ce .ctx-campo small { display: none; }
+.fc-ce .ctx-campo strong { font-size: var(--t-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; color: inherit; }
+.fc-ce .ctx-campo__flecha { color: rgb(var(--ac-700)); font-size: 11px; margin-left: 0; }
+.fc-ce__nombre { display: none; }
+.fc-ce .xml-menu__lista { position: absolute; left: 0; right: auto; top: calc(100% + 6px); z-index: 40; width: 340px; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto;
+    background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); border-radius: 12px; box-shadow: 0 12px 30px rgba(15,23,42,.14); padding: 6px; }
+.fc-ce .xml-menu__lista[hidden] { display: none; }
+.fc-ce .xml-menu__lista button { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 700; color: rgb(var(--g-900)); }
+.fc-ce .xml-menu__lista button span { display: block; font-weight: 500; font-size: 12px; color: rgb(var(--g-600)); }
+.fc-ce .xml-menu__lista button:hover, .fc-ce .xml-menu__lista .xml-activa { background: rgb(var(--g-100)); }
+.fc-ce .xml-menu__lista .xml-otra__grupo { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--g-600)); padding: 8px 10px 4px; }
+.fc-ce .xml-menu__lista .xml-otra__nota { font-size: 12px; color: rgb(var(--g-600)); padding: 4px 10px 8px; }
+.fc-ce .xml-menu__lista .xml-separador { height: 1px; background: rgb(var(--g-200)); margin: 6px 4px; }
+.fc-ce__buscar { display: block; width: 100%; box-sizing: border-box; height: 34px; margin: 2px 0 6px; padding: 0 10px; border: 1px solid rgb(var(--g-300)); border-radius: 8px;
+    background: rgb(var(--g-0)); font: inherit; font-size: 13px; color: rgb(var(--g-900)); }
+.fc-ce__buscar:focus { outline: 2px solid rgb(var(--ac-500)); outline-offset: 0; border-color: transparent; }
+.fc-ce__nada { font-size: 12px; color: rgb(var(--g-600)); padding: 4px 10px 8px; margin: 0; }
+.fc-ce .xml-menu__lista .fc-ce__oculto { display: none; }
+.fc-otra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; padding: 9px 14px; border: 1px solid rgb(var(--av-200)); border-radius: 12px;
+    background: rgb(var(--av-50)); color: rgb(var(--g-800)); font-size: var(--t-13); line-height: 1.45; }
+.fc-otra[hidden] { display: none !important; }
+.fc-otra b { color: rgb(var(--g-900)); }
+.fc-otra__volver { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: rgb(var(--ac-700)); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) {
+    .fc-cabeza > .fc-ce, .fc-cabeza > .ctx, .fc-titulo > .fc-ce { flex-basis: 100%; }
+    .fc-ce__txt { display: none; }
+    .fc-ce__nombre { display: inline; }
+    .fc-ce > .ctx-campo { padding-left: 0; max-width: 100%; }
+    .fc-ce .ctx-campo strong { max-width: calc(100vw - 80px); }
+    .fc-ce .xml-menu__lista { position: fixed; top: auto; left: 12px; right: 12px; width: auto; max-height: 60vh; }
+    .fc-cabeza__accion { margin-left: 0; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+    .fc-cabeza__verde { flex: 1 1 100%; min-width: 0; }
+    .fc-cabeza__verde > .ui-btn, .fc-cabeza__verde > .fc-cabeza__btn { flex: 1 1 auto; min-width: 0; }
+}
+/* (pase 49 D1) «¿Para quién?» con el enlace en la fila del título: la tarjeta de la empresa ya no se enseña (la franja .fc-otra
+   dice para quién es); solo queda lo que sí hay que hacer ahí (la autorización del titular, el alta de un RFC nuevo) */
+.pc--cabeza .pc-marco { border: 0; background: none; box-shadow: none; padding: 0; margin: 0; }
+.pc--cabeza .pc-cerrado { display: none !important; }
+@media (max-width: 640px) { .fc-cabeza__verde > .fc-cabeza__btn > .ui-btn { width: 100%; } }
+.fc-ce--barra { display: none; }
+@media (max-width: 640px) { .fc-cabeza > .fc-ce--barra:not([hidden]), .mod-cabeza > .fc-ce--barra:not([hidden]) { display: inline-flex; flex-basis: 100%; } }
+/* «Más» (⋯): las acciones secundarias de la cabecera en un menú de ícono, para que la fila del título quepa en una línea */
+.fc-mas__btn { width: 36px; padding: 0; font-size: 18px; font-weight: 800; letter-spacing: .04em; line-height: 1; }
+.fc-mas .mod-menu__lista { min-width: 220px; }
+/* (revisión del pase 49 D1) En el celular «⋯» (Constancia, Opinión) se quedaba solo en una fila entre el nombre y el verde: va a la
+   derecha del «Nombre ▾», en la misma fila; el selector y el verde siguen juntos a lo ancho debajo */
+@media (max-width: 640px) {
+    .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) { display: contents; }
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce { flex: 1 1 0; min-width: 0; }
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce .ctx-campo strong { max-width: calc(100vw - 130px); }
+    .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) > .fc-mas { flex: none; margin-left: auto; }
+}

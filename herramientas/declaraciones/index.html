@@ -16,13 +16,19 @@
 <script src="/assets/js/nucleo.js?v=202612041740"></script>
 <script src="/assets/js/barra.js?v=202612041740"></script>
 
-<main class="flex-grow w-full mod-pagina mod-pagina--angosta">
+<!-- 4-dic-2026 (pase 49 D1): a todo el ancho, como Buzón y Visores, para que la fila del título quepa en una línea (antes angosta) -->
+<main class="flex-grow w-full mod-pagina">
 
     <!-- 3-dic-2026 (pase 48 K, el dueño): «Declaraciones presentadas» (con «Declarar» a un lado se confundían). La DIOT en ceros
          se pasó a Declarar (/herramientas/declarar/); «…/declaraciones/#diot» lleva allá (declaraciones.js) -->
-    <div class="mod-cabeza"><h1>Declaraciones presentadas</h1>
-        <div class="mod-cabeza__acciones">
-            <button type="button" class="fc-btn" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+    <!-- 4-dic-2026 (pase 49 D1, opción A de los temas 1 y 1b): «Cambiar empresa ▾» en la fila del título (antes un botón en su
+         propia línea) y «Contraseña | e.firma» a la derecha de la cabecera (antes pegado a «Qué buscar», a la izquierda).
+         «Buscar y descargar» se queda al final del formulario: es la acción de llenarlo. -->
+    <div class="mod-cabeza fc-cabeza"><h1>Declaraciones presentadas</h1>
+        <span id="pc-enlace"></span>
+        <div class="fc-cabeza__accion">
+            <button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+            <div class="fc-cabeza__verde"><span id="decl-acceso"></span></div>
         </div>
     </div>
 
@@ -64,11 +70,7 @@
     <!-- Paso 3: qué buscar -->
     <section id="paso-opciones" class="ficha" hidden>
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px">
-            <!-- 3-dic-2026 (pase 48 I): «Contraseña | e.firma» junto al título, como en Descarga masiva -->
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-width:0">
-                <h2 class="ficha__titulo" style="margin:0">Qué buscar</h2>
-                <span id="decl-acceso"></span>
-            </div>
+            <h2 class="ficha__titulo" style="margin:0">Qué buscar</h2>
             <button type="button" id="btn-guardadas" class="fc-guardadas" hidden>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
                 Declaraciones guardadas <b id="n-guardadas">0</b></button>
@@ -132,6 +134,7 @@
 </main>
 
 <script src="/assets/js/comun/leer-cer.js?v=202612041740"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612041740"></script>
 <script src="/assets/js/comun/paso-cliente.js?v=202612041740"></script>
 <script src="/assets/js/comun/autorizacion-efirma.js?v=202612041740"></script>
 <script src="/assets/js/comun/documentos-guardados.js?v=202612041740"></script>

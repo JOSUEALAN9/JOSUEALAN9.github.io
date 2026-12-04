@@ -1216,7 +1216,8 @@
         ponerModo(pref.modo);
         desdeEnlace();
         // soloRfc: con contraseña y captcha (modo Portal) no hace falta su e.firma
-        PasoCliente.montar({ contenedor: "paso-cliente", alElegir: alElegir, alLimpiar: alLimpiar, soloRfc: true,
+        // 4-dic-2026 (pase 49 D1): «Cambiar empresa ▾» en la fila del título (enlace)
+        PasoCliente.montar({ contenedor: "paso-cliente", alElegir: alElegir, alLimpiar: alLimpiar, soloRfc: true, enlace: "pc-enlace",
                              alRegistrar: function () { pintarAcceso(); } });
         if (Fiscontable.url("ver")) verResultados(Fiscontable.url("ver"));
         contarAutomaticas();

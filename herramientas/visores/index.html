@@ -164,13 +164,16 @@
 
 <main class="flex-grow mod-pagina" style="max-width:none">
     <!-- 15-nov: el módulo nuevo de Visores (maqueta aprobada): una empresa, un año y cinco pestañas -->
-    <div class="vi-cabeza mod-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1): la cabecera común (.fc-cabeza): Visores ya estaba como se acordó para todos (año · Contraseña |
+         e.firma · botón verde, a la derecha de la fila del título) -->
+    <div class="vi-cabeza mod-cabeza fc-cabeza">
         <h1>Visores del SAT</h1>
-        <div class="vi-cabeza__der">
+        <div class="vi-cabeza__der fc-cabeza__accion">
             <select id="vi-anio" class="ui-select" aria-label="Año"></select>
+            <div class="fc-cabeza__verde">
             <!-- 3-dic-2026 (pase 48 I): «Contraseña | e.firma» como en Descarga masiva; «Leer ahora» usa lo elegido -->
             <span id="vn-acceso"></span>
-            <div class="vn-leer" id="vn-leer-caja">
+            <div class="vn-leer fc-cabeza__btn" id="vn-leer-caja">
                 <button type="button" class="ui-btn ui-btn--primario" id="vn-leer" aria-haspopup="menu" aria-expanded="false" title="Lee del SAT ahora, con la e.firma guardada (solo consulta)">Leer ahora ▾</button>
                 <div class="vn-leer__menu" role="menu" id="vn-leer-menu">
                     <!-- 3-dic-2026 (pase 48 I): con Contraseña, un visor a la vez (pide captcha): «Facturas y nómina» no sale -->
@@ -178,6 +181,7 @@
                     <button type="button" role="menuitem" data-leer="facturas"><b>Solo facturas</b><small>Emitidas y recibidas · varios minutos</small></button>
                     <button type="button" role="menuitem" data-leer="nomina_patron"><b>Solo nómina</b><small>Nómina del patrón · segundos</small></button>
                 </div>
+            </div>
             </div>
         </div>
     </div>

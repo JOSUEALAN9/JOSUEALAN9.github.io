@@ -22,12 +22,12 @@
         <a href="/herramientas/isn/estatal.html?i=prof" data-imp="prof">Profesiones</a>
         <a href="/herramientas/isn/estatal.html?i=alc" data-imp="alc">Alcohol</a>
     </nav>
-    <div class="xml-cabeza">
+    <div class="xml-cabeza fc-cabeza">
         <div class="fc-titulo">
             <h1>Impuesto sobre nóminas</h1>
             <div class="fc-vista isn-pestanas" role="tablist" aria-label="Forma de trabajar">
-                <button type="button" role="tab" data-vista="empresa" aria-selected="true">Por empresa</button>
-                <button type="button" role="tab" data-vista="masivo" aria-selected="false">Masivo</button>
+                <button type="button" role="tab" data-vista="empresa" aria-selected="true">Una empresa</button>
+                <button type="button" role="tab" data-vista="masivo" aria-selected="false">Todas mis empresas</button>
             </div>
         </div>
         <div class="ctx" id="ctx-empresa">
@@ -39,6 +39,14 @@
                 <div id="menu-empresa" class="xml-menu__lista xml-menu__lista--otra" hidden></div>
             </div>
             <select id="sel-anio" class="isn-anio" aria-label="Año"></select>
+        </div>
+        <!-- 4-dic-2026 (pase 49 D1, opción A del tema 2): el botón verde, arriba a la derecha en la fila del título, en las dos vistas
+             (antes «Presentar esta empresa» iba en el menú de acciones y «Presentar marcadas» a media pantalla, en la barra del masivo) -->
+        <div class="fc-cabeza__accion">
+            <div class="fc-cabeza__verde">
+                <button type="button" id="btn-presentar" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" title="Elige el mes, revisa lo que se va a enviar y confirma una sola vez">Presentar esta empresa</button>
+                <button type="button" id="mv-presentar" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" hidden>Presentar marcadas</button>
+            </div>
         </div>
     </div>
 
@@ -58,7 +66,6 @@
             <button type="button" id="mv-acuses" class="xml-btn" disabled title="Baja en un ZIP los acuses ya guardados de las marcadas, con su pago en ceros">Bajar acuses</button>
             <button type="button" id="mv-acuses-correo" class="xml-btn" disabled title="Manda por correo los acuses ya guardados de las marcadas (ZIP adjunto)">Enviar acuses</button>
             <button type="button" id="mv-revisar" class="xml-btn" title="Consulta en Tributanet si ya están presentadas (no llena ni presenta nada)">Revisar en el portal</button>
-            <button type="button" id="mv-presentar" class="xml-btn xml-btn--primario">Presentar marcadas</button>
         </div>
         <div class="xml-tabla-caja isn-tabla-caja">
             <table class="xml-tabla isn-tabla">
@@ -82,8 +89,6 @@
             <button type="button" id="btn-descargar" class="mod-accion" title="Baja de Tributanet los acuses de los meses que elijas (los que ya tienes no se vuelven a descargar)"><b>⇣</b>Descargar del portal</button>
             <p class="mod-acciones__grupo">Descargar</p>
             <button type="button" id="btn-exportar" class="mod-accion"><b>▤</b>Excel de lo calculado</button>
-            <p class="mod-acciones__grupo">Declaración</p>
-            <button type="button" id="btn-presentar" class="mod-accion" title="Elige el mes, revisa lo que se va a enviar y confirma una sola vez"><b>➤</b>Presentar esta empresa</button>
             <p id="nota-presentar" class="mod-acciones__nota" hidden>Pide el permiso "Presentar ISN" al administrador.</p>
             <input type="file" id="in-excel" accept=".xlsx" hidden>
             <input type="file" id="in-acuses" accept=".pdf" multiple hidden>

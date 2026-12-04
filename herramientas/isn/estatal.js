@@ -65,6 +65,8 @@
         var perfil = await Fiscontable.perfil();
         E.puedePresentar = !!(perfil && (perfil.modulos_permitidos || []).indexOf("isn_presentar") !== -1);
         $("btn-presentar").disabled = !E.puedePresentar;
+        // 4-dic-2026 (revisión del pase 49 D1): el botón ya está en la cabeza y la nota del permiso en el menú: el porqué, en el botón
+        if (!E.puedePresentar) $("btn-presentar").title = $("nota-presentar").textContent;
         $("nota-presentar").hidden = E.puedePresentar;
         await Promise.all([cargarEmpresas(), window.EstObligaciones ? EstObligaciones.cargar() : null]);
         var q = new URLSearchParams(location.search);
@@ -414,6 +416,11 @@
         $("vista-empresa").hidden = v === "masivo";
         if (!inicio) candadoObligacion();
         $("ctx-empresa").style.visibility = v === "masivo" ? "hidden" : "";
+        // 4-dic-2026 (pase 49 D1): un botón verde por vista, en el mismo sitio (la fila del título); en «Todas mis empresas» no
+        // sale «Cambiar empresa» (ni la franja de otra empresa)
+        $("btn-presentar").hidden = v === "masivo";
+        $("mv-presentar").hidden = v !== "masivo";
+        if (Fiscontable.vigilarEmpresaModulo) Fiscontable.vigilarEmpresaModulo();
         if (!inicio) aviso("");
         if (v === "masivo") {
             if (!E.mvListo) { var ma = mesAnterior(); opcionesAnios($("mv-anio"), ma.anio); opcionesMeses($("mv-mes"), ma.mes); E.mvListo = true; }

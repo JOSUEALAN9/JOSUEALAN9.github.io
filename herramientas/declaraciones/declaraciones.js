@@ -794,6 +794,7 @@
         if (!(await Fiscontable.exigirModulo("declaraciones"))) return;
         paso = PasoCliente.montar({
             contenedor: "paso-cliente",
+            enlace: "pc-enlace",            // 4-dic-2026 (pase 49 D1): «Cambiar empresa ▾» en la fila del título
             alElegir: alElegir,
             alLimpiar: alLimpiar
         });

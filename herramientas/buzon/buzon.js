@@ -60,7 +60,13 @@
         var con = E.panel.empresas.filter(function (e) { return e.efirma; });
         E.rfc = (activa && E.panel.empresas.some(function (e) { return e.rfc === activa.rfc; })) ? activa.rfc : (con[0] || E.panel.empresas[0] || {}).rfc || null;
         var h = location.hash.replace("#", "");
-        if (h.indexOf("empresa=") === 0) { E.rfc = decodeURIComponent(h.slice(8)); verVista("empresa"); }
+        // 4-dic-2026 (revisión del pase 49 D1): #empresa=… solo si es una de las empresas que esta persona ve en el Buzón (si no, la
+        // franja «Trabajando con…» diría un RFC ajeno); si no, la de siempre
+        if (h.indexOf("empresa=") === 0) {
+            var deHash = decodeURIComponent(h.slice(8)).toUpperCase();
+            if (E.panel.empresas.some(function (e) { return e.rfc === deHash; })) E.rfc = deHash;
+            verVista("empresa");
+        }
         else if (h === "todas" || !activa || E.rfc !== activa.rfc) verVista("todas");
         else verVista("empresa");                 // M-07: entra directo en la empresa de la barra de arriba
         if (E.panel.trabajo && E.panel.trabajo.estado === "procesando") vigilarTrabajo(E.panel.trabajo.job_id);
@@ -81,11 +87,21 @@
         if (E.panel.es_admin) cargarDiagnosticos();
     }
 
+    // 4-dic-2026 (pase 49 D1): en «Todas mis empresas» no salen «Cambiar empresa» ni «Contraseña | e.firma» (la tabla trae sus
+    // casillas); el botón verde es el mismo sitio en las dos vistas: «Revisar ahora» o «Revisar ahora (3)» con las marcadas
+    function cabezaVista(v) {
+        if (E.sel) E.sel.mostrar(v === "empresa");
+        if (E.acceso) E.acceso.el.hidden = v !== "empresa";
+        $("btn-revisar-una").hidden = v !== "empresa";
+        $("btn-revisar").hidden = v !== "todas";
+    }
+
     function verVista(v) {
         E.vista = v;
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.vista === v ? "true" : "false"); });
         $("vista-todas").hidden = v !== "todas";
         $("vista-empresa").hidden = v !== "empresa";
+        cabezaVista(v);
         try { history.replaceState(null, "", v === "empresa" && E.rfc ? "#empresa=" + encodeURIComponent(E.rfc) : location.pathname); } catch (e) { /* */ }
         if (v === "empresa") cargarEmpresa();
     }
@@ -225,17 +241,23 @@
     }
 
     // ------------------------------------------------------------------ por empresa
+    // 4-dic-2026 (pase 49 D1): ya no hay lista propia (repetía la empresa de la barra): «Cambiar empresa ▾» en la fila del título
+    // (comun/cambiar-empresa.js), solo para este trabajo; si no es la de la barra, barra.js pone la franja «Trabajando con…»
     function pintarSelectorEmpresa() {
-        $("empresa").innerHTML = E.panel.empresas.map(function (e) {
-            var marcas = (e.pendientes ? " · " + e.pendientes + " pendiente(s)" : "") + (e.nuevos ? " · " + e.nuevos + " nuevo(s)" : "");
-            return '<option value="' + esc(e.rfc) + '"' + (e.rfc === E.rfc ? " selected" : "") + ">" + esc((e.alias || e.rfc) + " — " + e.rfc + marcas) + "</option>";
-        }).join("");
+        if (!E.sel || !E.rfc) return;
+        var e = E.panel.empresas.filter(function (x) { return x.rfc === E.rfc; })[0] || {};
+        E.sel.poner(E.rfc, e.alias || E.rfc);
     }
 
     async function cargarEmpresa() {
         if (!E.rfc) { $("contenido").innerHTML = '<p class="bz-vacio">Agrega empresas en Mis clientes.</p>'; return; }
-        $("empresa").value = E.rfc;
-        try { E.detalle = await api("/api/buzon/empresas/" + encodeURIComponent(E.rfc)); } catch (e) { aviso(esc(e.message), "error"); return; }
+        pintarSelectorEmpresa();
+        // (revisión del pase 49 D1) si mientras contesta se cambió de empresa, lo que llegue tarde no pinta otra empresa debajo de
+        // la franja (ni deja sus folios para la que está a la vista)
+        var pedida = E.rfc, detalle;
+        try { detalle = await api("/api/buzon/empresas/" + encodeURIComponent(pedida)); } catch (e) { if (pedida === E.rfc) aviso(esc(e.message), "error"); return; }
+        if (pedida !== E.rfc || E.vista !== "empresa") return;
+        E.detalle = detalle;
         var e = E.detalle.empresa || {};
         $("empresa-estado").innerHTML = estadoRevision(e);
         // 3-dic-2026 (pase 48 I): sin e.firma guardada, Contraseña (sin error); todas las del Buzón están dadas de alta. Solo al
@@ -755,12 +777,20 @@
         // resultado de una revisión YA TERMINADA se quita al cambiar de empresa (selector de aquí, barra de arriba y «Abrir» de la
         // tabla); mientras una sigue en curso, se queda a la vista
         function soltarProgreso() { if (!E.trabajo) $("progreso").hidden = true; }
-        $("empresa").addEventListener("change", function () {
-            soltarProgreso();
-            E.rfc = this.value; E.abierto = null;
-            try { Fiscontable.elegirEmpresa(E.rfc); } catch (e) { /* */ }
-            verVista("empresa");
+        if (window.FcEmpresa) E.sel = FcEmpresa.enlace({
+            lugar: $("buzon-empresa"),
+            // (revisión D1) con lo pendiente y lo nuevo de cada una, como decía la lista de antes
+            lista: async function () { return ((E.panel && E.panel.empresas) || []).map(function (x) {
+                return { rfc: x.rfc, alias: x.alias || x.rfc, nota: [x.pendientes ? x.pendientes + " pendiente(s)" : "", x.nuevos ? x.nuevos + " nuevo(s)" : ""].filter(Boolean).join(" · ") };
+            }); },
+            alElegir: function (c) {
+                if (!c || !c.rfc || c.rfc === E.rfc) return;
+                soltarProgreso();
+                E.rfc = c.rfc; E.abierto = null; E.seccion = "comunicados";
+                verVista("empresa");
+            }
         });
+        cabezaVista(E.vista);            // (sin verVista: no se toca el #empresa=… de la dirección antes de arrancar)
         window.addEventListener("fiscontable:empresa", function (ev) {
             if (ev.detail && ev.detail.rfc && ev.detail.rfc !== E.rfc && E.panel && E.panel.empresas.some(function (x) { return x.rfc === ev.detail.rfc; })) {
                 soltarProgreso();

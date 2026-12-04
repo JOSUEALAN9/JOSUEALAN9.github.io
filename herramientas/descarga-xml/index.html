@@ -22,9 +22,12 @@
 
   <div class="dm-formulario">
     <!-- Cabecera: título y el acceso a las solicitudes (panel lateral) -->
-    <div class="dm-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1, opción A del tema 1): «Cambiar empresa ▾» en la fila del título (antes un botón en su propia
+         línea, arriba del paso). «Solicitar descarga» se queda al final del formulario: es la acción de llenarlo. -->
+    <div class="dm-cabeza fc-cabeza">
         <h1>Descarga masiva</h1>
-        <div class="dm-cabeza__acciones">
+        <span id="pc-enlace"></span>
+        <div class="dm-cabeza__acciones fc-cabeza__accion">
             <!-- 25-nov-2026 (el dueño: «roba mucho espacio, podría quedarse como un botón, o similar a descargar excel»): la revisión
                  de un mes contra la lista del SAT es un botón con menú, como «Descargar Excel ▾»; el resultado sale en un aviso corto -->
             <div class="mod-menu dm-revisar-menu" id="revisar-caja" hidden>
@@ -302,6 +305,7 @@
 <div id="aviso-flotante" class="dm-toast" hidden></div>
 
 <script src="/assets/js/comun/leer-cer.js?v=202612041740"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612041740"></script>
 <script src="/assets/js/comun/paso-cliente.js?v=202612041740"></script>
 <script src="/assets/js/comun/autorizacion-efirma.js?v=202612041740"></script>
 <script src="/assets/js/comun/tabla.js?v=202612041740"></script>

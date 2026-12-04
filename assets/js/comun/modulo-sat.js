@@ -139,16 +139,29 @@
     /* ============================== MODO INDIVIDUAL — paso 2 */
 
     function pintarPaso2(html) {
+        verdeCabeza(null);                                       // (pase 49 D1) cada vista pone su botón verde, si lleva
         var caja = $("paso-dos");
         caja.innerHTML = html;
         caja.hidden = !html;
-        var lugar = caja.querySelector("[data-acceso-sat]");     // 3-dic-2026 (pase 48 I): el selector va junto al título del paso
-        if (lugar && acceso) lugar.replaceWith(acceso.el);
     }
 
-    /* 3-dic-2026 (pase 48 I): «Acceso al SAT» con «Contraseña | e.firma», arriba del paso (como en Descarga masiva) */
-    function filaAcceso() {
-        return acceso ? '<div class="fc-fila-titulo"><h2 class="ficha__titulo">Acceso al SAT</h2><span data-acceso-sat></span></div>' : "";
+    /* 4-dic-2026 (pase 49 D1, el dueño eligió la opción A de los temas 1b y 2): «Contraseña | e.firma» y el botón verde suben de la
+       caja del trámite a la fila del título, a la derecha y juntos (antes, la fila propia «Acceso al SAT» arriba del paso y el
+       botón dentro de la tarjeta). El verde es «Solicitar nueva al SAT» con la del mes a la vista o «Solicitar … al SAT» con la
+       e.firma guardada; los formularios (e.firma a mano, contraseña) dejan su botón al final, como el pie de una ventana. El botón
+       de la cabeza se cambia por uno nuevo en cada vista (sin escuchas viejas) y toma el id que la vista ya usaba. */
+    function filaAcceso() { return ""; }
+    function verdeCabeza(id, texto, titulo) {
+        var viejo = document.querySelector("#cabeza-verde .fc-cabeza__btn--una");
+        if (!viejo) return null;
+        var b = viejo.cloneNode(false);
+        b.id = id || "btn-cabeza";
+        b.textContent = texto || "";
+        b.title = titulo || "";
+        b.hidden = !id;
+        b.disabled = false;
+        viejo.replaceWith(b);
+        return b;
     }
     function conCiec() { return acceso ? acceso.valor() === "ciec" && puedeCiec() : false; }
     // La vista que toca con lo elegido (sin documento guardado a la vista)
@@ -339,13 +352,14 @@
             icono: "documento", tono: contradice ? tonoSentido(rev.resultado) : tono,
             titulo: contradice ? "Revisada en el SAT el " + fechaLarga(rev.revisada_en) + " · " + rev.resultado : titulo + (res ? " · " + res : ""),
             detalle: detalle + (estado.cache.expira_en ? "Se conserva hasta el " + fechaLarga(estado.cache.expira_en) + "." : ""),
+            // (pase 49 D1) «Solicitar nueva al SAT» es el botón verde de la cabeza: aquí ya no va (un solo verde por pantalla)
             acciones: (contradice
-                ? [{ id: "btn-nueva", texto: "Solicitar nueva al SAT", primario: true }, { id: "btn-ver-cache", texto: "Ver la guardada" },
-                   { id: "btn-cache", texto: "Descargar" }, { id: "btn-enviar-cache", texto: "Enviar por correo" }]
-                : [{ id: "btn-ver-cache", texto: "Ver", primario: true }, { id: "btn-cache", texto: "Descargar" },
-                   { id: "btn-enviar-cache", texto: "Enviar por correo" }, { id: "btn-nueva", texto: "Solicitar nueva al SAT" }])
+                ? [{ id: "btn-ver-cache", texto: "Ver la guardada" }, { id: "btn-cache", texto: "Descargar" }, { id: "btn-enviar-cache", texto: "Enviar por correo" }]
+                : [{ id: "btn-ver-cache", texto: "Ver" }, { id: "btn-cache", texto: "Descargar" }, { id: "btn-enviar-cache", texto: "Enviar por correo" }])
                 .concat(ant ? [{ id: "btn-anterior", texto: "La anterior (" + fechaLarga(ant.generado_en) + (ant.resultado ? " · " + ant.resultado : "") + ")" }] : [])
         }));
+        // corto («Solicitar nueva», como en la propuesta para el celular) para que la fila del título quepa a 1280 con el menú lateral
+        verdeCabeza("btn-nueva", "Solicitar nueva", "Solicitar nueva al SAT, con lo elegido en «Contraseña | e.firma»");
         if (ant) $("btn-anterior").addEventListener("click", function () {
             Fiscontable.verPdf(API + "/api/documentos/anterior?rfc=" + encodeURIComponent(elegido.rfc) + "&tipo=" + MODULO.tipo,
                 { titulo: MODULO.nombre.charAt(0).toUpperCase() + MODULO.nombre.slice(1) + " anterior · " + elegido.rfc,
@@ -394,8 +408,10 @@
             icono: "documento", tono: rev ? tonoSentido(rev.resultado) : "",
             titulo: rev ? MODULO.nombre + " " + rev.resultado.toLowerCase() + " · " + fechaCorta(rev.revisada_en) : "Sin " + MODULO.nombre.toLowerCase() + " del mes",
             detalle: rev ? "Revisada en el SAT; sin PDF guardado." : "Se pide al SAT con la e.firma guardada.",
-            acciones: [{ id: "btn-generar", texto: "Solicitar " + MODULO.nombre + " al SAT", primario: true }]
+            acciones: []
         }));
+        // (pase 49 D1) en la cabeza: «Generar» si aún no hay la del mes (la propuesta del tema 2)
+        verdeCabeza("btn-generar", "Generar", "Solicitar " + MODULO.nombre + " al SAT con la e.firma guardada");
         $("btn-generar").addEventListener("click", generarConEfirmaGuardada);
     }
 
@@ -427,6 +443,7 @@
 
     function vistaCiec() {
         var guardada = !!(estado && estado.ciec);
+        var enCabeza = !!document.querySelector("#cabeza-verde .fc-cabeza__btn--una");
         ciecInfo = { rfc: elegido ? elegido.rfc : "", rechazada: null, puedeGuardar: false };
         marcar("ciec", "ciec");
         pintarPaso2(filaAcceso() +
@@ -449,8 +466,14 @@
                 '<label class="interruptor"><input type="checkbox" id="chk-adicional-ciec">' +
                 "<span><strong>Traer también la " + esc(MODULO.adicional) + "</strong>" +
                 "<span>En la misma sesión del SAT.</span></span></label>" : "") +
-              '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>" +
+              (enCabeza ? "" : '<button type="button" class="boton-principal" id="btn-generar-ciec">Solicitar ' + esc(MODULO.nombre) + " al SAT</button>") +
             "</div>");
+        // 4-dic-2026 (revisión del pase 49 D1): con Contraseña el verde también va en la cabeza, junto a «Contraseña | e.firma» (antes
+        // bajaba al final de la tarjeta y la cabeza se quedaba sin verde solo con este selector). Mismo texto que con la e.firma:
+        // «Solicitar nueva» si ya hay la del mes, «Generar» si no. Enter en la contraseña también la pide.
+        if (enCabeza) verdeCabeza("btn-generar-ciec", estado && estado.cache ? "Solicitar nueva" : "Generar",
+            "Solicitar " + MODULO.nombre + " al SAT con la contraseña (pide captcha)");
+        if ($("ciec")) $("ciec").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); generarConCiec(); } });
         if ($("btn-ciec-otra")) $("btn-ciec-otra").addEventListener("click", function () {
             escribirCiec(true); $("ciec").focus();
         });
@@ -481,6 +504,8 @@
         var guardar = !!escrita && $("caja-guardar-ciec") && !$("caja-guardar-ciec").hidden && $("chk-guardar-ciec").checked;
         var adicional = $("chk-adicional-ciec") ? $("chk-adicional-ciec").checked : false;
         var boton = $("btn-generar-ciec");
+        if (!boton || boton.disabled) return;                // (revisión D1) Enter dos veces no arranca dos trámites
+        var textoBoton = boton.textContent;
         boton.disabled = true; boton.textContent = "Arrancando…";
         var sigue = function () { return !!(elegido && elegido.rfc === quien.rfc); };
         if (acceso) acceso.usado();                          // (M2) esta empresa recuerda «Contraseña»
@@ -501,7 +526,7 @@
             Fiscontable.refrescarDescargas();
         } catch (e) {
             var msj = (e && e.message) || await leerError(null);
-            if (sigue()) { alerta("error", msj); boton.disabled = false; boton.textContent = "Solicitar " + MODULO.nombre + " al SAT"; }
+            if (sigue()) { alerta("error", msj); boton.disabled = false; boton.textContent = textoBoton; }
             else avisoOtra({ rfc: quien.rfc, nombre: quien.alias || quien.rfc }, false, "No se pudo pedir la " + MODULO.nombre + " de " + (quien.alias || quien.rfc) + ": " + msj);
         }
     }
@@ -1394,6 +1419,7 @@
                 }
             });
             cuerpo.querySelector("#btn-masivo-clientes").addEventListener("click", lanzarDesdeClientes);
+            cabezaSegunPestana($("panel-masivo").hidden ? "individual" : "masivo");     // (pase 49 D1) el verde, a la cabeza
         }
         var vis = visiblesClientes();
         cuerpo.querySelector(".msat-cli__lista").innerHTML = vis.length ? vis.map(function (c) {
@@ -1555,8 +1581,34 @@
             $("tab-" + m).setAttribute("aria-selected", String(esta));
             $("panel-" + m).hidden = !esta;
         });
+        cabezaSegunPestana(modo);
         Fiscontable.url({ modo: modo === "masivo" ? "masivo" : null });     // con F5 se queda en la misma pestaña
         sinAlerta();
+    }
+
+    /* (pase 49 D1) En «Todas mis empresas» no salen «Cambiar empresa» ni «Contraseña | e.firma» (la lista trae sus casillas) y el
+       botón verde es «Generar N …» de la lista de clientes, en el mismo sitio de la cabeza */
+    function cabezaSegunPestana(modo) {
+        var masivo = modo === "masivo", verde = $("cabeza-verde");
+        var enlace = paso && paso.enlace ? paso.enlace() : null;
+        if (enlace) enlace.mostrar(!masivo);
+        if (acceso) acceso.el.hidden = masivo;
+        var una = verde && verde.querySelector(".fc-cabeza__btn--una");
+        if (una) una.style.display = masivo ? "none" : "";
+        var bm = $("btn-masivo-clientes");
+        if (bm && verde && bm.parentNode !== verde) { bm.classList.add("ui-btn--36", "fc-cabeza__btn"); verde.appendChild(bm); }
+        if (bm) bm.hidden = !masivo;
+    }
+    function prepararCabeza() {
+        if (acceso && $("cabeza-acceso")) $("cabeza-acceso").replaceWith(acceso.el);
+        var mas = $("cabeza-mas");
+        if (!mas) return;
+        var btn = mas.querySelector(".mod-menu__btn"), lista = mas.querySelector(".mod-menu__lista");
+        var cerrar = function () { lista.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+        btn.addEventListener("click", function (e) { e.stopPropagation(); lista.hidden = !lista.hidden; btn.setAttribute("aria-expanded", String(!lista.hidden)); });
+        lista.addEventListener("click", function (e) { if (e.target.closest("button")) cerrar(); });
+        document.addEventListener("click", function (e) { if (!mas.contains(e.target)) cerrar(); });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrar(); });
     }
 
     /* ================================================= arranque */
@@ -1575,11 +1627,14 @@
         var bExp = document.querySelector("[data-exportar]");
         if (bExp) { bExp.hidden = false; bExp.addEventListener("click", abrirExportar); }
 
+        prepararCabeza();
         paso = PasoCliente.montar({
             contenedor: "paso-cliente",
+            enlace: "pc-enlace",             // (pase 49 D1) «Cambiar empresa ▾» en la fila del título
             alElegir: alElegirCliente,
             alLimpiar: alLimpiarCliente
         });
+        cabezaSegunPestana(Fiscontable.url("modo") === "masivo" ? "masivo" : "individual");
         retomarEnCurso();            // 24-nov-2026: lo que sigue en proceso al volver a la página, con su empresa
 
         prepararDropzone();

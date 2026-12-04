@@ -59,7 +59,10 @@
             <div class="fa-cinta__txt"><small>Emitiendo como</small><b id="cinta-nombre">—</b><span id="cinta-datos"></span></div>
             <label class="fa-cinta__lugar" id="cinta-lugar" hidden><small>Expide en</small><select id="c-lugar" aria-label="Lugar de expedición"></select></label>
             <span class="fa-cinta__folio" id="cinta-folio"></span>
-            <button type="button" id="btn-cambiar-emisor" class="fa-btn fa-btn--suave fa-btn--chico">Cambiar empresa</button>
+            <!-- 4-dic-2026 (pase 49 D1, opción A del tema 1): el mismo enlace «Cambiar empresa ▾» de todos los módulos. Aquí sí cambia
+                 la empresa de la barra (se emite con sus series y su sello): abre el selector de la barra, como antes. -->
+            <span class="fc-ce"><button type="button" id="btn-cambiar-emisor" class="ctx-campo ctx-campo--discreto" aria-haspopup="menu">
+                <span class="ctx-campo__texto"><strong>Cambiar empresa</strong></span><span class="ctx-campo__flecha" aria-hidden="true">▾</span></button></span>
         </div>
         <div class="fa-layout">
             <div class="fa-columna">
