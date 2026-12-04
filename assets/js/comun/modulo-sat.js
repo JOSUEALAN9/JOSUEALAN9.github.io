@@ -1452,7 +1452,7 @@
     /* ======================== «Exportar guardadas (ZIP)» (3-dic-2026, pase 49 S2; backend modulos/constancias_opinion/exportar.py)
        El dueño: «todos los clientes, ZIP de todas» (docs/PLAN.md, mejoras del MVP, punto 4). Las ya guardadas, sin pedirlas al
        SAT: de todas tus empresas (las que puedes ver) o solo de la elegida arriba; «Descargar ZIP» o «Enviar por correo» (el
-       mismo ZIP; si no cabe en uno, el servidor lo reparte en varios correos). Esta pantalla no tiene filtro de mes: cada
+       mismo ZIP; desde el 4-dic, pase 49 W: si no cabe, el correo lleva un enlace que vale 7 días). Sin filtro de mes: cada
        empresa guarda una vigente. */
     var EXP = { dlg: null, info: null };
     function pluralDoc(n) { return MODULO.tipo === "csf" ? (n === 1 ? "constancia" : "constancias") : (n === 1 ? "opinión" : "opiniones"); }

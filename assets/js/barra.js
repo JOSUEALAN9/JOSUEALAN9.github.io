@@ -4118,13 +4118,13 @@
             dlgCorreo.innerHTML = '<form method="dialog" class="ui-modal__cuerpo"><h3></h3>' +
                 '<label class="fc-correo-campo">Para<input type="text" class="ui-input" name="para" placeholder="cliente@empresa.com, otro@empresa.com" required autocomplete="email"></label>' +
                 '<label class="fc-correo-campo">Mensaje (opcional)<textarea class="ui-input" name="mensaje" rows="3" maxlength="1000"></textarea></label>' +
-                '<p class="fc-correo-error" hidden></p></form><div class="ui-modal__pie">' +
+                '<p class="fc-correo-error" hidden></p></form><div class="ui-modal__cuerpo fc-correo-listo" role="status" hidden></div><div class="ui-modal__pie">' +
                 '<button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-correo="no">Cancelar</button>' +
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-correo="si">Enviar</button></div>';
             document.body.appendChild(dlgCorreo);
             dlgCorreo.addEventListener("click", async function (e) {
                 var b = e.target.closest("[data-correo]"); if (!b) return;
-                if (b.dataset.correo === "no") { dlgCorreo.close(); return; }
+                if (b.dataset.correo === "no" || b.dataset.correo === "listo") { dlgCorreo.close(); return; }
                 var f = dlgCorreo.querySelector("form"), err = dlgCorreo.querySelector(".fc-correo-error"), op = dlgCorreo._op;
                 // 22-nov-2026 (barrido de botones): con «Para» vacío solo movía el cursor, sin decir nada; ahora lo dice
                 if (!f.para.value.trim()) { err.textContent = "Escribe al menos un correo en «Para»."; err.hidden = false; f.para.focus(); return; }
@@ -4133,10 +4133,19 @@
                     var r = await fetch(API + op.ruta, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(Object.assign({}, op.datos, { para: f.para.value.trim(), mensaje: f.mensaje.value })) });
                     if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
-                    // 3-dic-2026 (pase 49 S2): si no cupo en uno, el servidor lo repartió en varios correos y aquí se dice
                     var d = {}; try { d = await r.json(); } catch (x2) { /* sin cuerpo */ }
+                    // 4-dic-2026 (pase 49 W, el dueño: «si son más megas solo un link»): si el ZIP no cupo adjunto, el correo llevó
+                    // un enlace; la ventana se queda con el aviso del servidor («El archivo pesa 23 MB: en el correo va un enlace…»)
+                    if (d && d.aviso) {
+                        var listo = dlgCorreo.querySelector(".fc-correo-listo");
+                        listo.innerHTML = bloqueEstado({ icono: "sobre", tono: "ok", titulo: "Enviado a " + f.para.value.trim(), detalle: d.aviso });
+                        listo.hidden = false; f.hidden = true;
+                        dlgCorreo.querySelector('[data-correo="no"]').hidden = true;
+                        b.textContent = "Listo"; b.dataset.correo = "listo";
+                        return;
+                    }
                     dlgCorreo.close();
-                    brindis("Enviado a " + esc(f.para.value.trim()) + (d && d.correos > 1 ? " en " + d.correos + " correos" : "") + ".");
+                    brindis("Enviado a " + esc(f.para.value.trim()) + ".");
                 } catch (x) { err.textContent = x.message; err.hidden = false; }
                 finally { b.disabled = false; }
             });
@@ -4146,6 +4155,11 @@
         var f = dlgCorreo.querySelector("form");
         f.para.value = o.para || ""; f.mensaje.value = "";
         dlgCorreo.querySelector(".fc-correo-error").hidden = true;
+        // 4-dic-2026 (pase 49 W): de vuelta al formulario si la vez anterior se quedó con el aviso del enlace
+        var si = dlgCorreo.querySelector('[data-correo="si"], [data-correo="listo"]');
+        si.textContent = "Enviar"; si.dataset.correo = "si";
+        f.hidden = false; dlgCorreo.querySelector(".fc-correo-listo").hidden = true;
+        dlgCorreo.querySelector('[data-correo="no"]').hidden = false;
         dlgCorreo.showModal();
         f.para.focus();
     }

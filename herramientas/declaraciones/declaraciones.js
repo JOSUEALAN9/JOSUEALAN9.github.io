@@ -267,7 +267,7 @@
             },
             // 3-dic-2026 (pase 49 S2, el dueño: «¿se puede mandar por correo una selección de varias o solo una por una?»): las
             // marcadas o todas las filtradas, en un correo (con Documento filtrado, solo ese documento de cada una). El servidor
-            // las junta en un ZIP y, si no caben en uno, las reparte en varios correos.
+            // las junta en un ZIP; si no cabe (4-dic-2026, pase 49 W), el correo lleva un enlace para bajarlo que vale 7 días.
             enviarVarios: function (filas) {
                 var ids = [];
                 filas.forEach(function (x) { x.docs.forEach(function (a) { ids.push(a.id); }); });
