@@ -1449,6 +1449,102 @@
         }
     }
 
+    /* ======================== «Exportar guardadas (ZIP)» (3-dic-2026, pase 49 S2; backend modulos/constancias_opinion/exportar.py)
+       El dueño: «todos los clientes, ZIP de todas» (docs/PLAN.md, mejoras del MVP, punto 4). Las ya guardadas, sin pedirlas al
+       SAT: de todas tus empresas (las que puedes ver) o solo de la elegida arriba; «Descargar ZIP» o «Enviar por correo» (el
+       mismo ZIP; si no cabe en uno, el servidor lo reparte en varios correos). Esta pantalla no tiene filtro de mes: cada
+       empresa guarda una vigente. */
+    var EXP = { dlg: null, info: null };
+    function pluralDoc(n) { return MODULO.tipo === "csf" ? (n === 1 ? "constancia" : "constancias") : (n === 1 ? "opinión" : "opiniones"); }
+    function diaCorto(d) {                // «2026-12-02» → «2-dic»
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+        return m ? (+m[3]) + "-" + ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"][+m[2] - 1] : "";
+    }
+    function expQ(k) { return EXP.dlg.querySelector('[data-exp="' + k + '"]'); }
+    function expAlcance() { var r = EXP.dlg.querySelector('input[name="exp-alcance"]:checked'); return r ? r.value : "todas"; }
+    function expNota(texto, error) {
+        var n = expQ("nota");
+        n.textContent = texto || ""; n.classList.toggle("ui-ayuda--error", !!error);
+        n.style.flexBasis = texto ? "100%" : "0";          // sin nota, los dos botones caben en un renglón
+    }
+
+    function armarExportar() {
+        var d = document.createElement("dialog");
+        d.className = "fc-modal fc-modal--chica";
+        d.id = "exp-guardadas";
+        d.setAttribute("aria-labelledby", "exp-titulo");
+        d.innerHTML =
+            '<div class="fc-modal__cabeza"><div><h2 id="exp-titulo">' + esc(MODULO.tipo === "csf" ? "Constancias guardadas" : "Opiniones guardadas") + "</h2>" +
+            "<p>Las que ya tienes en Fiscontable, sin pedirlas otra vez al SAT.</p></div>" +
+            '<button type="button" class="fc-modal__cerrar" data-exp="cerrar" aria-label="Cerrar">×</button></div>' +
+            '<div class="fc-modal__cuerpo" style="display:flex;flex-direction:column;gap:16px">' +
+            '<div role="radiogroup" aria-label="De qué empresas" style="display:flex;flex-direction:column;gap:14px">' +
+            '<label class="ui-check" style="align-items:flex-start"><input type="radio" name="exp-alcance" value="todas" checked style="margin-top:2px">' +
+            '<span><b>Todas tus empresas</b><br><span class="ui-ayuda" data-exp="todas"></span></span></label>' +
+            '<label class="ui-check exp-una" data-exp="una-caja" style="align-items:flex-start"><input type="radio" name="exp-alcance" value="una" style="margin-top:2px">' +
+            '<span><b data-exp="una-nombre"></b><br><span class="ui-ayuda" data-exp="una"></span></span></label></div>' +
+            '<p class="ui-ayuda" data-exp="ejemplo" style="margin:0;overflow-wrap:anywhere"></p>' +
+            "</div>" +
+            '<div class="fc-modal__pie"><span class="ui-ayuda" data-exp="nota" role="status" style="flex:1 1 0;min-width:0;overflow-wrap:anywhere"></span>' +
+            '<button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-exp="correo">Enviar por correo</button>' +
+            '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-exp="zip">Descargar ZIP</button></div>';
+        document.body.appendChild(d);
+        EXP.dlg = d;
+        d.addEventListener("click", function (e) { if (e.target.closest('[data-exp="cerrar"]') || e.target === d) d.close(); });
+        d.addEventListener("change", function () { expNota(""); });
+        expQ("zip").addEventListener("click", bajarExportar);
+        expQ("correo").addEventListener("click", function () {
+            var una = expAlcance() === "una" && EXP.info && EXP.info.una, n = una ? 1 : (EXP.info ? EXP.info.empresas : 0);
+            Fiscontable.enviarCorreo({
+                titulo: una ? "Enviar " + MODULO.nombre.toLowerCase() + " de " + (una.alias || una.rfc) : "Enviar " + n + " " + pluralDoc(n) + " en ZIP",
+                ruta: "/api/" + MODULO.slug + "/exportar/enviar",
+                datos: una ? { alcance: "una", rfc: una.rfc } : { alcance: "todas" } });
+        });
+    }
+
+    async function abrirExportar() {
+        if (!EXP.dlg) armarExportar();
+        var d = EXP.dlg, rfc = elegido && elegido.rfc;
+        expNota("Revisando lo guardado…");
+        expQ("todas").textContent = ""; expQ("ejemplo").textContent = "";
+        expQ("una-caja").style.display = "none";
+        expQ("zip").disabled = expQ("correo").disabled = true;
+        d.querySelector('input[value="todas"]').checked = true;
+        if (!d.open) d.showModal();
+        try {
+            var r = await fetch(API + "/api/" + MODULO.slug + "/exportar" + (rfc ? "?rfc=" + encodeURIComponent(rfc) : ""), { credentials: "include" });
+            if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+            EXP.info = await r.json();
+        } catch (e) { EXP.info = null; expNota(e.message || "No se pudo revisar lo guardado.", true); return; }
+        var i = EXP.info, n = i.empresas;
+        expQ("todas").textContent = n ? n + " " + (n === 1 ? "empresa" : "empresas") + " · " +
+            (i.desde === i.hasta ? "del " + diaCorto(i.desde) : "del " + diaCorto(i.desde) + " al " + diaCorto(i.hasta))
+            : "Ninguna tiene " + pluralDoc(1) + " guardada.";
+        d.querySelector('input[value="todas"]').disabled = !n;
+        if (rfc) {
+            expQ("una-caja").style.display = "";
+            expQ("una-nombre").textContent = "Solo " + (elegido.alias || rfc);
+            expQ("una").textContent = i.una ? rfc + " · del " + diaCorto(i.una.dia) : rfc + " · sin " + pluralDoc(1) + " guardada";
+            d.querySelector('input[value="una"]').disabled = !i.una;
+        }
+        expQ("ejemplo").textContent = n ? "Un PDF por empresa, con su RFC y el día en que se sacó: " + (i.una ? i.una.rfc : "RFC") + "_" + MODULO.archivo + "_" +
+            ((i.una && i.una.dia) || i.hasta) + ".pdf" : "Pídelas en «Una empresa» o «Todos los clientes» y aquí las juntas en un ZIP.";
+        expQ("zip").disabled = expQ("correo").disabled = !n;
+        expNota("");
+    }
+
+    async function bajarExportar() {
+        var b = expQ("zip"), una = expAlcance() === "una" && EXP.info && EXP.info.una;
+        b.disabled = true; b.textContent = "Preparando…"; expNota("");
+        try {
+            await bajarBlob("/api/" + MODULO.slug + "/exportar/zip?" + (una ? "alcance=una&rfc=" + encodeURIComponent(una.rfc) : "alcance=todas"),
+                (una ? una.rfc + "_" : "") + (MODULO.tipo === "csf" ? (una ? "Constancia" : "Constancias") : (una ? "Opinion" : "Opiniones")) + "_SAT.zip");
+            expNota("Listo: revisa tus descargas.");
+        } catch (resp) {
+            expNota(resp && resp.status ? await Fiscontable.leerError(resp) : "No se pudo preparar el ZIP.", true);
+        } finally { b.disabled = false; b.textContent = "Descargar ZIP"; }
+    }
+
     /* ================================================= pestañas */
 
     function cambiarPestana(modo) {
@@ -1474,6 +1570,9 @@
         if (!(await Fiscontable.exigirModulo(MODULO.permiso))) return;
         var p = await Fiscontable.perfil();
         puedeGuardarEfirma = !p || p.puede_guardar_efirma !== false;
+        // 3-dic-2026 (pase 49 S2): «Exportar guardadas (ZIP)», en la cabeza del módulo (sirve en las dos pestañas)
+        var bExp = document.querySelector("[data-exportar]");
+        if (bExp) { bExp.hidden = false; bExp.addEventListener("click", abrirExportar); }
 
         paso = PasoCliente.montar({
             contenedor: "paso-cliente",

@@ -1433,6 +1433,10 @@ html:has(dialog.fc-modal[open]) body { overflow: hidden; }
 .fc-docs-btn:disabled { opacity: .5; cursor: default; }
 .fc-docs-vacio { text-align: center; color: var(--texto-tenue); padding: 40px 16px !important; white-space: normal !important; }
 .fc-docs-cuenta { font-size: 13.5px; color: var(--texto-tenue); }
+/* 3-dic-2026 (pase 49 S2): «Enviar por correo» de las guardadas (solo donde el módulo lo ofrece) */
+.fc-docs-correo[hidden] { display: none; }
+/* en el celular solo el sobre (su texto va en title y aria-label): el pie no crece un renglón */
+@media (max-width: 640px) { .fc-docs-correo { padding-left: 13px !important; padding-right: 13px !important; } .fc-docs-correo [data-d="correo-texto"] { display: none; } }
 .fc-modal--fija .fc-modal__cuerpo { min-height: 0; }
 
 /* ---------- progreso dentro de la misma tarjeta (sin tarjeta aparte) ---------- */

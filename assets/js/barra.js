@@ -4133,8 +4133,10 @@
                     var r = await fetch(API + op.ruta, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(Object.assign({}, op.datos, { para: f.para.value.trim(), mensaje: f.mensaje.value })) });
                     if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
+                    // 3-dic-2026 (pase 49 S2): si no cupo en uno, el servidor lo repartió en varios correos y aquí se dice
+                    var d = {}; try { d = await r.json(); } catch (x2) { /* sin cuerpo */ }
                     dlgCorreo.close();
-                    brindis("Enviado a " + esc(f.para.value.trim()) + ".");
+                    brindis("Enviado a " + esc(f.para.value.trim()) + (d && d.correos > 1 ? " en " + d.correos + " correos" : "") + ".");
                 } catch (x) { err.textContent = x.message; err.hidden = false; }
                 finally { b.disabled = false; }
             });

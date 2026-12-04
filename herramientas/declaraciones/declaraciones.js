@@ -265,6 +265,16 @@
                 Fiscontable.enviarCorreo({ titulo: "Enviar la declaración de " + (x.grupoTitulo || x.celdas[0] || "") + " · " + nombre,
                                            ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: x.docs.map(function (a) { return a.id; }) } });
             },
+            // 3-dic-2026 (pase 49 S2, el dueño: «¿se puede mandar por correo una selección de varias o solo una por una?»): las
+            // marcadas o todas las filtradas, en un correo (con Documento filtrado, solo ese documento de cada una). El servidor
+            // las junta en un ZIP y, si no caben en uno, las reparte en varios correos.
+            enviarVarios: function (filas) {
+                var ids = [];
+                filas.forEach(function (x) { x.docs.forEach(function (a) { ids.push(a.id); }); });
+                Fiscontable.enviarCorreo({ titulo: filas.length === 1 ? "Enviar la declaración de " + (filas[0].grupoTitulo || filas[0].celdas[0] || "") + " · " + nombre
+                                                                      : "Enviar " + filas.length + " declaraciones · " + nombre,
+                                           ruta: "/api/declaraciones/almacen/enviar", datos: { rfc: rfc, ids: ids } });
+            },
             cargar: async function (ej) {
                 var a = await pedirAlmacen(rfc, ej), grupos = {}, orden = [];
                 a.documentos.forEach(function (d) {

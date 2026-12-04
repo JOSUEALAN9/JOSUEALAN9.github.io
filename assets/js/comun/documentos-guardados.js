@@ -24,7 +24,10 @@
      aplicar: function (renglones, valores) → renglones   lo que se ve con esos valores ({clave: valor}); puede quitar renglones o
        archivos de un renglón. La tabla, la cuenta, la casilla de «todos» y los dos ZIP usan solo lo filtrado;
      cargar(…) puede regresar nota: function (renglonesFiltrados) → texto, para que el conteo de arriba también se filtre;
-     zip(ids, valorFiltro, valores) recibe los valores, por si el servidor también filtra. */
+     zip(ids, valorFiltro, valores) recibe los valores, por si el servidor también filtra.
+   3-dic-2026 (pase 49 S2, el dueño: «¿se puede mandar por correo una selección de varias o solo una por una?»), opcional:
+     enviarVarios: function (renglones) → botón «Enviar por correo» en el pie: con renglones marcados, esos; sin marcar, todos los
+       que se ven con los filtros (lo mismo que «Descargar todo»). Quien lo usa abre Fiscontable.enviarCorreo con sus archivos. */
 (function () {
     "use strict";
     var esc = function (t) { return Fiscontable.escapar(t == null ? "" : String(t)); };
@@ -53,6 +56,9 @@
             '  <p class="fc-ic-error" data-d="error" hidden></p>' +
             "</div>" +
             '<div class="fc-modal__pie"><span class="fc-docs-cuenta" data-d="cuenta"></span>' +
+            '  <button type="button" class="fc-btn fc-docs-correo" data-d="correo" hidden>' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>' +
+            '<span data-d="correo-texto">Enviar por correo</span></button>' +
             '  <button type="button" class="fc-btn" data-d="zip-marcados" disabled>Descargar marcados (ZIP)</button>' +
             '  <button type="button" class="fc-btn fc-btn--principal" data-d="zip-todos">Descargar todo (ZIP)</button></div>';
         document.body.appendChild(d);
@@ -88,6 +94,12 @@
             if (b.dataset.accion === "ver") Fiscontable.verPdf(uno.url, { titulo: uno.titulo || uno.nombre, nombre: uno.nombre });
             else if (arch.length > 1) zip(arch.map(function (a) { return String(a.id); }), b);
             else bajarUno(uno, b);
+        });
+        // 3-dic-2026 (pase 49 S2): los marcados o, si no hay, todo lo que se ve (con los filtros)
+        q("correo").addEventListener("click", function () {
+            if (!E.op.enviarVarios) return;
+            var ids = Object.keys(E.marcados), filas = ids.length ? E.docs.filter(function (x) { return E.marcados[x.id]; }) : E.docs.slice();
+            if (filas.length) E.op.enviarVarios(filas);
         });
         q("zip-marcados").addEventListener("click", function () { zip(idsDe(Object.keys(E.marcados)), this); });
         q("zip-todos").addEventListener("click", function () { zip(idsDe(E.docs.map(function (x) { return String(x.id); })), this); });
@@ -189,6 +201,13 @@
         E.q("zip-marcados").disabled = !n;
         E.q("zip-marcados").textContent = n ? "Descargar " + n + " marcado" + (n === 1 ? "" : "s") + " (ZIP)" : "Descargar marcados (ZIP)";
         E.q("zip-todos").disabled = !E.docs.length;
+        var c = E.q("correo");
+        c.hidden = !E.op.enviarVarios;
+        c.disabled = !E.docs.length;
+        // Sin marcar, todo lo que se ve; con marcados, solo esos (el texto lo dice)
+        E.q("correo-texto").textContent = n ? "Enviar " + n + " por correo" : "Enviar todo por correo";
+        c.title = n ? "Mandar en un correo " + (n === 1 ? "el marcado" : "los " + n + " marcados") : "Mandar en un correo todo lo que se ve con los filtros";
+        c.setAttribute("aria-label", E.q("correo-texto").textContent);
     }
 
     async function bajarUno(x, b) {
