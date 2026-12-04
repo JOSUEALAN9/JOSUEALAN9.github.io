@@ -71,3 +71,34 @@
     .dt-facturas td:nth-child(5) { grid-row: 2; grid-column: 2; font-weight: 700; }
     .dt-facturas td[data-et]::before { content: attr(data-et) " "; font-weight: 400; color: var(--texto-tenue); }
 }
+
+/* 4-dic-2026 (pase 49 D3, opción A del tema 3): «Presentar declaraciones» con el acomodo de Impuestos estatales. La página usa las
+   clases de Impuestos estatales y de XML (est-impuestos, xml-cabeza, ctx, isn-anio, ctx-resumen, xml-tabla, isn-tabla, xml-sello,
+   isn-masivo); aquí solo lo propio de sus dos tablas: la columna de avisos y, en el celular, cada renglón como tarjeta (como la
+   maqueta: mes o empresa con su estado y, abajo, el detalle en una línea). */
+.dt-tabla td.dt-aviso-txt, .dt-tabla .dt-movil .dt-aviso-txt { color: rgb(var(--av-600)); }
+.dt-tabla .dt-movil { display: none; }
+/* isn-tabla crece al ancho de su texto (width: max-content); aquí la tabla va al ancho de su caja y los avisos largos se cortan con «…»
+   (completos al pasar el cursor y en la ventana) */
+.xml-tabla.dt-tabla { width: 100%; }
+.dt-tabla td.dt-nota-txt, .dt-tabla .dt-movil .dt-nota-txt { color: rgb(var(--g-600)); }
+.dt-tabla--empresas tbody tr { cursor: default; }
+.dt-tabla--meses tbody tr:focus-visible td { background: rgb(var(--ac-50)); }
+.dt-tabla td input[type="checkbox"], .dt-tabla th input[type="checkbox"] { width: 16px; height: 16px; accent-color: rgb(var(--ac-600)); }
+.dt-pagina .ctx .isn-nota { align-self: center; margin: 0; }
+@media (max-width: 640px) {
+    .dt-tabla { width: 100%; min-width: 0; table-layout: auto; }
+    .dt-tabla thead { display: none; }
+    .dt-tabla, .dt-tabla tbody { display: block; }
+    .dt-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 11px 14px;
+                   border-bottom: 1px solid rgb(var(--g-100)); }
+    .dt-tabla td { display: none; height: auto; padding: 0; border: 0; background: none !important; white-space: normal; overflow: visible; min-width: 0; }
+    .dt-tabla--meses td:nth-child(1), .dt-tabla--meses td:nth-child(2) { display: block; }
+    .dt-tabla td.dt-movil { display: block; grid-column: 1 / -1; font-size: 12.5px; color: rgb(var(--g-600)); overflow-wrap: anywhere; }
+    .dt-tabla td.dt-movil:empty { display: none; }
+    .dt-tabla--empresas tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .dt-tabla--empresas td:nth-child(1), .dt-tabla--empresas td:nth-child(2), .dt-tabla--empresas td:nth-child(3) { display: block; }
+    .dt-tabla--empresas td:nth-child(2) br, .dt-tabla--empresas td:nth-child(2) .isn-nota { display: none; }
+    .dt-tabla--empresas td.dt-movil { grid-column: 2 / -1; }
+    .dt-tabla td[colspan] { display: block; grid-column: 1 / -1; }
+}

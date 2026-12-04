@@ -1,24 +1,32 @@
 /**
  * diot.js — «DIOT en ceros» (Avance 1, 23-nov-2026, decisión G del dueño). 3-dic-2026 (pase 48 K, el dueño): se pasó tal cual
  * de Declaraciones a Declarar (/herramientas/declarar/); mismo flujo, mismo permiso y mismo backend (/api/declaraciones/diot/*).
- * Una ventana con tres pasos: elegir empresas (hasta 20) y mes → revisar (lo que bloquea y lo que avisa, con las facturas
- * con IVA pagadas en el mes y «Presentar en ceros de todos modos») → confirmar (tabla + «Revisé la vista previa» + PIN)
- * → avance del robot (una por una, en el servidor). Solo la ve quien puede presentar (titular y administrador).
+ * La ventana: revisar (lo que bloquea y lo que avisa, con las facturas con IVA pagadas en el mes y «Presentar en ceros de todos
+ * modos») → confirmar (tabla + «Revisé la vista previa» + PIN) → avance del robot (una por una, en el servidor). Solo la ve
+ * quien puede presentar (titular y administrador).
  * 3-dic-2026 (pase 48 R): con las recibidas del mes sin revisar completas contra la lista del SAT, la empresa no se puede y trae
  * «Descargar el mes» (la acción de Descarga masiva), «Descargando…» y, al terminar, «Volver a revisar».
  * 4-dic-2026 (pase 48 U, el dueño: «de todos modos, siempre»): eso ya no bloquea: es un aviso más (con «Presentar en ceros de
  * todos modos»), «Descargar el mes» baja todo lo que falte en una sola petición y, con pagos de facturas que no están
  * descargadas, «Descargar esas facturas».
+ * 4-dic-2026 (pase 49 D3, opción A del tema 3 del dueño): el módulo se llama «Presentar declaraciones» y toma el acomodo de
+ * Impuestos estatales (declarar.js: «Una empresa | Todas mis empresas»). Ya no hay paso 1 (elegir mes y empresas): la página
+ * lo hace y la ventana se abre directo en la revisión. Lo demás (revisión, «de todos modos», descargas, PIN, avance, «Para
+ * revisar» con «Ya la revisé en el SAT», «Enviarla otra vez» y «Desmarcar») sigue igual. Para la página:
+ *   FcDiot.info()                     lo de GET /api/declaraciones/diot (permiso, tope, lotes, pendientes, marcadas)
+ *   FcDiot.cargar()                   lo vuelve a leer (y avisa con «fiscontable:diot-info»)
+ *   FcDiot.revisar(rfcs, ejercicio, mes)   abre la ventana en la revisión de esas empresas y ese mes
+ *   FcDiot.lote(lote)                 abre el avance de un lote
+ *   FcDiot.pendientes()               abre «Para revisar» (las que quedaron en duda y las marcadas a mano)
+ * Al presentar, al terminar un lote o al cambiar una fila avisa con «fiscontable:diot-cambio» (la página vuelve a leer).
  */
 (function () {
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
-    var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-    var boton = document.getElementById("btn-diot");
     var info = null, dlg = null, sondeo = null, revision = null;
     var CHIP = { enviado: "ok", ya_presentada: "ok", pendiente: "", en_curso: "va", detenido: "aviso", cancelado: "", revisar: "mal", error: "mal",
                  verificando: "va", no_presentada: "aviso", a_mano: "ok" };    // 24-nov-2026 (a2dec, A.1): la búsqueda sola en el SAT
-    var vistaActual = null;             // "elegir" | lote en avance (para volver a pintar después de una acción)
+    var vistaActual = null;             // "revision" | "pendientes" | lote en avance (para volver a pintar después de una acción)
 
     function dinero(v) { return "$" + Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     async function pedir(ruta, cuerpo) {
@@ -27,10 +35,11 @@
         if (!r.ok) throw new Error(await Fiscontable.leerError(r));
         return r.json();
     }
+    function cambio() { window.dispatchEvent(new CustomEvent("fiscontable:diot-cambio")); }
 
     /* 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): si la consulta del permiso falla por la red (o el servidor no
-       contesta), el botón ya no se esconde: sale deshabilitado con el motivo, y se vuelve a preguntar al recuperar la conexión.
-       Sin permiso (lo dice el servidor) sigue sin salir. */
+       contesta), se dice el motivo y se vuelve a preguntar al recuperar la conexión. Sin permiso (lo dice el servidor), su motivo.
+       (pase 49 D3) Lo pinta la página (declarar.js) con «fiscontable:diot-info». */
     var sinRed = "";
     async function cargar() {
         sinRed = "";
@@ -43,50 +52,19 @@
                 "No se pudo revisar si puedes presentar la DIOT en ceros: no hubo respuesta del servidor. Revisa tu conexión; " +
                 "se vuelve a intentar sola al recuperarla." : "";
         }
-        // 3-dic-2026 (pase 48 K): en Declarar, a quien no puede presentar se le dice por qué (antes el botón solo no salía)
-        var porQue = document.getElementById("diot-motivo");
-        if (porQue) {
-            var m = sinRed ? "" : info ? (info.permitido ? "" : info.motivo || "") : falla;
-            porQue.textContent = m;
-            porQue.hidden = !m;
-        }
-        if (!boton) return;
-        boton.hidden = !(info && info.permitido) && !sinRed;
-        boton.disabled = !!sinRed;
-        boton.title = sinRed || "Presentar la DIOT sin operaciones de una o varias empresas (hasta 20)";
-        var nota = document.getElementById("diot-sin-red");
-        if (sinRed && !nota) {
-            nota = document.createElement("p");
-            nota.id = "diot-sin-red";
-            nota.setAttribute("data-globo", "#btn-diot");
-            nota.setAttribute("data-globo-nombre", "Por qué no se puede ahora");
-            boton.insertAdjacentElement("afterend", nota);
-        }
-        if (nota) {
-            nota.textContent = sinRed;
-            if (sinRed && Fiscontable.globos) Fiscontable.globos(boton.parentNode);
-            nota.hidden = !sinRed;                  // con el globo, el «?» se esconde con su texto (common.css, .fc-globo-caja:has)
-        }
+        window.dispatchEvent(new CustomEvent("fiscontable:diot-info", { detail: { info: info, sinRed: sinRed,
+            motivo: sinRed || (info ? (info.permitido ? "" : info.motivo || "") : falla) } }));
+        return info;
     }
 
-    /* 25-nov-2026: el buscador de arriba lleva aquí con #diot: abre la ventana; si no se puede, lo dice o señala el botón */
-    async function desdeBuscador() {
-        if (location.hash !== "#diot") return;
-        history.replaceState(null, "", location.pathname + location.search);
-        if (info === null && !sinRed) await cargar();
-        if (info && info.permitido) { abrir(); return; }
-        if (sinRed && boton) { boton.scrollIntoView({ block: "center" }); Fiscontable.toast(sinRed); return; }
-        Fiscontable.toast((info && info.motivo) || "La DIOT en ceros no está disponible para tu cuenta.");
-    }
-
-    /* ------------------------------------------------------------ la ventana */
-    async function abrir() {
-        // 24-nov-2026 (revisión): se vuelve a leer al abrir; si no, al cerrar la ventana a media presentación y abrirla otra
-        // vez, salía «elegir» en lugar del avance del lote que sigue corriendo
-        if (boton) boton.disabled = true;
+    /* ------------------------------------------------------------ la ventana (pase 49 D3: solo revisar, confirmar y avance) */
+    async function abrir(primero) {
+        // 24-nov-2026 (revisión): se vuelve a leer al abrir (un lote que sigue corriendo, lo que quedó en duda)
         await cargar();
-        if (boton) boton.disabled = !!sinRed;          // sin red, se queda deshabilitado con su motivo
-        if (!info || !info.permitido) return;
+        if (!info || !info.permitido) {
+            Fiscontable.toast(sinRed || (info && info.motivo) || "La DIOT en ceros no está disponible para tu cuenta.");
+            return false;
+        }
         if (dlg) { try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); }
         dlg = document.createElement("dialog");
         dlg.className = "fc-modal fc-modal--grande fc-modal--fija";
@@ -98,8 +76,8 @@
         dlg.addEventListener("cancel", function (e) { e.preventDefault(); cerrar(); });
         document.body.appendChild(dlg);
         dlg.showModal();
-        var vivo = (info.lotes || []).filter(function (l) { return l.en_curso; })[0];
-        if (vivo) avance(vivo.lote); else elegir();
+        primero();
+        return true;
     }
     function cerrar() {
         clearInterval(sondeo); sondeo = null;
@@ -135,15 +113,16 @@
     }
     function filaHtml(f) {
         return '<div class="dt-item"><div class="dt-item__fila"><span class="dt-item__nombre">' + esc(f.nombre) + ' <span class="dt-item__rfc">' + esc(f.rfc) +
-            (f.lote && vistaActual === "elegir" ? " · " + esc(f.periodo) : "") + "</span></span>" +
+            (f.lote && vistaActual === "pendientes" ? " · " + esc(f.periodo) : "") + "</span></span>" +
             '<span class="dt-chip' + (CHIP[f.estado] ? " dt-chip--" + CHIP[f.estado] : "") + '">' + esc(f.estado_txt) + "</span></div>" +
             (f.mensaje ? '<p class="dt-item__msj">' + esc(f.mensaje) + "</p>" : "") + acciones(f) + "</div>";
     }
     async function despues(nuevo) {
         await cargar();
+        cambio();                                      // (pase 49 D3) la página vuelve a leer sus tablas
         if (!dlg) return;
         if (nuevo) return avance(nuevo.lote, nuevo);
-        if (vistaActual && vistaActual !== "elegir") {
+        if (vistaActual && vistaActual !== "pendientes" && vistaActual !== "revision") {
             try { pintarAvance(await pedir("/api/declaraciones/diot/lote/" + encodeURIComponent(vistaActual))); } catch (e) { /* sigue */ }
         } else pintarPendientes();
     }
@@ -185,78 +164,46 @@
         var caja = q("pendientes");
         if (!caja) return;
         var lista = (info && info.pendientes) || [], marcadas = (info && info.marcadas) || [];
-        caja.hidden = !lista.length && !marcadas.length;
         caja.innerHTML = (lista.length ? '<p class="dt-pendientes__titulo">Para revisar · ' + lista.length + "</p>" + lista.map(filaHtml).join("") : "") +
             // 24-nov-2026 (auditoría de Fable, hallazgo 7): las de las últimas dos semanas, por si se marcó una por error
             (marcadas.length ? '<details class="dt-marcadas"><summary class="dt-pendientes__titulo">Marcadas «Ya la revisé en el SAT» · ' + marcadas.length +
-                "</summary>" + marcadas.map(filaHtml).join("") + "</details>" : "");
+                "</summary>" + marcadas.map(filaHtml).join("") + "</details>" : "") +
+            (lista.length || marcadas.length ? "" : '<p class="dt-nota">Nada que revisar.</p>');
         escucharAcciones(caja);
     }
-
-    /* Paso 1: mes y empresas */
-    var elegidas = {}, mesElegido = null;
-    function opcionesMes() {
-        var ej = info.ejercicio, m = info.mes, html = "";
-        for (var i = 0; i < 14 && ej >= 2025; i++) {
-            var v = ej + "-" + m;
-            html += '<option value="' + v + '"' + (mesElegido === v || (!mesElegido && !i) ? " selected" : "") + ">" + MESES[m - 1] + " " + ej + "</option>";
-            m -= 1; if (!m) { m = 12; ej -= 1; }
-        }
-        return html;
-    }
-    function elegir() {
+    /* 4-dic-2026 (pase 49 D3): «Para revisar» era la parte de arriba del paso 1 (ya no existe); ahora es su propia vista, que se
+       abre desde el aviso de la página o desde un mes o una empresa «Revisar en el SAT» */
+    function verPendientes() {
         clearInterval(sondeo); sondeo = null;
         pararDescargas();
-        vistaActual = "elegir";
-        sub("Normal y «La presenta sin operaciones». Elige el mes y hasta " + info.tope + " empresas; antes de presentar te enseñamos lo que hay que revisar.");
-        q("cuerpo").innerHTML = '<div class="dt-lista dt-pendientes" data-i="pendientes" hidden></div>' +
-            '<div class="dt-periodo"><label class="ui-campo"><span class="ui-etiqueta">Mes</span><select class="ui-select" data-i="mes">' + opcionesMes() + "</select></label>" +
-            '<label class="ui-campo dt-buscar"><span class="ui-etiqueta">Buscar empresa</span><input class="ui-input" data-i="buscar" type="search" placeholder="Nombre o RFC" autocomplete="off"></label>' +
-            '<span class="dt-contador" data-i="contador"></span></div>' +
-            '<div class="dt-empresas" data-i="lista" role="group" aria-label="Empresas"></div>' +
-            '<p class="dt-nota">Solo meses que ya terminaron. La presenta Fiscontable con la e.firma guardada de cada empresa, una por una; antes de enviar consulta en el SAT que no esté presentada y revisa la vista previa.</p>' +
-            '<p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p>';
-        pie('<button type="button" class="fc-btn" data-i="cancelar">Cancelar</button><button type="button" class="fc-btn fc-btn--principal" data-i="revisar">Revisar</button>');
-        q("cancelar").addEventListener("click", cerrar);
-        q("revisar").addEventListener("click", revisar);
-        q("mes").addEventListener("change", function () { mesElegido = this.value; });
-        q("buscar").addEventListener("input", pintarEmpresas);
-        pintarEmpresas();
+        vistaActual = "pendientes";
+        sub("Las que quedaron en duda y las que marcaste a mano. Fiscontable las busca solo en el SAT (solo consulta).");
+        q("cuerpo").innerHTML = '<div class="dt-lista dt-pendientes" data-i="pendientes"></div>';
+        pie('<button type="button" class="fc-btn fc-btn--principal" data-i="listo">Cerrar</button>');
+        q("listo").addEventListener("click", cerrar);
         pintarPendientes();
     }
-    function pintarEmpresas() {
-        var t = (q("buscar").value || "").trim().toLowerCase();
-        var lista = info.empresas.filter(function (e) { return !t || e.nombre.toLowerCase().indexOf(t) >= 0 || e.rfc.toLowerCase().indexOf(t) >= 0; });
-        q("lista").innerHTML = lista.length ? lista.map(function (e) {
-            return '<label class="dt-empresa' + (e.efirma ? "" : " dt-empresa--sin") + '" title="' + (e.efirma ? "" : "Sin e.firma guardada") + '">' +
-                '<input type="checkbox" value="' + esc(e.rfc) + '"' + (elegidas[e.rfc] ? " checked" : "") + (e.efirma ? "" : " disabled") + ">" +
-                '<span class="dt-empresa__nombre">' + esc(e.nombre) + '</span><span class="dt-empresa__rfc">' + esc(e.rfc) + (e.efirma ? "" : " · sin e.firma") + "</span></label>";
-        }).join("") : '<p class="dt-nota" style="padding:14px">Ninguna empresa coincide.</p>';
-        q("lista").querySelectorAll("input").forEach(function (c) {
-            c.addEventListener("change", function () {
-                if (c.checked && Object.keys(elegidas).length >= info.tope) { c.checked = false; error("Hasta " + info.tope + " empresas por vez."); return; }
-                error("");
-                if (c.checked) elegidas[c.value] = 1; else delete elegidas[c.value];
-                contar();
-            });
-        });
-        contar();
-    }
-    function contar() {
-        var n = Object.keys(elegidas).length;
-        q("contador").innerHTML = "<b>" + n + "</b> de " + info.tope;
-        q("revisar").disabled = !n;
-    }
 
-    /* Paso 2: lo que bloquea y lo que avisa */
-    async function revisar() {
-        var rfcs = Object.keys(elegidas), b = q("revisar");
-        var partes = (q("mes").value || "").split("-");
-        b.disabled = true; b.textContent = "Revisando…"; error("");
+    /* Lo que bloquea y lo que avisa (antes el paso 2; 4-dic-2026, pase 49 D3: la página ya eligió el mes y las empresas) */
+    var turnoRevision = 0;
+    async function revisar(rfcs, ejercicio, mes) {
+        clearInterval(sondeo); sondeo = null;
+        pararDescargas();
+        vistaActual = "revision";
+        // revisión de Fable (4-dic-2026): una revisión de antes (ventana cerrada y abierta para otra empresa) que contesta tarde no
+        // pinta encima de la de ahora
+        var turno = ++turnoRevision, d0 = dlg;
+        revision = null;
+        sub("Revisando lo que bloquea y lo que avisa…");
+        q("cuerpo").innerHTML = '<p class="dt-nota">Revisando…</p><p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p>';
+        pie('<button type="button" class="fc-btn" data-i="cancelar">Cancelar</button>');
+        q("cancelar").addEventListener("click", cerrar);
         try {
-            revision = await pedir("/api/declaraciones/diot/revisar", { rfcs: rfcs, ejercicio: +partes[0], mes: +partes[1] });
+            var r = await pedir("/api/declaraciones/diot/revisar", { rfcs: rfcs, ejercicio: ejercicio, mes: mes });
+            if (turno !== turnoRevision || !dlg || dlg !== d0 || vistaActual !== "revision") return;
+            revision = r;
             pintarRevision();
-        } catch (e) { error(e.message); b.disabled = false; b.textContent = "Revisar"; }
+        } catch (e) { if (turno === turnoRevision && dlg && dlg === d0) { sub(""); error(e.message); } }
     }
 
     /* 3-dic-2026 (pase 48 R, el dueño: «¿qué pasa si no tengo facturas descargadas…? ¿un acceso a descargar o cómo?»): si las
@@ -300,10 +247,12 @@
         if (b) { b.disabled = true; b.textContent = "Revisando…"; }
         var ack = {};
         q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (c.checked) ack[c.dataset.ack] = 1; });
+        var turno = turnoRevision, d0 = dlg;
         try {
-            revision = await pedir("/api/declaraciones/diot/revisar", { rfcs: revision.filas.map(function (f) { return f.rfc; }),
+            var r = await pedir("/api/declaraciones/diot/revisar", { rfcs: revision.filas.map(function (f) { return f.rfc; }),
                 ejercicio: revision.ejercicio, mes: revision.mes });
-            if (!dlg) return;
+            if (turno !== turnoRevision || !dlg || dlg !== d0 || vistaActual !== "revision") return;     // (revisión de Fable) otra ventana
+            revision = r;
             pintarRevision();
             q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (ack[c.dataset.ack]) c.checked = true; });
             resumir();
@@ -382,8 +331,8 @@
                 cajaDescarga(f) + fact +
                 (f.puede && f.requiere_ack ? '<label class="ui-check"><input type="checkbox" data-ack="' + esc(f.rfc) + '"> Presentar en ceros de todos modos</label>' : "") + "</div>";
         }).join("") + '</div><p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p>';
-        pie('<button type="button" class="fc-btn" data-i="atras">Atrás</button><button type="button" class="fc-btn fc-btn--principal" data-i="seguir"></button>');
-        q("atras").addEventListener("click", elegir);
+        pie('<button type="button" class="fc-btn" data-i="atras">Cancelar</button><button type="button" class="fc-btn fc-btn--principal" data-i="seguir"></button>');
+        q("atras").addEventListener("click", cerrar);           // (pase 49 D3) ya no hay paso 1: se cierra y se vuelve a la tabla
         q("seguir").addEventListener("click", confirmar);
         q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { c.addEventListener("change", resumir); });
         // (pase 48 R) «Descargar el mes» y «Volver a revisar»; una que ya se estaba descargando se sigue sola. (pase 48 U) y
@@ -433,7 +382,7 @@
             respuesta = await pedir("/api/declaraciones/diot/presentar", { rfcs: lista.map(function (f) { return f.rfc; }), ejercicio: r.ejercicio, mes: r.mes,
                 de_todos_modos: forzadas, revise: true, confirmacion: c });
         }, { titulo: "Presentar " + lista.length + (lista.length === 1 ? " DIOT en ceros" : " DIOT en ceros"), boton: "Presentar " + lista.length, resumen: resumen });
-        if (hecho && respuesta) { elegidas = {}; avance(respuesta.lote, respuesta); }
+        if (hecho && respuesta) { cargar(); cambio(); avance(respuesta.lote, respuesta); }     // (pase 49 D3) la página ve el lote en curso
     }
 
     /* Paso 4: avance del robot */
@@ -480,13 +429,19 @@
                 "Terminó. Los acuses quedaron en Declaraciones presentadas, en «Declaraciones guardadas» de cada empresa.");
             cargar();
             window.dispatchEvent(new CustomEvent("fiscontable:diot-terminada"));
+            cambio();
         }
     }
 
-    if (boton) boton.addEventListener("click", abrir);
     window.addEventListener("pagehide", function () { clearInterval(sondeo); pararDescargas(); });
     window.addEventListener("online", function () { if (sinRed) cargar(); });
-    window.addEventListener("hashchange", desdeBuscador);
-    // sin permiso (o sin el módulo) el servidor dice que no y el botón no aparece; sin red, sale deshabilitado con el motivo
-    cargar().then(desdeBuscador);
+    // (pase 49 D3) lo que la página usa; sin permiso (o sin el módulo) el servidor dice que no y la página dice por qué
+    window.FcDiot = {
+        info: function () { return info; },
+        cargar: cargar,
+        revisar: function (rfcs, ejercicio, mes) { return abrir(function () { revisar(rfcs, ejercicio, mes); }); },
+        lote: function (lote) { return abrir(function () { avance(lote); }); },
+        pendientes: function () { return abrir(verPendientes); }
+    };
+    // (pase 49 D3) la primera lectura la pide la página (declarar.js, FcDiot.cargar)
 })();

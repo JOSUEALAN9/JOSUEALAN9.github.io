@@ -3,41 +3,90 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Declarar | Fiscontable</title>
+    <title>Presentar declaraciones · Fiscontable</title>
     <link rel="stylesheet" href="/assets/css/common.css?v=202612041740">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612041740">
+    <link rel="stylesheet" href="/herramientas/isn/isn.css?v=202612041740">
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612041740">
     <link rel="stylesheet" href="/herramientas/declarar/diot.css?v=202612041740">
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-slate-50">
 
 <!-- 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto». Su primera función es la DIOT en ceros, que se pasó tal cual
-     de Declaraciones (diot.js y diot.css, mismo permiso y mismo backend /api/declaraciones/diot/*). -->
-<div id="app-header" data-carriles="1"
-     data-modulo="presentar"
-     data-titulo="Declarar"
-     data-migas="Herramientas|/herramientas/"></div>
+     de Declaraciones (diot.js y diot.css, mismo permiso y mismo backend /api/declaraciones/diot/*).
+     4-dic-2026 (pase 49 D3, opción A del tema 3 del dueño): se llama «Presentar declaraciones» (la dirección sigue igual) y toma el
+     acomodo de Impuestos estatales: arriba, las declaraciones que ya se pueden presentar (hoy solo la DIOT; las demás salen cuando
+     existan); debajo, «Una empresa | Todas mis empresas» con «Cambiar empresa ▾», «Contraseña | e.firma» y el botón verde en la
+     fila del título (como quedó en el pase 49 D1). La ventana se queda solo para revisar y confirmar con el PIN. -->
+<div id="app-header" data-modulo="presentar" data-titulo="Presentar declaraciones" data-migas="Herramientas|/herramientas/"></div>
 <script src="/assets/js/nucleo.js?v=202612041740"></script>
 <script src="/assets/js/barra.js?v=202612041740"></script>
 
-<main class="flex-grow w-full mod-pagina mod-pagina--angosta">
+<main class="xml-pagina dt-pagina">
+    <nav class="est-impuestos" aria-label="Declaración">
+        <a href="/herramientas/declarar/" aria-current="page">DIOT</a>
+    </nav>
+    <div class="xml-cabeza fc-cabeza">
+        <div class="fc-titulo">
+            <h1>DIOT</h1>
+            <div class="fc-vista" role="tablist" aria-label="Forma de trabajar" id="dt-vistas">
+                <button type="button" role="tab" data-vista="empresa" aria-selected="true">Una empresa</button>
+                <button type="button" role="tab" data-vista="todas" aria-selected="false">Todas mis empresas</button>
+            </div>
+        </div>
+        <div class="ctx" id="ctx-empresa">
+            <span id="dt-cambiar"></span>
+            <select id="sel-anio" class="isn-anio" aria-label="Año"></select>
+        </div>
+        <div class="ctx" id="ctx-mes" hidden>
+            <select id="sel-mes" class="isn-anio" aria-label="Mes"></select>
+            <span class="isn-nota dt-marcadas-txt" id="mv-resumen"></span>
+        </div>
+        <div class="fc-cabeza__accion">
+            <div class="fc-cabeza__verde">
+                <span id="dt-acceso"></span>
+                <button type="button" id="btn-ceros" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" disabled>Presentar en ceros</button>
+                <button type="button" id="btn-marcadas" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" disabled hidden>Presentar marcadas</button>
+            </div>
+        </div>
+    </div>
 
-    <div class="mod-cabeza"><h1>Declarar</h1></div>
+    <p id="dt-motivo" class="isn-aviso isn-aviso--error" role="status" hidden></p>
+    <div id="dt-aviso" class="isn-aviso" role="status" hidden></div>
 
-    <section class="ficha" id="ficha-diot">
-        <h2 class="ficha__titulo">DIOT en ceros</h2>
-        <p class="ficha__nota">Normal y «La presenta sin operaciones», de una o varias empresas a la vez (hasta 20). Antes de enviar,
-            revisas cada una y confirmas con tu PIN.</p>
-        <p class="ficha__nota" id="diot-motivo" hidden></p>
-        <button type="button" class="boton-principal" id="btn-diot" hidden title="Presentar la DIOT sin operaciones de una o varias empresas (hasta 20)">Presentar DIOT en ceros</button>
+    <section id="vista-empresa">
+        <div id="resumen" class="ctx-resumen"></div>
+        <div class="xml-tabla-caja isn-tabla-caja">
+            <table class="xml-tabla isn-tabla dt-tabla dt-tabla--meses">
+                <thead><tr><th style="width:110px">Mes</th><th style="width:150px">Estado</th><th style="width:150px">Tipo</th><th style="width:120px">Operación</th>
+                    <th style="width:110px">Presentada el</th><th style="width:70px">Acuse</th><th style="width:280px">Avisos</th></tr></thead>
+                <tbody id="dt-meses"></tbody>
+            </table>
+        </div>
+        <p class="xml-pie">Clic en un mes para presentarlo o ver su acuse. ¿Presentaste alguna fuera de Fiscontable?
+            <button type="button" class="xml-enlace" id="btn-traer">Traer sus acuses del SAT</button></p>
     </section>
 
-    <p class="ficha__nota">Las demás declaraciones se presentarán aquí más adelante. Las que ya presentaste están en
-        <a href="/herramientas/declaraciones/" style="color:var(--acento);text-decoration:underline">Declaraciones presentadas</a>.</p>
+    <section id="vista-todas" class="isn-masivo" hidden>
+        <div class="xml-tabla-caja isn-tabla-caja">
+            <table class="xml-tabla isn-tabla dt-tabla dt-tabla--empresas">
+                <thead><tr><th style="width:40px"><input type="checkbox" id="mv-todos" aria-label="Marcar hasta 20"></th><th style="width:280px">Empresa</th>
+                    <th style="width:200px">Estado</th><th style="width:400px">Avisos</th><th style="width:70px">Acuse</th></tr></thead>
+                <tbody id="dt-empresas"></tbody>
+            </table>
+        </div>
+        <p class="xml-pie">Hasta 20 por vez. «Presentar marcadas» abre la revisión de cada una y pide tu PIN una vez.</p>
+    </section>
 
 </main>
 
-<script src="/herramientas/declarar/declarar.js?v=202612041740"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612041740"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612041740"></script>
+<script src="/assets/js/comun/captcha.js?v=202612041740"></script>
+<script src="/assets/js/comun/con-contrasena.js?v=202612041740"></script>
+<script src="/assets/js/comun/acceso-sat.js?v=202612041740"></script>
 <script src="/herramientas/declarar/diot.js?v=202612041740"></script>
+<script src="/herramientas/declarar/declarar.js?v=202612041740"></script>
 
 </body>
 </html>

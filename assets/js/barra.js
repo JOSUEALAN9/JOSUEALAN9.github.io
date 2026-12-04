@@ -86,7 +86,8 @@
         // 3-dic-2026 (pase 48 K, el dueño): «Declaraciones presentadas» (con «Declarar» a un lado se confundían). Declarar (clave
         // «presentar») abre con el mismo permiso; su primera función es la DIOT en ceros
         declaraciones: { nombre: "Declaraciones presentadas", permiso: "declaraciones" },
-        presentar:     { nombre: "Declarar",              permiso: "declaraciones" },
+        // 4-dic-2026 (pase 49 D3, el dueño): «Declarar» se llama «Presentar declaraciones» (la dirección sigue igual)
+        presentar:     { nombre: "Presentar declaraciones", permiso: "declaraciones" },
         descarga_xml:  { nombre: "Descarga masiva de XML", permiso: "descarga_xml" },
         retenciones:   { nombre: "CFDI de Retenciones",   permiso: "descarga_xml" },
         facturar:      { nombre: "Facturar",              permiso: "facturacion" },
@@ -117,9 +118,10 @@
                         "Buscar y descargar baja solo lo que aún no tienes. Todo queda en «Declaraciones guardadas»: ahí filtras por mes y documento y bajas en ZIP lo que ves.",
                         "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado»."],
         // 3-dic-2026 (pase 48 K): Declarar, con la DIOT en ceros (antes en Declaraciones)
-        presentar: ["«Presentar DIOT en ceros»: elige el mes y hasta 20 empresas con e.firma guardada.",
-                    "Revisar te enseña lo que bloquea y lo que avisa (facturas con IVA pagadas en el mes).",
-                    "Confirma con «Revisé la vista previa» y tu PIN. Fiscontable las presenta una por una y deja cada acuse en Declaraciones presentadas."],
+        // 4-dic-2026 (pase 49 D3): con el acomodo de Impuestos estatales (pestañas de arriba, «Una empresa | Todas mis empresas»)
+        presentar: ["Arriba eliges la declaración (hoy, la DIOT en ceros) y si trabajas con una empresa o con todas.",
+                    "Una empresa: los meses del año; clic en un mes para presentarlo o ver su acuse. Todas mis empresas: marca hasta 20 de un mes y «Presentar marcadas».",
+                    "La ventana te enseña lo que bloquea y lo que avisa (facturas con IVA pagadas en el mes). Confirmas con «Revisé la vista previa» y tu PIN; cada acuse queda en Declaraciones presentadas."],
         facturar: ["Elige arriba la empresa que factura. La primera vez sigue «Activar facturación» o entra a Configurar: régimen, C.P., series, CSD y timbres.",
                    "Nueva factura va en 4 pasos: datos y receptor, relacionados, conceptos (también desde Excel o XML) y revisar y timbrar.",
                    "Antes de timbrar se revisa todo sin gastar timbre; al confirmar se manda al SAT.",
@@ -260,8 +262,8 @@
         { clave: "iva", grupo: "Cierre del mes", nombre: "Papel de trabajo IVA", num: 2, alias: "papel de trabajo de iva", desc: "IVA cobrado y pagado del mes", url: "/herramientas/iva/", permiso: "iva", icono: I.porciento, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 3, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         // 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto»; su primera función es la DIOT en ceros (mismo permiso que
-        // Declaraciones presentadas)
-        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Declarar", alias: "presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        // Declaraciones presentadas). 4-dic-2026 (pase 49 D3, el dueño): se llama «Presentar declaraciones» («declarar» sigue en el alias)
+        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 5, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         { clave: "opinion", grupo: "Cumplimiento", nombre: "Opinión 32-D", alias: "opinion de cumplimiento", desc: "De una empresa o de varias a la vez", url: "/herramientas/opinion/", permiso: "opinion", icono: I.escudo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
@@ -657,7 +659,7 @@
             { g: "Ajustes de módulos", i: D.engrane, n: "Ajustes de Facturar", d: "Emisor, series, sello, logo y correo", u: cfg + "facturacion", a: "csd timbres folio serie smtp", si: con("facturacion") },
             // 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): abre la ventana de la DIOT (diot.js, #diot). 3-dic-2026 (pase 48 K):
             // ahora en Declarar
-            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Declarar · presentar la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declarar/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
+            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Presentar declaraciones · la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declarar/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
             { g: "Ajustes de módulos", i: D.engrane, n: "Impuestos por empresa", d: "Flujo o devengado, estatales y reglas", u: cfg + "impuestos", a: "reglas fiscales isr iva diot", si: con("marcas") },
             // 26-nov-2026 (el dueño, k1: «no aparece en la búsqueda de Ctrl+K»)
             { g: "Ajustes de módulos", i: D.candado, n: "Cierre de meses", d: "Configuración › Cierre de meses: cerrar o abrir meses por empresa, con PIN", u: cfg + "cierres", a: "cierre cerrar mes meses cerrados abrir candado bloquear congelar marcas fiscales pin", si: con("marcas") },
