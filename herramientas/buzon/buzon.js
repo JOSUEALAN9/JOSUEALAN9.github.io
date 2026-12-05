@@ -15,7 +15,7 @@
     var API = Fiscontable.API;
     var esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null, ciecJob: null };
+    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null, ciecJob: null, elegidas: {}, bus: null };
     // 3-dic-2026 (pase 48 I): cómo entrar al SAT en «Revisar ahora» de una empresa
     E.acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_buzon", alCambiar: function () { pintarRevisarUna(); respaldoBuzon(); } }) : null;
     function conCiec() { return !!(E.acceso && E.acceso.valor() === "ciec"); }
@@ -126,11 +126,13 @@
         }).join("");
     }
 
+    // 4-dic-2026 (pase 49, el dueño: el buscador común por nombre o RFC en toda lista de empresas): el texto lo filtra
+    // assets/js/comun/buscar-empresas.js sobre lo pintado (sin acentos, «N de M»); aquí solo «Solo lo que hay que atender». Lo
+    // elegido se guarda aparte (E.elegidas): antes, al buscar, las marcadas que dejaban de verse se desmarcaban
     function filtradas() {
-        var q = $("buscar").value.trim().toLowerCase(), solo = $("solo-atender").checked;
+        var solo = $("solo-atender").checked;
         return E.panel.empresas.filter(function (e) {
-            if (solo && !(e.nuevos || e.pendientes || e.cancelaciones || e.estado === "error" || e.por_confirmar)) return false;
-            return !q || (e.alias + " " + e.rfc).toLowerCase().indexOf(q) !== -1;
+            return !solo || !!(e.nuevos || e.pendientes || e.cancelaciones || e.estado === "error" || e.por_confirmar);
         });
     }
 
@@ -156,7 +158,7 @@
         $("empresas").innerHTML = filas.length ? filas.map(function (e) {
             var canc = e.cancelaciones ? '<b class="bz-ambar">' + e.cancelaciones + "</b> · vence " + esc(diaSemana(e.limite_cancelacion)) : '<span class="bz-tenue">—</span>';
             return '<tr data-rfc="' + esc(e.rfc) + '"' + (e.efirma ? "" : ' class="bz-sin-efirma"') + ">" +
-                '<td class="bz-check"><input type="checkbox" class="bz-elegir" value="' + esc(e.rfc) + '"' + (e.efirma ? "" : " disabled") + ' aria-label="Elegir ' + esc(e.rfc) + '"></td>' +
+                '<td class="bz-check"><input type="checkbox" class="bz-elegir" value="' + esc(e.rfc) + '"' + (e.efirma ? (E.elegidas[e.rfc] ? " checked" : "") : " disabled") + ' aria-label="Elegir ' + esc(e.rfc) + '"></td>' +
                 '<td><button type="button" class="bz-empresa-btn" data-abrir="' + esc(e.rfc) + '"><b>' + esc(e.alias || e.rfc) + "</b><small>" + esc(e.rfc) + "</small></button></td>" +
                 '<td class="num">' + (e.nuevos ? '<span class="bz-cuenta">' + e.nuevos + "</span>" : '<span class="bz-tenue">0</span>') + "</td>" +
                 "<td>" + canc + "</td>" +
@@ -171,10 +173,13 @@
                 ' aria-label="Revisión automática de ' + esc(e.alias || e.rfc) + '"><span></span></label></td>' +
                 '<td><button type="button" class="bz-btn" data-abrir="' + esc(e.rfc) + '">Abrir</button></td></tr>';
         }).join("") : '<tr><td colspan="8" class="bz-vacio">' + (E.panel.empresas.length ? "Nada coincide con el filtro." : "Aún no tienes empresas en Mis clientes.") + "</td></tr>";
+        if (E.bus) E.bus.aplicar();
         actualizarBotonRevisar();
     }
 
-    function elegidas() { return Array.prototype.map.call(document.querySelectorAll(".bz-elegir:checked"), function (c) { return c.value; }); }
+    function elegidas() {
+        return ((E.panel && E.panel.empresas) || []).filter(function (e) { return e.efirma && E.elegidas[e.rfc]; }).map(function (e) { return e.rfc; });
+    }
     function actualizarBotonRevisar() {
         var n = elegidas().length, b = $("btn-revisar");
         b.disabled = !n || !!E.trabajo;
@@ -233,6 +238,7 @@
             if (t.estado !== "procesando") {
                 clearInterval(E.reloj);
                 E.trabajo = null;
+                E.elegidas = {};                         // como antes: al terminar la revisión, la lista sale sin marcas
                 pintarRevisarUna();
                 await cargarPanel();
                 if (E.vista === "empresa") cargarEmpresa();
@@ -711,11 +717,14 @@
     // ------------------------------------------------------------------ eventos
     document.addEventListener("DOMContentLoaded", function () {
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.addEventListener("click", function () { verVista(b.dataset.vista); }); });
-        $("buscar").addEventListener("input", pintarEmpresas);
+        if (window.FcBuscarEmpresas) E.bus = FcBuscarEmpresas.poner($("empresas"), { entrada: $("buscar"), filas: "tr[data-rfc]", casillas: ".bz-elegir", todas: $("todas") });
         $("solo-atender").addEventListener("change", pintarEmpresas);
-        $("todas").addEventListener("change", function () {
+        $("todas").addEventListener("change", function () {              // (pase 49) solo las que se ven con la búsqueda
             var v = this.checked;
-            document.querySelectorAll(".bz-elegir:not(:disabled)").forEach(function (c) { c.checked = v; });
+            document.querySelectorAll(".bz-elegir:not(:disabled)").forEach(function (c) {
+                if (window.FcBuscarEmpresas && FcBuscarEmpresas.fuera(c)) return;
+                c.checked = v; if (v) E.elegidas[c.value] = 1; else delete E.elegidas[c.value];
+            });
             actualizarBotonRevisar();
         });
         $("frecuencia").addEventListener("change", async function () {
@@ -723,7 +732,7 @@
             catch (e) { aviso(esc(e.message), "error"); }
         });
         $("tabla-empresas").addEventListener("change", async function (e) {
-            if (e.target.classList.contains("bz-elegir")) { actualizarBotonRevisar(); return; }
+            if (e.target.classList.contains("bz-elegir")) { if (e.target.checked) E.elegidas[e.target.value] = 1; else delete E.elegidas[e.target.value]; actualizarBotonRevisar(); return; }
             var rfc = e.target.dataset.activo, sw = e.target;
             if (!rfc) return;
             if (!sw.checked) {

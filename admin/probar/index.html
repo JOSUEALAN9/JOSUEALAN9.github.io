@@ -137,7 +137,7 @@
             <form class="pt-tarjeta" id="pt-forma">
                 <div class="pt-cab"><h2>Qué probar</h2><span class="ui-estado" id="pt-servidor"></span></div>
                 <div class="pt-campo"><span>Empresas <small style="font-weight:400;color:rgb(var(--g-500))" id="pt-emp-cuenta"></small></span>
-                    <input class="ui-input" id="pt-buscar" type="search" placeholder="Buscar empresa o RFC" autocomplete="off" hidden>
+                    <input class="ui-input" id="pt-buscar" type="search" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa por nombre o RFC" hidden>
                     <div class="pt-empresas" id="pt-empresas"></div>
                     <small style="font-weight:400;color:rgb(var(--g-500));line-height:1.45">Marca con «La mía» tu empresa: viene marcada cada vez que abres esta página y es la de la prueba semanal si no eliges otras.</small></div>
                 <div class="pt-campo"><span>Pruebas <button type="button" class="pt-enlace" data-ayuda style="font-size:var(--t-12);margin-left:6px">Qué hace cada una</button><button type="button" class="pt-enlace" id="pt-todas" style="font-size:var(--t-12);margin-left:6px">Quitar todas</button></span>
@@ -202,6 +202,7 @@
     <div class="fc-modal__pie"><button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-ayuda-cerrar>Entendido</button></div>
 </dialog>
 <script src="/assets/js/comun/captcha.js?v=202612042231"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612042231"></script>
 <script src="/admin/probar/probar.js?v=202612042231"></script>
 </body>
 </html>

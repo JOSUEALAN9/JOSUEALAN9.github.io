@@ -2654,3 +2654,20 @@ html.fc-incrustado .fc-reportar { display: none; }
     .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce .ctx-campo strong { max-width: calc(100vw - 130px); }
     .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) > .fc-mas { flex: none; margin-left: auto; }
 }
+
+/* 4-dic-2026 (pase 49, el dueño: «cuando haya una lista de empresas… un buscador por nombre o RFC»): el buscador común de las
+   listas de empresas (assets/js/comun/buscar-empresas.js). Sale con más de 8; esconde sin volver a pintar (lo marcado sigue). */
+.fc-bus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); margin: 0 0 var(--e-3); min-width: 0; }
+.fc-bus[hidden], .fc-bus__cuenta[hidden] { display: none; }
+.fc-bus .fc-bus__entrada { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.fc-bus__cuenta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-1); font-size: var(--t-13); color: rgb(var(--g-600)); }
+.fc-bus__quitar { margin-left: var(--e-1); }
+.fc-bus--menu { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 6px 8px; background: rgb(var(--g-0)); }
+.fc-bus--menu .fc-bus__entrada { max-width: none; height: 34px; }
+.fc-bus-fuera { display: none !important; }
+@media (max-width: 640px) {
+    .fc-bus .fc-bus__entrada { max-width: none; flex-basis: 100%; }
+    /* un buscador que ya había (adoptado), con el contador junto: en el celular, a todo lo ancho y el contador abajo */
+    input:has(+ .fc-bus__cuenta) { flex: 1 1 100% !important; width: 100%; max-width: none; min-width: 0; }
+    .msat-cli__barra:has(.fc-bus__cuenta) { flex-wrap: wrap; }
+}

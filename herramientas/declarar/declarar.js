@@ -337,13 +337,22 @@
                 '<td class="' + cl + '" title="' + esc(av.join(" · ")) + '">' + esc(av.join(" · ")) + "</td><td>" + acuseLink(x) + "</td>" +
                 '<td class="dt-movil">' + movil.join(" · ") + "</td></tr>";
         }).join("") : '<tr><td colspan="5">Todavía no tienes empresas registradas.</td></tr>';
+        if (E.bus) E.bus.aplicar();                    // el buscador, antes de contar (lo que se ve decide «Marcar»)
         contar();
+    }
+    // 4-dic-2026 (pase 49, el dueño: un buscador por nombre o RFC en toda lista de empresas): las que se ven con la búsqueda
+    function seVen() {
+        var v = {};
+        $("dt-empresas").querySelectorAll("tr[data-rfc]").forEach(function (tr) { if (!window.FcBuscarEmpresas || !FcBuscarEmpresas.fuera(tr)) v[tr.dataset.rfc] = 1; });
+        return v;
     }
     function contar() {
         var mk = marcadas(), con = mk.filter(function (r) { var a = E.avisos[llave(r)]; return a && estadoRevision(a).estado !== "lista"; }).length;
         $("mv-resumen").textContent = mk.length ? mk.length + (mk.length === 1 ? " marcada" : " marcadas") + (con ? " · " + con + " con avisos" : "") : "";
         var elegibles = E.todas ? E.todas.empresas.filter(function (x) { return marcable(x); }).length : 0;
-        $("mv-todos").checked = !!mk.length && mk.length >= Math.min(TOPE, elegibles);
+        // (pase 49) marcada, vacía o con rayita según las que se ven: la pinta el buscador común (assets/js/comun/buscar-empresas.js)
+        if (E.bus) E.bus.aplicar();
+        else $("mv-todos").checked = !!mk.length && mk.length >= Math.min(TOPE, elegibles);
         $("mv-todos").disabled = !elegibles || !puede();
         botones();
     }
@@ -441,10 +450,10 @@
         pedirAvisos();
     });
     $("mv-todos").addEventListener("change", function () {
-        var si = this.checked;
-        if (!si) E.marcas = {};
+        var si = this.checked, ven = seVen();         // (pase 49) con la búsqueda, solo las que se ven; las ocultas siguen como estaban
+        if (!si) Object.keys(E.marcas).forEach(function (r) { if (ven[r]) delete E.marcas[r]; });
         else {
-            var eleg = (E.todas ? E.todas.empresas : []).filter(marcable);
+            var eleg = (E.todas ? E.todas.empresas : []).filter(function (x) { return marcable(x) && ven[x.rfc]; });
             eleg.forEach(function (x) { marcar(x.rfc, true); });
             if (eleg.length > TOPE) Fiscontable.toast("Se marcaron " + TOPE + ": hasta " + TOPE + " por vez.");
         }
@@ -469,5 +478,7 @@
         var c = ev.detail && E.empresas.filter(function (x) { return x.rfc === ev.detail.rfc; })[0];
         if (c && c.rfc !== E.rfc) ponerEmpresa(c);
     });
+    if (window.FcBuscarEmpresas) E.bus = FcBuscarEmpresas.poner($("dt-empresas"), { filas: "tr[data-rfc]", antes: document.querySelector("#vista-todas .xml-tabla-caja"),
+        casillas: "[data-marca]", todas: $("mv-todos"), lleno: function () { return marcadas().length >= TOPE; } });
     arrancar();
 })();

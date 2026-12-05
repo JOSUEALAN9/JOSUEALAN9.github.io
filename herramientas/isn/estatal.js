@@ -727,9 +727,14 @@
         $("mv-filas").addEventListener("click", function (e) { var b = e.target.closest("[data-abrir]"); if (!b) return; ponerVista("empresa"); abrir(b.dataset.abrir); });
         $("mv-todos").addEventListener("change", function () {
             var on = this.checked;
-            document.querySelectorAll("#mv-filas input[data-llave]:not(:disabled)").forEach(function (c) { c.checked = on; E.mvMarcas[c.dataset.llave] = on; });
+            document.querySelectorAll("#mv-filas input[data-llave]:not(:disabled)").forEach(function (c) { if (window.FcBuscarEmpresas && FcBuscarEmpresas.fuera(c)) return; c.checked = on; E.mvMarcas[c.dataset.llave] = on; });
             contarMasivo();
         });
+        // 4-dic-2026 (pase 49, el dueño): buscador por nombre o RFC en «Todas mis empresas» (el menú de empresas ya
+        // lo trae de barra.js); la del encabezado marca solo las que se ven y las marcadas que quedan ocultas siguen marcadas
+        if (window.FcBuscarEmpresas) {
+            FcBuscarEmpresas.poner($("mv-filas"), { filas: "tr", antes: document.querySelector("#vista-masivo .xml-tabla-caja"), casillas: "input[data-llave]", todas: $("mv-todos") });
+        }
         $("mv-agregar").addEventListener("click", abrirAgregar);
         $("ag-buscar").addEventListener("input", pintarAgregar);
         $("ag-lista").addEventListener("change", function (e) { var c = CLIENTES.find(function (x) { return x.rfc === e.target.dataset.rfc; }); if (c) c.activa = e.target.checked; });

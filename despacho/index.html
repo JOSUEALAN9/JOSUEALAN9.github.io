@@ -216,7 +216,7 @@
                 <div class="dp-opciones"><label class="ui-check"><input type="radio" name="dp-emp" value="todas" checked> Todas</label>
                     <label class="ui-check"><input type="radio" name="dp-emp" value="algunas"> Solo estas</label></div>
                 <div class="dp-marcar" id="dp-empresas-caja" hidden>
-                    <input class="ui-input" id="dp-empresas-buscar" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa">
+                    <input class="ui-input" id="dp-empresas-buscar" type="search" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa por nombre o RFC">
                     <div class="dp-marcar__lista" id="dp-empresas"></div>
                 </div>
             </fieldset>
@@ -282,6 +282,7 @@
     </dialog>
 
 <script src="/assets/js/visor-foto.js?v=202612042231"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612042231"></script>
 <script src="/despacho/despacho.js?v=202612042231"></script>
 </body>
 </html>

@@ -272,6 +272,9 @@
             (y.solo_lectura ? '<p class="ui-aviso ui-aviso--aviso dp-yo-consulta" id="dp-yo-consulta"><span><b>Solo consulta.</b> Con estos permisos ves y descargas, ' +
                 "pero no cambias nada ni haces trámites ante el SAT.</span></p>" : "") +
             '<ul class="dp-filas">' + filaEmpresas(y) + filaModulos(y) + filaRegistrar(y) + filaMiEspacio(y) + "</ul>";
+        // 4-dic-2026 (pase 49, el dueño): las empresas asignadas, con el buscador común por nombre o RFC (con más de 8)
+        var ps = caja.querySelector('[data-permiso="empresas"] .dp-pastillas');
+        if (ps && window.FcBuscarEmpresas) FcBuscarEmpresas.poner(ps, { filas: ".dp-pastilla" });
     }
 
     // ------------------------------------------------------------------ «Tus permisos en el despacho» (lo ve quien no es titular)
@@ -336,7 +339,7 @@
                 '<p class="dp-fila__nota">Pide acceso a una en <a href="?vista=solicitudes" data-ir-vista="solicitudes">Solicitudes</a>.</p>');
         }
         var pastillas = '<ul class="dp-pastillas">' + lista.map(function (e) {
-            return '<li class="dp-pastilla" title="' + esc(e.nombre + " · " + e.rfc) + '">' + esc(e.nombre) + "</li>";
+            return '<li class="dp-pastilla" title="' + esc(e.nombre + " · " + e.rfc) + '" data-buscar="' + esc(e.nombre + " " + e.rfc) + '">' + esc(e.nombre) + "</li>";
         }).join("") + "</ul>";
         var v = verCuales("dp-yo-empresas", lista.length, POCAS_EMPRESAS, pastillas);
         return fila("empresas", ICONO.empresas, "Empresas", linea(plural(lista.length, "asignada", "asignadas"), v.boton) + v.panel);
@@ -932,7 +935,9 @@
     $("dp-timbres-pasar").addEventListener("click", function () { moverTimbres("pasar"); });
     $("dp-timbres-regresar").addEventListener("click", function () { moverTimbres("regresar"); });
     $("dp-forma").addEventListener("submit", function (e) { e.preventDefault(); guardarModal(); });
-    $("dp-empresas-buscar").addEventListener("input", function () {
+    // 4-dic-2026 (pase 49): el buscador común (sin acentos, «N de M», solo con más de 8); las marcadas que se ocultan siguen marcadas
+    if (window.FcBuscarEmpresas) FcBuscarEmpresas.poner($("dp-empresas"), { entrada: $("dp-empresas-buscar"), filas: "[data-buscar]", casillas: "input[type=checkbox]" });
+    else $("dp-empresas-buscar").addEventListener("input", function () {
         var q = this.value.trim().toLowerCase();
         $("dp-empresas").querySelectorAll("[data-buscar]").forEach(function (l) { l.hidden = q && l.dataset.buscar.indexOf(q) < 0; });
     });

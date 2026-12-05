@@ -2646,6 +2646,10 @@
             (notas.length ? '<ul class="xml-todas__notas">' + notas.join("") + "</ul>" : "") +
             (BJ.xml.size ? '<p class="xml-todas__pie">Quedaron ' + n(BJ.xml.size) + ' XML en la bandeja. <button type="button" class="xml-enlace" data-abrir-bandeja>Abrir la bandeja</button></p>' : "") +
             "</div>";
+        // 4-dic-2026 (pase 49, el dueño): el resultado por empresa, con el buscador común por nombre o RFC (con más de 8)
+        var tbTodas = $("resultado-carga").querySelector(".xml-todas__tabla tbody");
+        if (tbTodas && window.FcBuscarEmpresas) FcBuscarEmpresas.poner(tbTodas, { filas: "tr", antes: tbTodas.closest(".xml-todas__caja"),
+            texto: function (tr) { var th = tr.querySelector("th"); return th ? [].map.call(th.querySelectorAll(":scope > strong, :scope > small"), function (x) { return x.textContent; }).join(" ") : ""; } });
     }
 
     async function retomarTodas() {

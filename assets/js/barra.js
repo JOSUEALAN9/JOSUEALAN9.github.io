@@ -4489,7 +4489,7 @@
         q.type = "search"; q.className = "fc-ce__buscar"; q.placeholder = "Buscar por nombre o RFC…"; q.setAttribute("autocomplete", "off");
         q.setAttribute("aria-label", "Buscar empresa");
         lista.insertBefore(q, lista.firstChild);
-        var nada = document.createElement("p"); nada.className = "fc-ce__nada"; nada.textContent = "Ninguna coincide."; nada.hidden = true;
+        var nada = document.createElement("p"); nada.className = "fc-ce__nada"; nada.textContent = "Ninguna empresa coincide."; nada.hidden = true;   // (pase 49) el mismo texto que el buscador común
         q.insertAdjacentElement("afterend", nada);
         var limpio = function (t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
         q.addEventListener("click", function (e) { e.stopPropagation(); });

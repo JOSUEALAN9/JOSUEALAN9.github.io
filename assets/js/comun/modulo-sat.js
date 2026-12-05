@@ -1402,15 +1402,19 @@
             cuerpo.innerHTML = '<p class="ficha__nota">Ninguno de tus clientes tiene e.firma ni contraseña guardada. Guárdalas en <a href="/clientes/">Clientes</a> y aquí podrás sacar las de todos con un clic.</p>';
             return;
         }
-        var q = cuerpo.querySelector(".msat-cli__buscar"), texto = q ? q.value.trim().toLowerCase() : "";
+        var q = cuerpo.querySelector(".msat-cli__buscar");
         if (!q) {
-            cuerpo.innerHTML = '<div class="msat-cli__barra"><input type="search" class="ui-input msat-cli__buscar" placeholder="Buscar cliente…" aria-label="Buscar cliente">' +
+            // 4-dic-2026 (pase 49, el dueño): el buscador común de las listas de empresas (assets/js/comun/buscar-empresas.js): por
+            // nombre o RFC, sin acentos, «N de M», solo con más de 8; «Todos» marca solo las que se ven y las ocultas siguen marcadas
+            cuerpo.innerHTML = '<div class="msat-cli__barra"><input type="search" class="ui-input msat-cli__buscar" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa por nombre o RFC">' +
                 '<label class="ui-check"><input type="checkbox" data-cli-todos> Todos</label></div>' +
                 '<div class="msat-cli__lista"></div>' +
                 '<div class="msat-cli__pie"><label class="ui-check"><input type="checkbox" class="msat-cli__forzar"> Pedirlos nuevos al SAT aunque ya los tenga</label>' +
                 '<button type="button" class="ui-btn ui-btn--primario" id="btn-masivo-clientes" disabled>Marca a tus clientes</button></div>' +
                 '<p class="msat-cli__aviso" hidden></p>';
-            cuerpo.querySelector(".msat-cli__buscar").addEventListener("input", pintarDesdeClientes);
+            if (window.FcBuscarEmpresas) CLI.bus = FcBuscarEmpresas.poner(cuerpo.querySelector(".msat-cli__lista"), { entrada: cuerpo.querySelector(".msat-cli__buscar"),
+                filas: ".msat-cli__item", casillas: "[data-cli]", todas: cuerpo.querySelector("[data-cli-todos]") });
+            else cuerpo.querySelector(".msat-cli__buscar").addEventListener("input", pintarDesdeClientes);
             cuerpo.addEventListener("change", function (e) {
                 if (e.target.matches("[data-cli]")) { if (e.target.checked) CLI.marcados[e.target.value] = 1; else delete CLI.marcados[e.target.value]; contarDesdeClientes(); }
                 else if (e.target.matches("[data-cli-todos]")) {
@@ -1421,7 +1425,7 @@
             cuerpo.querySelector("#btn-masivo-clientes").addEventListener("click", lanzarDesdeClientes);
             cabezaSegunPestana($("panel-masivo").hidden ? "individual" : "masivo");     // (pase 49 D1) el verde, a la cabeza
         }
-        var vis = visiblesClientes();
+        var vis = CLI.bus ? CLI.lista : visiblesClientes();
         cuerpo.querySelector(".msat-cli__lista").innerHTML = vis.length ? vis.map(function (c) {
             // 2-dic-2026 (pase 48 E): la de solo contraseña no se marca en lote (con contraseña es de una en una)
             var soloCiec = !c.efirma_guardada;
@@ -1429,12 +1433,23 @@
                 '><input type="checkbox" data-cli value="' + esc(c.rfc) + '"' + (CLI.marcados[c.rfc] ? " checked" : "") + (soloCiec ? " disabled" : "") + ">" +
                 "<span><b>" + esc(c.alias || c.razon_social || c.rfc) + "</b><small>" + esc(c.rfc) +
                 (soloCiec ? ' · <span class="msat-cli__ciec">contraseña: de una en una</span>' : "") + "</small></span></label>";
-        }).join("") : '<p class="ficha__nota">Nadie coincide con la búsqueda.</p>';
-        var marcables = vis.filter(function (c) { return c.efirma_guardada; });
-        cuerpo.querySelector("[data-cli-todos]").checked = marcables.length > 0 && marcables.every(function (c) { return CLI.marcados[c.rfc]; });
+        }).join("") : '<p class="ficha__nota">Ninguna empresa coincide.</p>';
+        if (CLI.bus) CLI.bus.aplicar();
+        pintarTodosClientes();
         contarDesdeClientes();
     }
+    function pintarTodosClientes() {
+        var t = document.querySelector("#msat-cli [data-cli-todos]");
+        if (!t || CLI.bus) return;                     // con el buscador común, la pinta él (marcada, vacía o con rayita)
+        var marcables = visiblesClientes().filter(function (c) { return c.efirma_guardada; });
+        t.checked = marcables.length > 0 && marcables.every(function (c) { return CLI.marcados[c.rfc]; });
+    }
     function visiblesClientes() {
+        if (CLI.bus) {                                   // las que deja ver el buscador común
+            var v = {};
+            document.querySelectorAll("#msat-cli .msat-cli__item [data-cli]").forEach(function (c) { if (!FcBuscarEmpresas.fuera(c)) v[c.value] = 1; });
+            return CLI.lista.filter(function (c) { return v[c.rfc]; });
+        }
         var q = document.querySelector("#msat-cli .msat-cli__buscar"), t = q ? q.value.trim().toLowerCase() : "";
         return CLI.lista.filter(function (c) { return !t || [c.rfc, c.alias, c.razon_social].join(" ").toLowerCase().indexOf(t) !== -1; });
     }

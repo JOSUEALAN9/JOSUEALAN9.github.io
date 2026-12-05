@@ -3686,6 +3686,9 @@
                         (e.real != null ? e.real + (e.real !== e.timbres ? ' <small>(se iguala al timbrar)</small>' : "") : e.alta ? "—" : "<small>Sin alta aún</small>") + "</td></tr>";
                 }).join("") + "</tbody></table>" : '<p class="fa-vacio-chico">Todavía no le has pasado timbres a ninguna empresa.</p>';
             $("timbres-cuerpo").innerHTML = h;
+            // 4-dic-2026 (pase 49, el dueño): los timbres por empresa, con el buscador común por nombre o RFC (con más de 8)
+            var tb = $("timbres-cuerpo").querySelector(".fa-tabla tbody");
+            if (tb && window.FcBuscarEmpresas) FcBuscarEmpresas.poner(tb, { filas: "tr", clave: "fa-timbres" });
         } catch (e) { $("timbres-cuerpo").innerHTML = '<p class="fa-error">' + esc(e.message) + "</p>"; }
     }
 

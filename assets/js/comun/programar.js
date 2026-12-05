@@ -188,7 +188,7 @@
             '  <div class="fp-modal__cabeza"><h2 id="fp-titulo">Programar descarga de ' + NOMBRES[modulo] + "</h2>" +
             '    <p class="ficha__nota" data-fp="ventana"></p></div>' +
             '  <div class="fp-modal__cuerpo">' +
-            '    <div><div class="fp-fila" style="align-items:center"><input type="search" class="campo__control" data-fp="buscar" placeholder="Buscar cliente o RFC">' +
+            '    <div><div class="fp-fila" style="align-items:center"><input type="search" class="campo__control" data-fp="buscar" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa por nombre o RFC">' +
             '      <label class="marca" style="flex:none"><input type="checkbox" data-fp="todos"> Todos</label></div></div>' +
             '    <div class="fp-clientes" data-fp="clientes"><p class="ficha__nota" style="padding:10px">Cargando tu directorio…</p></div>' +
             '    <p class="ficha__nota" data-fp="cuenta"></p>' +
@@ -327,27 +327,38 @@
         });
 
         /* ---- ventana de programar */
+        /* 4-dic-2026 (pase 49, el dueño: el buscador común por nombre o RFC en toda lista de empresas): la lista se pinta completa y
+           assets/js/comun/buscar-empresas.js esconde lo que no coincide (sin acentos, «N de M», solo con más de 8); «Todos» marca
+           solo las que se ven y lo marcado que queda oculto sigue marcado */
+        var bus = null;
+        function seVe(rfc) {
+            if (!bus) return true;
+            var c = [].filter.call($("clientes").querySelectorAll("input[type=checkbox]"), function (x) { return x.value === rfc; })[0];
+            return !!c && !FcBuscarEmpresas.fuera(c);
+        }
         function pintarClientes() {
-            var filtro = ($("buscar").value || "").trim().toUpperCase();
+            var filtro = bus ? "" : ($("buscar").value || "").trim().toUpperCase();
             var lista = (clientes || []).filter(function (q) {
                 return !filtro || q.rfc.indexOf(filtro) >= 0 || (q.alias || "").toUpperCase().indexOf(filtro) >= 0;
             });
             if (!clientes || !clientes.length) {
                 $("clientes").innerHTML = '<p class="ficha__nota" style="padding:10px">No tienes clientes con e.firma guardada. Guárdala en el directorio para poder programar.</p>';
             } else if (!lista.length) {
-                $("clientes").innerHTML = '<p class="ficha__nota" style="padding:10px">Ninguno coincide con la búsqueda.</p>';
+                $("clientes").innerHTML = '<p class="ficha__nota" style="padding:10px">Ninguna empresa coincide.</p>';
             } else {
                 $("clientes").innerHTML = lista.map(function (q) {
                     return '<label class="fp-cliente"><input type="checkbox" value="' + esc(q.rfc) + '"' + (q.marcado ? " checked" : "") + ">" +
                         "<span>" + esc(q.alias || q.rfc) + " <small>" + esc(q.rfc) + "</small></span></label>";
                 }).join("");
             }
+            if (bus) bus.aplicar();
             contar();
         }
         function contar() {
             var n = (clientes || []).filter(function (q) { return q.marcado; }).length;
             $("cuenta").textContent = n ? n + (n === 1 ? " cliente elegido." : " clientes elegidos.") : "";
-            $("todos").checked = !!clientes && clientes.length > 0 && n === clientes.length;
+            if (bus) bus.aplicar();                      // la de «Todos»: la pinta el buscador común (con rayita si van algunas)
+            else $("todos").checked = !!clientes && clientes.length > 0 && n === clientes.length;
         }
         $("clientes").addEventListener("change", function (ev) {
             var q = (clientes || []).find(function (x) { return x.rfc === ev.target.value; });
@@ -356,10 +367,12 @@
         });
         $("todos").addEventListener("change", function () {
             var si = this.checked;
-            (clientes || []).forEach(function (q) { q.marcado = si; });
+            (clientes || []).forEach(function (q) { if (seVe(q.rfc)) q.marcado = si; });
             pintarClientes();
         });
-        $("buscar").addEventListener("input", pintarClientes);
+        if (window.FcBuscarEmpresas) bus = FcBuscarEmpresas.poner($("clientes"), { entrada: $("buscar"), filas: "label.fp-cliente", casillas: "input[type=checkbox]",
+            todas: $("todos") });
+        else $("buscar").addEventListener("input", pintarClientes);
         $("noche").addEventListener("change", function () { $("noche-texto").textContent = textoNoche(this.value); });
 
         var origen = null;                        // el botón que abrió la ventana: ahí vuelve el foco al cerrarla

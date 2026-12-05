@@ -27,14 +27,16 @@
 
     // ------------------------------------------------------------------ formulario
     function pintarEmpresas() {
-        var d = E.datos, mia = d.ajustes.mia, filtro = ($("pt-buscar").value || "").trim().toLowerCase();
+        // 4-dic-2026 (pase 49, el dueño): el buscador común de las listas de empresas (assets/js/comun/buscar-empresas.js) esconde lo
+        // que no coincide sobre la lista completa (sin acentos, «N de M», con más de 8); antes filtraba aquí y salía desde 8
+        var d = E.datos, mia = d.ajustes.mia, filtro = E.bus ? "" : ($("pt-buscar").value || "").trim().toLowerCase();
         if (!E.marcadas) E.marcadas = new Set(mia ? [mia] : []);
-        $("pt-buscar").hidden = d.empresas.length < 8;
+        if (!E.bus) $("pt-buscar").hidden = d.empresas.length < 8;
         // la mía primero; después como vienen (por nombre)
         var lista = d.empresas.slice().sort(function (x, y) { return (y.clave === mia) - (x.clave === mia); }).filter(function (e) { return !filtro || (e.alias + " " + e.rfc).toLowerCase().indexOf(filtro) >= 0; });
         $("pt-empresas").innerHTML = lista.length ? lista.map(function (e) {
             var esMia = e.clave === mia;
-            return '<label class="pt-emp' + (e.efirma ? "" : " pt-emp--sin") + '"><input type="checkbox" value="' + esc(e.clave) + '"' + (E.marcadas.has(e.clave) ? " checked" : "") + ">" +
+            return '<label class="pt-emp' + (e.efirma ? "" : " pt-emp--sin") + '" data-buscar="' + esc(e.alias + " " + e.rfc + " " + (e.cuenta || "")) + '"><input type="checkbox" value="' + esc(e.clave) + '"' + (E.marcadas.has(e.clave) ? " checked" : "") + ">" +
                 "<b>" + esc(e.alias) + "</b>" +
                 '<button type="button" class="pt-mia" data-mia="' + esc(e.clave) + '" aria-pressed="' + esMia + '" title="' + (esMia ? "Tu empresa: viene marcada cada vez que abres esta página" : "Marcar como la mía (no la palomea ahora; viene marcada la próxima vez)") + '">' + (esMia ? "★ La mía" : "☆ La mía") + "</button>" +
                 "<small>" + esc(e.rfc) + (d.empresas.some(function (x) { return x.owner !== e.owner; }) ? " · " + esc(e.cuenta) : "") + (e.efirma ? "" : " · sin e.firma") + "</small></label>";
@@ -95,6 +97,7 @@
             return '<label class="pt-emp"><input type="checkbox" value="' + esc(e.clave) + '"' + (E.con.has(e.clave) ? " checked" : "") + ">" +
                 "<b>" + esc(e.alias) + "</b><small>" + esc(e.rfc) + "</small></label>";
         }).join("") : '<div class="ui-vacio" style="padding:var(--e-4)"><span>Marca primero la empresa arriba.</span></div>';
+        if (window.FcBuscarEmpresas && !E.busCon) E.busCon = FcBuscarEmpresas.poner($("pt-con-empresas"), { filas: "label.pt-emp", casillas: "input[type=checkbox]" });
     }
     function pruebasMarcadas() { return [].map.call(document.querySelectorAll('input[name="pt-prueba"]:checked'), function (x) { return x.value; }); }
     function pintarAvisos() {
@@ -290,7 +293,8 @@
     }
 
     // ------------------------------------------------------------------ acciones
-    $("pt-buscar").addEventListener("input", pintarEmpresas);
+    if (window.FcBuscarEmpresas) E.bus = FcBuscarEmpresas.poner($("pt-empresas"), { entrada: $("pt-buscar"), filas: "label.pt-emp", casillas: "input[type=checkbox]" });
+    else $("pt-buscar").addEventListener("input", pintarEmpresas);
     $("pt-empresas").addEventListener("change", function (ev) {
         var x = ev.target; if (!x.matches('input[type="checkbox"]')) return;
         if (x.checked) E.marcadas.add(x.value); else E.marcadas.delete(x.value);

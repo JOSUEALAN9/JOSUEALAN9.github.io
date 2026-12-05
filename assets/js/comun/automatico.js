@@ -141,6 +141,10 @@
             try { x = await pedir(base + "/" + encodeURIComponent(clave) + consulta()); }
             catch (e) { zona.innerHTML = '<p class="au-msj au-msj--mal">' + esc(e.message) + "</p>"; return; }
             zona.innerHTML = desglose(x);
+            // 4-dic-2026 (pase 49, el dueño: un buscador por nombre o RFC en toda lista de empresas): el desglose por empresa
+            // (no el del reloj ni el de Envíos: esos son tareas y envíos); convive con «Solo lo que no salió»
+            if (window.FcBuscarEmpresas && clave !== "reloj" && clave !== "envios" && zona.querySelector(".au-tabla tbody"))
+                FcBuscarEmpresas.poner(zona.querySelector(".au-tabla tbody"), { filas: "tr", antes: zona.querySelector(".au-tabla-caja"), clave: "au-" + clave });
             var filtro = zona.querySelector("[data-au=solo]");
             if (filtro) filtro.addEventListener("change", function () {
                 est.soloMal[clave] = filtro.checked;

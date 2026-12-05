@@ -824,9 +824,14 @@
         });
         $("mv-todos").addEventListener("change", function () {
             var on = this.checked;
-            document.querySelectorAll("#mv-filas input[data-rfc]:not(:disabled)").forEach(function (c) { c.checked = on; E.mvMarcas[c.dataset.rfc] = on; });
+            document.querySelectorAll("#mv-filas input[data-rfc]:not(:disabled)").forEach(function (c) { if (window.FcBuscarEmpresas && FcBuscarEmpresas.fuera(c)) return; c.checked = on; E.mvMarcas[c.dataset.rfc] = on; });
             contarMasivo();
         });
+        // 4-dic-2026 (pase 49, el dueño): buscador por nombre o RFC en «Todas mis empresas» (el menú de empresas ya
+        // lo trae de barra.js); la del encabezado marca solo las que se ven y las marcadas que quedan ocultas siguen marcadas
+        if (window.FcBuscarEmpresas) {
+            FcBuscarEmpresas.poner($("mv-filas"), { filas: "tr", antes: document.querySelector("#vista-masivo .xml-tabla-caja"), casillas: "input[data-rfc]", todas: $("mv-todos") });
+        }
         $("mv-plantilla").addEventListener("click", plantillaMasivo);
         $("mv-excel").addEventListener("click", function () { $("in-excel").click(); });
         $("mv-revisar").addEventListener("click", revisarMasivo);
