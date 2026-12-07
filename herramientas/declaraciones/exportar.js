@@ -121,6 +121,14 @@
         });
     }
 
+    /* Revisión de Fable (pase 50): mientras no hay respuesta del servidor (X.info null: la primera vez, o si falló) Ejercicio, Mes y
+       Documento quedan apagados; si no, un mes tocado antes de tiempo descartaba la respuesta de abrir() y el Ejercicio quedaba vacío. */
+    function bloquearFiltro(si) {
+        q("ejercicio").disabled = si;
+        [].forEach.call(q("tipos").querySelectorAll("input"), function (c) { c.disabled = si; });
+        [].forEach.call(q("meses").querySelectorAll(".fc-chip"), function (b) { b.disabled = si; });
+    }
+
     function filtro() {
         var meses = [].filter.call(q("meses").querySelectorAll(".fc-chip"), function (b) { return b.getAttribute("aria-pressed") === "true"; })
             .map(function (b) { return b.value; });
@@ -189,10 +197,12 @@
             if (!r.ok) throw new Error(await Fiscontable.leerError(r));
             var info = await r.json();
             if (turno !== X.turno) return;                       // otro filtro ya pidió después
+            ponerEjercicios(info.ejercicios, info.ejercicio);    // respeta el elegido; lo llena si abrir() no alcanzó a hacerlo
             X.info = info;
+            bloquearFiltro(false);
         } catch (e) {
             if (turno !== X.turno) return;
-            X.info = null; nota(e.message || "No se pudo revisar lo guardado.", true); return;
+            X.info = null; bloquearFiltro(true); nota(e.message || "No se pudo revisar lo guardado.", true); return;
         }
         if (X.marcadas === null) {                               // la primera vez: las que tienen algo
             X.marcadas = {};
@@ -215,6 +225,7 @@
     async function abrir() {
         if (!X.dlg) armar();
         var d = X.dlg, turno = ++X.turno;
+        if (!X.info) bloquearFiltro(true);
         if (!d.open) d.showModal();
         nota("Revisando lo guardado…");
         q("zip").disabled = q("correo").disabled = true;
@@ -225,10 +236,11 @@
             info = await r.json();
         } catch (e) {
             if (turno !== X.turno) return;
-            X.info = null; nota(e.message || "No se pudo revisar lo guardado.", true); return;
+            X.info = null; bloquearFiltro(true); nota(e.message || "No se pudo revisar lo guardado.", true); return;
         }
         if (turno !== X.turno) return;                           // ya se pidió otra cosa después
         ponerEjercicios(info.ejercicios, info.ejercicio);
+        bloquearFiltro(false);
         if (X.marcadas === null) {                               // la primera vez: las que tienen algo
             X.marcadas = {};
             info.empresas.forEach(function (e) { if (e.documentos) X.marcadas[e.rfc] = 1; });
