@@ -24,6 +24,8 @@
     function fecha(iso) { return iso ? new Date(iso + "Z").toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
     function seg(s) { if (s == null) return ""; return s >= 60 ? Math.floor(s / 60) + " min " + Math.round(s % 60) + " s" : (s < 10 ? s.toFixed(1) : Math.round(s)) + " s"; }
     function nombrePrueba(clave) { return (E.datos.pruebas.find(function (p) { return p.clave === clave; }) || {}).nombre || clave; }
+    // 7-dic-2026 (pase 49 V3): la corrida que trae la Vostro de «Probar la VPS» (origen «vps»): sus revisiones traen su nombre
+    function deVps(c) { return c && c.origen === "vps"; }
 
     // ------------------------------------------------------------------ formulario
     function pintarEmpresas() {
@@ -141,8 +143,9 @@
         });
         var s = ESTADO[c.estado] || ["", c.estado], vivo = c.estado === "en_curso";
         var html = '<div class="pt-cab"><h2>Corrida del ' + esc(fecha(c.creada)) + "</h2>" + '<span class="ui-estado ui-estado--' + s[0] + '">' + esc(s[1]) + "</span></div>" +
-            '<p class="pt-sub">' + (c.origen === "semanal" ? "La de cada semana · " : "") + Object.keys(c.resultados).filter(function (k) { return k !== "general"; }).length + " empresa(s) · " +
-            c.pruebas.length + " prueba(s)" + (c.mediciones_con ? " · mediciones y errores con " + esc(c.mediciones_con) : "") + (c.terminada ? " · terminó a las " + esc(new Date(c.terminada + "Z").toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })) : "") + "</p>" +
+            '<p class="pt-sub">' + (deVps(c) ? "En la VPS · ensayo de corte · " + c.pruebas.length + " revisiones" :
+                (c.origen === "semanal" ? "La de cada semana · " : "") + Object.keys(c.resultados).filter(function (k) { return k !== "general"; }).length + " empresa(s) · " +
+                c.pruebas.length + " prueba(s)") + (c.mediciones_con ? " · mediciones y errores con " + esc(c.mediciones_con) : "") + (c.terminada ? " · terminó a las " + esc(new Date(c.terminada + "Z").toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })) : "") + "</p>" +
             '<div class="pt-barra" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + hechas + '"><span style="width:' + (total ? Math.round(100 * hechas / total) : 0) + '%"></span></div>' +
             '<div class="pt-cuenta"><span><b>' + hechas + "</b> de " + total + " pruebas</span>" + chips(todo) +
             '<span class="pt-acciones" style="margin-left:auto">' + (vivo ? '<button type="button" class="ui-btn ui-btn--peligro ui-btn--28" data-hacer="detener">Detener</button>'
@@ -151,7 +154,7 @@
             var e = c.resultados[k], p = e.pruebas || {}, n = cuenta(p);
             var abierto = vivo ? Object.keys(p).some(function (x) { return p[x].estado === "corriendo"; }) || (i === 0 && !hechas) : !!(n.falla || n.sin_sat || n.sin_captcha || n.pendiente) || i === 0;
             html += '<details class="pt-bloque" data-bloque="' + esc(k) + '"' + (abierto ? " open" : "") + "><summary><b>" + esc(e.alias) + "</b>" + chips(n, true) +
-                "<small>" + esc(e.rfc ? e.rfc + (e.cuenta && e.cuenta !== "Tu cuenta" ? " · " + e.cuenta : "") : "Lo que no es de una empresa") + "</small></summary>" +
+                "<small>" + esc(e.rfc ? e.rfc + (e.cuenta && e.cuenta !== "Tu cuenta" ? " · " + e.cuenta : "") : deVps(c) ? "Revisiones de solo lectura" : "Lo que no es de una empresa") + "</small></summary>" +
                 filasPorTema(k, p) + "</details>";
         });
         // los bloques que la persona abrió o cerró a mano se quedan así mientras se actualiza
@@ -167,7 +170,7 @@
     }
     function filaHtml(x, r) {
         var est = r.estado || "espera";
-        return '<div class="pt-fila pt-fila--' + est + '" data-prueba="' + esc(x) + '" data-estado="' + esc(est) + '"><i aria-hidden="true">' + ICONO[est] + "</i><b>" + esc(nombrePrueba(x)) +
+        return '<div class="pt-fila pt-fila--' + est + '" data-prueba="' + esc(x) + '" data-estado="' + esc(est) + '"><i aria-hidden="true">' + ICONO[est] + "</i><b>" + esc(r.nombre || nombrePrueba(x)) +
             '<span class="sr-only"> · ' + esc(TEXTO[est]) + "</span></b><em>" + (r.segundos != null ? esc(seg(r.segundos)) : esc(TEXTO[est])) + "</em>" +
             (r.motivo ? "<p>" + esc(r.motivo) + "</p>" : "") + "</div>";
     }
@@ -199,8 +202,8 @@
         $("pt-hist").innerHTML = h.length ? h.map(function (c) {
             var s = ESTADO[c.estado] || ["", c.estado];
             return '<button type="button" class="pt-hfila" data-corrida="' + esc(c.id) + '"' + (E.corrida && E.corrida.id === c.id ? ' aria-current="true"' : "") + "><b>" + esc(fecha(c.creada)) +
-                (c.origen === "semanal" ? " · semanal" : "") + "</b>" + (c.resumen ? chips(c.resumen) : '<span class="pt-chips"><span class="ui-estado ui-estado--' + s[0] + '">' + esc(s[1]) + "</span></span>") +
-                "<small>" + c.empresas + " empresa(s) · " + c.pruebas + " prueba(s) · " + esc(s[1]) + "</small></button>";
+                (c.origen === "semanal" ? " · semanal" : deVps(c) ? " · en la VPS" : "") + "</b>" + (c.resumen ? chips(c.resumen) : '<span class="pt-chips"><span class="ui-estado ui-estado--' + s[0] + '">' + esc(s[1]) + "</span></span>") +
+                "<small>" + (deVps(c) ? "Ensayo con la VPS atendiendo · " + c.pruebas + " revisiones" : c.empresas + " empresa(s) · " + c.pruebas + " prueba(s)") + " · " + esc(s[1]) + "</small></button>";
         }).join("") : '<p class="pt-sub">Aquí quedan las últimas corridas, con su resultado.</p>';
     }
     async function abrir(cid, mismo) {
