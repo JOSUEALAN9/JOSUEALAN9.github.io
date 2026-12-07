@@ -2265,6 +2265,7 @@
                     ' <button type="button" class="fa-link fa-link--gris" data-ext-quitar title="Quitarla de la lista">Quitar</button>' : "") + "<small>" +
                 esc(fechaCorta(x.fecha) + " · total " + dinero(x.total) + (x.moneda === "USD" ? " USD" : "") + (x.notas_texto ? " · " + x.notas_texto + " " + dinero(x.notas_importe) : "") +
                     (x.pagado ? " · pagado " + dinero(x.pagado) : "") + " · parcialidad " + x.parcialidad) + "</small>" +
+                ((x.avisos || []).concat(x.aviso ? [x.aviso] : []).map(function (a) { return '<small class="fa-ext__aviso-linea">' + esc(a) + "</small>"; }).join("")) +
                 "</div>" +
                 '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + '</small><input data-pg-monto inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
         }).join("") : '<p class="fa-vacio-chico">' + (F.pendientes.length ? "Nada coincide." : "No hay facturas PPD pendientes de pago. Las facturas a crédito se timbran con método PPD y forma 99.") + "</p>";
@@ -2453,6 +2454,7 @@
             (prueba && t.puede ? '<span class="fa-chip fa-chip--prueba">Prueba: sin valor fiscal</span>' : "") + "</div>" +
             '<div class="fa-ext__datos"><span>' + esc(fechaCorta(t.fecha)) + "</span><span>" + esc((t.receptor.nombre || "") + " · " + (t.receptor.rfc || "")) + "</span>" +
             "<span>Total " + esc(dineroM(t.total, t.moneda)) + "</span></div>" + cifras +
+            (t.avisos || []).map(function (a) { return '<p class="fa-ext__aviso-linea">' + esc(a) + "</p>"; }).join("") +
             '<div class="fa-ext__pie">' + accion + '</div><p class="fa-error fa-error--linea" data-ext-error hidden></p></div>';
     }
     async function emitirExterna(uuid, b) {
@@ -2491,6 +2493,8 @@
         $("ext-d-nombre").value = rec.nombre || "";
         $("ext-d-cp").value = rec.cp || "";
         $("ext-d-regimen").innerHTML = opciones(F.cfg.catalogos.regimenes, rec.regimen || "", true, "Elige…");
+        $("ext-d-avisos").innerHTML = (p.avisos || []).map(function (a) { return '<p class="fa-ext__aviso-linea">' + esc(a) + "</p>"; }).join("");
+        $("ext-d-avisos").hidden = !(p.avisos || []).length;
         $("ext-d-receptor-nota").textContent = p.version === "3.3" ? "La factura es CFDI 3.3 y no trae el C.P. ni el régimen del cliente: escríbelos como están en su constancia." :
             p.receptor_de === "clientes" ? "Datos del cliente guardado en Facturar; revísalos." : "Datos del cliente como vienen en la factura; revísalos.";
         $("ext-d-aldia").textContent = textoAlDia(p.al_dia);
