@@ -201,32 +201,43 @@
         pintarEmpresas();
     }
 
+    // Los ejercicios que hay (y el año en curso); se queda el elegido si sigue en la lista
     function ponerEjercicios(lista, elegido) {
-        var hoy = new Date().getFullYear(), anios = (lista || []).slice();
+        var hoy = new Date().getFullYear(), anios = (lista || []).slice(), antes = q("ejercicio").value;
         if (anios.indexOf(String(hoy)) === -1) anios.push(String(hoy));
         anios.sort(function (a, b) { return b - a; });
         q("ejercicio").innerHTML = anios.map(function (a) { return '<option value="' + esc(a) + '">' + esc(a) + "</option>"; }).join("");
-        q("ejercicio").value = elegido || anios[0];
+        q("ejercicio").value = antes && anios.indexOf(antes) !== -1 ? antes : (elegido || anios[0]);
     }
 
+    /* Revisión de Fable (pase 50): cada apertura pide lo de fábrica con su turno (una respuesta vieja se descarta), refresca la
+       lista de ejercicios y, si lo elegido no es lo de fábrica (otro año, meses o documentos), vuelve a contar con ese filtro. */
     async function abrir() {
         if (!X.dlg) armar();
-        var d = X.dlg;
+        var d = X.dlg, turno = ++X.turno;
         if (!d.open) d.showModal();
-        if (X.info) { pedir(); return; }                         // ya abierta antes: se respeta lo elegido y se actualizan las cuentas
         nota("Revisando lo guardado…");
         q("zip").disabled = q("correo").disabled = true;
+        var info;
         try {
             var r = await fetch(API + "/api/declaraciones/exportar", { credentials: "include" });
             if (!r.ok) throw new Error(await Fiscontable.leerError(r));
-            var info = await r.json();
-            ponerEjercicios(info.ejercicios, info.ejercicio);
-            X.info = info;
+            info = await r.json();
+        } catch (e) {
+            if (turno !== X.turno) return;
+            X.info = null; nota(e.message || "No se pudo revisar lo guardado.", true); return;
+        }
+        if (turno !== X.turno) return;                           // ya se pidió otra cosa después
+        ponerEjercicios(info.ejercicios, info.ejercicio);
+        if (X.marcadas === null) {                               // la primera vez: las que tienen algo
             X.marcadas = {};
             info.empresas.forEach(function (e) { if (e.documentos) X.marcadas[e.rfc] = 1; });
-            pintarFiltro();
-            pintarEmpresas();
-        } catch (e) { X.info = null; nota(e.message || "No se pudo revisar lo guardado.", true); }
+        }
+        var f = filtro();
+        if (f.ejercicio !== info.ejercicio || f.meses.length || f.documentos.length) { pedir(); return; }
+        X.info = info;
+        pintarFiltro();
+        pintarEmpresas();
     }
 
     async function bajar() {
