@@ -10,7 +10,12 @@
        qué se traen del SAT los acuses del año (solo consulta); presentar es siempre con la e.firma guardada.
      · Todas mis empresas: un mes con las empresas (GET /api/declaraciones/diot/mes) y casillas, hasta 20; al marcar, su revisión
        (GET /api/declaraciones/diot/avisos) dice «Lista», «Revisar» o «No se puede» con sus avisos. «Presentar marcadas (N)».
-   La ventana (diot.js, FcDiot) se queda solo para revisar, confirmar con el PIN y ver el avance. */
+   La ventana (diot.js, FcDiot) se queda solo para revisar, confirmar con el PIN y ver el avance.
+   7-dic-2026 (el dueño: «imagina una empresa que sí tiene e.firma y todo, por querer entra con contraseña, en ceros, y le digas que
+   no, y otra vez salga y entre con e.firma: pos no»): «Contraseña | e.firma» nunca estorba para presentar (solo es para «Traer sus
+   acuses del SAT»). Presentar va siempre con la e.firma guardada: si la empresa no la tiene, nada se apaga; el verde y el clic en
+   un mes abren la revisión y, al pulsar «Presentar…», se pide subirla y sigue (diot.js). En «Todas mis empresas» las que no la
+   tienen dicen «Falta la e.firma» con «Subir la e.firma», se pueden marcar y no frenan a las demás. */
 (function () {
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
@@ -42,7 +47,7 @@
     }
     function sello(estado, texto) {
         var clase = { presentada: "xml-sello--verde", por_presentar: "xml-sello--ambar", revisa: "xml-sello--ambar", no_termina: "xml-sello--gris",
-                      sin_efirma: "xml-sello--gris", pendiente: "xml-sello--gris", en_curso: "xml-sello--gris", revisar: "xml-sello--rojo",
+                      sin_efirma: "xml-sello--ambar", pendiente: "xml-sello--gris", en_curso: "xml-sello--gris", revisar: "xml-sello--rojo",
                       verificando: "xml-sello--gris", no_se_puede: "xml-sello--rojo", lista: "isn-sello-listo" }[estado] || "xml-sello--gris";
         return '<span class="xml-sello ' + clase + '">' + esc(texto) + "</span>";
     }
@@ -59,6 +64,7 @@
     }
     function estadoRevision(a) {
         if (!a.puede) return { estado: "no_se_puede", texto: "No se puede" };
+        if (a.falta_efirma) return { estado: "sin_efirma", texto: "Falta la e.firma" };     // (7-dic) no frena: se pide al presentar
         if (a.requiere_ack || (a.avisos || []).length) return { estado: "revisa", texto: "Revisar" };
         return { estado: "lista", texto: "Lista" };
     }
@@ -113,9 +119,8 @@
         b.disabled = true;
         if (!puede()) b.title = motivo();
         else if (!E.datos) b.title = "Elige una empresa.";
-        else if (!E.datos.efirma) b.title = "No tiene su e.firma guardada en Fiscontable: súbela en Clientes para presentar.";
         else if (!m) b.title = "No hay meses por presentar en " + E.datos.ejercicio + ".";
-        else { b.disabled = false; b.title = "Revisa y presenta en ceros la DIOT de " + m.periodo + " con la e.firma guardada (te pide tu PIN)."; }
+        else { b.disabled = false; b.title = "Revisa y presenta en ceros la DIOT de " + m.periodo + " (te pide tu PIN)."; }
         var n = marcadas().length, x = $("btn-marcadas");
         x.textContent = n ? "Presentar marcadas (" + n + ")" : "Presentar marcadas";
         x.disabled = !n || !puede();
@@ -125,8 +130,7 @@
     function pintarTraer() {
         var t = $("btn-traer"), ciec = E.acceso && E.acceso.valor() === "ciec";
         t.disabled = !E.rfc;
-        t.title = ciec ? "Con la contraseña del SAT (pide captcha). Solo consulta y baja los acuses que falten." :
-            "Con la e.firma guardada. Solo consulta y baja los acuses que falten.";
+        t.title = ciec ? "Trae los acuses que falten con la contraseña del SAT (pide captcha)." : "Trae los acuses que falten con la e.firma guardada.";
     }
 
     /* ------------------------------------------------------------ Una empresa */
@@ -141,7 +145,12 @@
         try {
             var d = await pedir("/api/declaraciones/diot/anio?rfc=" + encodeURIComponent(E.rfc) + "&ejercicio=" + E.anio);
             if (n !== E.cargandoAnio) return;           // ya se pidió otra empresa u otro año
+            // 7-dic-2026 (revisión de Fable): si la e.firma se subió desde la ventana de la DIOT, «Contraseña | e.firma» y la
+            // lista de empresas también se enteran (antes seguían creyendo que no había hasta cambiar de empresa)
+            var antes = E.efirma, c = E.empresas.filter(function (y) { return y.rfc === d.rfc; })[0];
             E.datos = d; E.efirma = d.efirma;
+            if (c && d.efirma && !c.efirma) { c.efirma = true; c.nota = ""; }
+            if (E.acceso && antes === false && d.efirma) E.acceso.empresa({ rfc: E.rfc, efirma: E.efirma, alta: true });
         } catch (e) {
             if (n !== E.cargandoAnio) return;
             E.datos = null;
@@ -179,7 +188,9 @@
             '<div class="ctx-resumen__dato' + (pp.length ? " ctx-resumen__dato--alerta" : "") + '"><small>Por presentar</small><b>' + r.por_presentar +
                 (pp.length ? " · " + MESES[pp[0] - 1].toLowerCase() + (pp.length > 1 ? " y " + (pp.length - 1) + " más" : "") : "") + "</b></div>" +
             '<div class="ctx-resumen__dato"><small>Siguiente vencimiento</small><b>' + esc(largo(r.siguiente_vencimiento)) + "</b></div>" +
-            (d.efirma ? "" : '<div class="ctx-resumen__dato ctx-resumen__dato--alerta"><small>e.firma</small><b>Sin guardar</b></div>');
+            // 7-dic-2026: no frena nada (se pide al presentar); aquí, su acceso para subirla de una vez
+            (d.efirma || !puede() ? "" : '<div class="ctx-resumen__dato ctx-resumen__dato--alerta"><small>e.firma</small><b>Falta · ' +
+                '<button type="button" class="xml-enlace" data-subir-efirma="' + esc(d.rfc) + '">Subirla</button></b></div>');
         $("dt-meses").innerHTML = d.meses.map(function (x) {
             var av = avisoMes(x), resto = [];
             if (x.estado === "presentada") resto = [x.tipo, dma(x.presentada_el)].filter(Boolean);
@@ -195,7 +206,7 @@
     }
     /* La columna «Avisos» de los meses por presentar: la misma revisión de la ventana, de los 3 más recientes (sin tocar el SAT) */
     async function avisosAnio(n) {
-        if (!puede() || !E.datos || !E.datos.efirma) return;
+        if (!puede() || !E.datos) return;
         var lista = porPresentar().slice(0, 3), rfc = E.rfc, anio = E.anio;
         lista.forEach(function (x) { E.pidiendo[rfc + "|" + anio + "-" + x.mes] = 1; });
         if (lista.length) pintarAnio();
@@ -214,7 +225,6 @@
         if (!x) return;
         if (x.estado === "por_presentar") {
             if (!puede()) { Fiscontable.toast(motivo()); return; }
-            if (!E.datos.efirma) { Fiscontable.toast("No tiene su e.firma guardada en Fiscontable: súbela en Clientes para presentar."); return; }
             FcDiot.revisar([E.datos.rfc], E.datos.ejercicio, x.mes);     // revisión de Fable: la empresa y el año de la tabla que se ve
         } else if (x.estado === "presentada") {
             if (x.acuse_id) window.open(acuseUrl(x.acuse_id), "_blank", "noopener");
@@ -233,6 +243,20 @@
         if (E.sel) E.sel.poner(E.rfc, E.nombre);
         if (E.acceso) E.acceso.empresa({ rfc: E.rfc, efirma: E.efirma, alta: true });
         cargarAnio();
+    }
+
+    /* 7-dic-2026 (el dueño): «Subir la e.firma» desde la página (resumen de «Una empresa» o una empresa de «Todas»): la misma
+       ventana que sale al presentar (FcDiot.subirEfirma). Ya subida, se vuelve a leer lo que se ve */
+    async function subirEfirma(rfc) {
+        if (!window.FcDiot || !FcDiot.subirEfirma) return;
+        var x = fila(rfc), a = E.avisos[llave(rfc)], c = E.empresas.filter(function (y) { return y.rfc === rfc; })[0];
+        var nombre = (x && x.nombre) || (c && c.alias) || (E.datos && E.datos.rfc === rfc && E.datos.nombre) || rfc;
+        var yaTenia = a ? !!a.efirma_guardada : (x ? !!x.efirma : !!(c && c.efirma));
+        if (!(await FcDiot.subirEfirma({ rfc: rfc, nombre: nombre, yaTenia: yaTenia }))) return;
+        if (c) { c.efirma = true; c.nota = ""; }
+        Object.keys(E.avisos).forEach(function (k) { if (k.indexOf(rfc + "|") === 0) delete E.avisos[k]; });
+        if (rfc === E.rfc) { E.efirma = true; if (E.acceso) E.acceso.empresa({ rfc: E.rfc, efirma: true, alta: true }); }
+        if (E.vista === "todas") { E.datos = null; cargarMes(); if (E.marcas[rfc]) pedirAvisos(); } else { E.todas = null; cargarAnio(); }
     }
 
     /* ------------------------------------------------------------ Traer los acuses del año (solo consulta) */
@@ -264,7 +288,7 @@
         if (E.acceso && E.acceso.valor() === "ciec" && window.FcConContrasena) {
             FcConContrasena.abrir({
                 rfc: rfc, nombre: nombre, guardada: await ciecGuardada(rfc), que: "Acuses de la DIOT " + anio,
-                nota: "El SAT pide un captcha. Solo se consulta y se bajan los acuses que falten; no se presenta nada.",
+                nota: "El SAT pide un captcha.",
                 enviar: async function (ciec) {
                     var x = await FcConContrasena.pedir("/api/declaraciones/diot/ciec", { rfc: rfc, ejercicio: +anio, acuses: true, ciec: ciec });
                     seguir(x.job_id, rfc, anio);
@@ -313,7 +337,7 @@
         pintarMes();
     }
     function fila(rfc) { return E.todas ? E.todas.empresas.filter(function (x) { return x.rfc === rfc; })[0] : null; }
-    function marcable(x) { return x.estado === "por_presentar" && x.efirma; }
+    function marcable(x) { return x.estado === "por_presentar"; }          // (7-dic) también sin e.firma: se pide al presentar
     function marcadas() { return Object.keys(E.marcas).filter(function (r) { return E.marcas[r]; }); }
     function llave(rfc) { return rfc + "|" + E.mes; }
     function pintarMes() {
@@ -321,6 +345,10 @@
         if (!d) return;
         $("dt-empresas").innerHTML = d.empresas.length ? d.empresas.map(function (x) {
             var a = E.avisos[llave(x.rfc)], av = [], st = { estado: x.estado, texto: x.estado_txt };
+            // 7-dic-2026 (el dueño): sin e.firma (o vencida, lo dice la revisión al marcarla) dice «Falta la e.firma» con su acceso
+            var sinEf = x.estado === "por_presentar" && (a ? !!a.falta_efirma : !x.efirma);
+            if (sinEf) st = { estado: "sin_efirma", texto: "Falta la e.firma" };
+            var subir = sinEf && puede() ? '<button type="button" class="xml-enlace" data-subir-efirma="' + esc(x.rfc) + '">Subir la e.firma</button>' : "";
             if (x.estado === "por_presentar" && a) { st = estadoRevision(a); av = avisosCortos(a); }
             else if (x.estado === "por_presentar" && E.pidiendo[llave(x.rfc)]) av = ["Revisando…"];
             else if (x.estado === "por_presentar" && x.anterior) av = ["Antes: " + x.anterior];
@@ -328,13 +356,13 @@
             else if ((x.estado === "revisar" || x.estado === "verificando" || x.estado === "pendiente" || x.estado === "en_curso") && x.mensaje) av = [x.mensaje];
             var cl = atencion(x.estado) ? "dt-aviso-txt" : "dt-nota-txt";
             var si = marcable(x) && puede(), movil = (x.estado === "presentada" ? [] : [esc(x.rfc)]).concat(x.acuse_id ? [acuseLink(x)] : [])
-                .concat(av.map(function (t) { return '<span class="' + cl + '">' + esc(t) + "</span>"; }));
+                .concat(av.map(function (t) { return '<span class="' + cl + '">' + esc(t) + "</span>"; })).concat(subir ? [subir] : []);
             return '<tr data-rfc="' + esc(x.rfc) + '" class="dt-fila dt-fila--' + esc(x.estado) + '">' +
                 '<td><input type="checkbox" data-marca="' + esc(x.rfc) + '"' + (si && E.marcas[x.rfc] ? " checked" : "") + (si ? "" : " disabled") +
                     ' aria-label="Marcar ' + esc(x.nombre) + '"></td>' +
                 '<td><button type="button" class="isn-enlace-empresa" data-abrir="' + esc(x.rfc) + '" title="Ver sus meses">' + esc(x.nombre) + '</button><br><span class="isn-nota">' + esc(x.rfc) + "</span></td>" +
                 "<td>" + sello(st.estado, st.texto) + "</td>" +
-                '<td class="' + cl + '" title="' + esc(av.join(" · ")) + '">' + esc(av.join(" · ")) + "</td><td>" + acuseLink(x) + "</td>" +
+                '<td class="' + cl + '" title="' + esc(av.join(" · ")) + '">' + subir + esc(av.join(" · ")) + "</td><td>" + acuseLink(x) + "</td>" +
                 '<td class="dt-movil">' + movil.join(" · ") + "</td></tr>";
         }).join("") : '<tr><td colspan="5">Todavía no tienes empresas registradas.</td></tr>';
         if (E.bus) E.bus.aplicar();                    // el buscador, antes de contar (lo que se ve decide «Marcar»)
@@ -427,6 +455,8 @@
         var l = ev.target.closest("[data-lote]");
         if (l) { FcDiot.lote(l.dataset.lote); return; }
         if (ev.target.closest("[data-pendientes]")) { FcDiot.pendientes(); return; }
+        var se = ev.target.closest("#vista-empresa [data-subir-efirma], #vista-todas [data-subir-efirma]");
+        if (se) { subirEfirma(se.dataset.subirEfirma); return; }
         var ab = ev.target.closest("[data-abrir]");
         if (ab) {
             var x = fila(ab.dataset.abrir), pm = partesMes();

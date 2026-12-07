@@ -102,3 +102,9 @@
     .dt-tabla--empresas td.dt-movil { grid-column: 2 / -1; }
     .dt-tabla td[colspan] { display: block; grid-column: 1 / -1; }
 }
+
+/* 7-dic-2026 (el dueño): «Sube la e.firma de … para presentarla» (los campos del Trámite de paso) y su acceso en las tablas */
+.dt-subir__cuerpo { display: flex; flex-direction: column; gap: 18px; }
+.dt-subir__archivos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; }
+.dt-subir__archivos .ui-campo { min-width: 0; }
+.dt-tabla td .xml-enlace[data-subir-efirma] { margin-right: 8px; }    /* primero en la celda: los avisos largos se cortan con «…» */
