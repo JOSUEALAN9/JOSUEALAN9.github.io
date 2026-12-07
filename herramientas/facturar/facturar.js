@@ -2479,7 +2479,9 @@
         var rec = p.receptor || {};
         $("ext-d-titulo").textContent = "Complemento de la factura " + p.serie_folio;
         $("ext-d-sub").textContent = "De otro sistema · " + (rec.nombre || "") + " · " + (rec.rfc || "") + " · total " + dineroM(p.total, p.moneda);
-        $("ext-d-sat").textContent = "El SAT la da por vigente (consultado hace un momento).";
+        var canc = p.recibos_cancelados || [];
+        $("ext-d-sat").textContent = "El SAT la da por vigente (consultado hace un momento)." + (canc.length ? " Ojo: el SAT dice que " +
+            (canc.length === 1 ? "el recibo " + canc[0] + " está cancelado" : "los recibos " + canc.join(", ") + " están cancelados") + ": ya no cuenta" + (canc.length === 1 ? "" : "n") + " en el saldo." : "");
         $("ext-d-cifras").innerHTML = "<dt>Pagado en complementos</dt><dd>" + esc(dineroM(p.pagado, p.moneda) + " (" + (p.reps || 0) + ")") + "</dd>" +
             "<dt>Notas</dt><dd>" + esc(dineroM(p.notas_importe, p.moneda)) + "</dd>";
         $("ext-d-saldo").value = Number(p.calculado.saldo).toFixed(2);
@@ -3896,7 +3898,7 @@
         $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); });
         $("pg-lista").addEventListener("click", function (ev) {
             var q = ev.target.closest("[data-ext-quitar]"); if (!q) return;
-            ev.preventDefault();
+            ev.preventDefault(); ev.stopPropagation();          // «Quitar» no marca ni desmarca el renglón
             var u = q.closest("[data-uuid]").dataset.uuid;
             delete F.externas[u]; delete F.pgSel[u];
             F.pendientes = F.pendientes.filter(function (x) { return x.uuid !== u; });
