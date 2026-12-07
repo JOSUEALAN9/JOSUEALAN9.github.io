@@ -69,6 +69,10 @@
                 }).join("") + "</div></details>";
         }).join("");
         contarTemas();
+        // 7-dic-2026 (pase 50): «Marcar lo recomendado» solo si el servidor lo trae; su texto (lo que deja fuera) también de aviso
+        var rec = E.datos.recomendadas;
+        $("pt-recomendado").hidden = !(rec && rec.claves && rec.claves.length);
+        if (rec && rec.texto) $("pt-recomendado").title = rec.texto;
         $("pt-ay-pruebas").innerHTML = temasDe().map(function (t) {
             return '<li class="pt-ay-tema">' + esc(t.nombre) + "</li>" + t.pruebas.map(function (c) {
                 var p = por[c]; return p ? "<li><b>" + esc(p.nombre) + ".</b> " + esc(p.texto) + "</li>" : "";
@@ -325,6 +329,25 @@
         this.textContent = alguna ? "Marcar todas" : "Quitar todas";
         contarTemas();
         pintarCon();
+    });
+    // 7-dic-2026 (pase 50, el dueño: «probar todo de todo, lo más posible automatizado»): «Marcar lo recomendado» marca de un clic
+    // lo que dice el servidor (modulos/probar/motor.RECOMENDADAS, sin lo que en este servidor no aplica) y deja lo demás sin
+    // marcar; la línea de abajo dice qué deja fuera y por qué. Si todavía no se eligió con qué empresas van las de contraseña,
+    // van con la primera empresa marcada (se cambia abajo, en «Con contraseña: ¿con qué empresas?»).
+    $("pt-recomendado").addEventListener("click", function () {
+        var rec = E.datos.recomendadas || {}, si = {};
+        (rec.claves || []).forEach(function (c) { si[c] = 1; });
+        [].forEach.call(document.querySelectorAll('input[name="pt-prueba"]'), function (x) { x.checked = !!si[x.value]; });
+        if (!E.con.size) {
+            var primera = document.querySelector("#pt-empresas input[type=checkbox]:checked");
+            if (primera) E.con.add(primera.value);
+        }
+        var n = pruebasMarcadas().length;
+        $("pt-todas").textContent = n ? "Quitar todas" : "Marcar todas";
+        contarTemas();
+        pintarCon();
+        $("pt-rec-linea").textContent = rec.texto || "";
+        $("pt-rec-linea").hidden = false;
     });
     $("pt-pruebas").addEventListener("change", function () {
         $("pt-todas").textContent = pruebasMarcadas().length ? "Quitar todas" : "Marcar todas";
