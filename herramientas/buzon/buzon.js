@@ -261,7 +261,14 @@
         // (revisión del pase 49 D1) si mientras contesta se cambió de empresa, lo que llegue tarde no pinta otra empresa debajo de
         // la franja (ni deja sus folios para la que está a la vista)
         var pedida = E.rfc, detalle;
-        try { detalle = await api("/api/buzon/empresas/" + encodeURIComponent(pedida)); } catch (e) { if (pedida === E.rfc) aviso(esc(e.message), "error"); return; }
+        // 7-dic-2026 (revisión de Fable, pase 49 D1): mientras contesta (o si falla), lo de la empresa anterior no se queda a la
+        // vista debajo del nombre de la nueva (sus comunicados y notificaciones, con sus botones)
+        if (E.detalle && E.detalle.empresa && E.detalle.empresa.rfc !== pedida) {
+            $("pestanas").innerHTML = ""; $("tabla-bz").hidden = true; $("empresa-estado").innerHTML = "";
+            $("contenido").innerHTML = '<p class="bz-vacio">Cargando…</p>';
+        }
+        try { detalle = await api("/api/buzon/empresas/" + encodeURIComponent(pedida)); }
+        catch (e) { if (pedida === E.rfc) { aviso(esc(e.message), "error"); if ($("contenido").textContent === "Cargando…") $("contenido").innerHTML = '<p class="bz-vacio">No se pudo cargar esta empresa.</p>'; } return; }
         if (pedida !== E.rfc || E.vista !== "empresa") return;
         E.detalle = detalle;
         var e = E.detalle.empresa || {};
@@ -678,6 +685,8 @@
 
     // ------------------------------------------------------------------ abrir una notificación pendiente
     function pedirApertura(id) {
+        // 7-dic-2026 (revisión de Fable): solo una notificación de la empresa que está a la vista
+        if (!E.detalle || (E.detalle.empresa || {}).rfc !== E.rfc) return;
         var x = E.detalle.notificaciones.filter(function (n) { return n.id === id; })[0];
         if (!x) return;
         E.porAbrir = x;

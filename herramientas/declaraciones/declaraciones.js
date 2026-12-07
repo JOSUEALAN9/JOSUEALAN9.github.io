@@ -207,6 +207,10 @@
         // 24-nov-2026: los resultados ya no se esconden al cambiar de empresa: cada uno dice de qué empresa es y su botón abre
         // lo de ESA empresa
         fOpciones.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        // 7-dic-2026 (revisión de Fable, pase 49 D1): con «Cambiar empresa ▾» se pasa de una empresa a otra sin limpiar; mientras
+        // llega lo guardado de la nueva, el botón «Guardadas» no puede abrir las de la anterior con el nombre de esta
+        almacen = null;
+        document.getElementById("btn-guardadas").hidden = true;
         cargarAlmacen(quien.rfc);
     }
 
