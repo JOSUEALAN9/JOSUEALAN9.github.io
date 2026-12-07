@@ -386,7 +386,7 @@
         var dePrimera = ["descargar_pagos", "cancelaciones_sat"].filter(function (p) { return pruebas.indexOf(p) >= 0; })
             .map(function (p) { return "«" + nombrePrueba(p) + "»"; });
         var conPrimera = dePrimera.length && enOrden.length ? " " + dePrimera.join(" y ") + (dePrimera.length > 1 ? " van" : " va") + " con " + enOrden[0].alias + "." : "";
-        var queda = pruebas.indexOf("descargar_pagos") >= 0 ? " Lo que baje «DIOT: descargar esas facturas» entra a la biblioteca de esa empresa, como cualquier descarga." : "";
+        var queda = pruebas.indexOf("descargar_pagos") >= 0 ? " Lo que baje «DIOT: descargar esas facturas» entra a la biblioteca de esa empresa, como cualquier descarga, y esas facturas cuentan como descargadas en su DIOT." : "";
         if (!(await Fiscontable.confirmar({ titulo: "¿Probar ahora?", si: "Probar ahora",
             texto: (deEmpresa ? empresas.length + " empresa(s) y " : "") + pruebas.length + " prueba(s)." + (sat ? " Se entra al SAT con la e.firma de cada empresa, como cuando pides un trámite; puede tardar unos minutos por empresa." : "") +
                 (captcha ? " Las de contraseña (" + con.length + " empresa(s)) piden captcha: deja esta pantalla abierta." : "") +
