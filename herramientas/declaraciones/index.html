@@ -26,8 +26,17 @@
          «Buscar y descargar» se queda al final del formulario: es la acción de llenarlo. -->
     <div class="mod-cabeza fc-cabeza"><h1>Declaraciones presentadas</h1>
         <span id="pc-enlace"></span>
+        <!-- 7-dic-2026 (pase 50, el dueño: «Exportar guardadas» como el de Constancia/Opinión): «⋯» (Más) junta «Programar una vez» y
+             «Exportar guardadas», como en Constancia (antes «Programar una vez» era un botón suelto). La ventana: exportar.js -->
         <div class="fc-cabeza__accion">
-            <button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+            <div class="mod-menu fc-mas" id="cabeza-mas">
+                <button type="button" class="ui-btn ui-btn--secundario ui-btn--36 mod-menu__btn fc-mas__btn" aria-haspopup="menu" aria-expanded="false"
+                        aria-label="Más acciones" title="Más: Programar una vez, Exportar guardadas">⋯</button>
+                <div class="mod-menu__lista" role="menu" hidden>
+                    <button type="button" class="mod-accion" role="menuitem" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+                    <button type="button" class="mod-accion" role="menuitem" data-exportar hidden title="Bajar en un ZIP o mandar por correo las declaraciones ya guardadas de las empresas que elijas, sin pedirlas al SAT">Exportar guardadas</button>
+                </div>
+            </div>
             <div class="fc-cabeza__verde"><span id="decl-acceso"></span></div>
         </div>
     </div>
@@ -142,6 +151,7 @@
 <script src="/assets/js/comun/con-contrasena.js?v=202612071820"></script>
 <script src="/assets/js/comun/acceso-sat.js?v=202612071820"></script>
 <script src="/herramientas/declaraciones/declaraciones.js?v=202612071820"></script>
+<script src="/herramientas/declaraciones/exportar.js?v=202612071820"></script>
 <script src="/assets/js/comun/acciones.js?v=202612071820"></script>
 <script src="/assets/js/comun/buscar-empresas.js?v=202612071820"></script>
 <script src="/assets/js/comun/programar.js?v=202612071820"></script>
