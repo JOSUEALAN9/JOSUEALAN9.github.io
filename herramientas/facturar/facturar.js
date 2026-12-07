@@ -3226,6 +3226,9 @@
             /* 22-nov-2026 (auditoría, factura-1): las que ya salieron (misma empresa, número de «Factura», cliente, mes y total)
                vienen marcadas del servidor y no se ofrecen; las parecidas (mismo número y cliente, otro total) solo si se pide. */
             var yaT = r.facturas.filter(yaSalio), malas = r.facturas.filter(function (f) { return f.errores.length && !yaSalio(f); });
+            /* 7-dic-2026 (el dueño: «el precio sí debe traerlo aunque ya esté en el catálogo»): la que tiene un renglón sin precio ni
+               total no se guarda ni como «por corregir»: se corrige el Excel */
+            var guardables = malas.filter(function (f) { return !f.corregir_excel; });
             var faltan = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && falta(f); });
             var parecidas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && f.parecida; });
             var buenas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && !f.parecida; });
@@ -3242,8 +3245,8 @@
                 (parecidas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-parecidas"> Timbrar también ' +
                     (parecidas.length === 1 ? "la que se parece" : "las " + parecidas.length + " que se parecen") + " a una ya timbrada (mismo número de «Factura» y cliente; en la tabla dice cuál). Si es la misma, no; si es la misma corregida, cancela antes la anterior.</label>" : "") +
                 (altas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-guardar-altas" checked> Guardar en tu catálogo y en sus receptores: ' + esc(altas.join(" · ")) + "</label>" : "") +
-                (malas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-con-errores" checked> Guardar también ' +
-                    (malas.length === 1 ? "la que tiene errores como prefactura" : "las " + malas.length + " con errores como prefacturas") + " «por corregir» (con lo que sí entró y los renglones a revisar), para terminarlas aquí en la web</label>" : "") +
+                (guardables.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-con-errores" checked> Guardar también ' +
+                    (guardables.length === 1 ? "la que tiene errores como prefactura" : "las " + guardables.length + " con errores como prefacturas") + " «por corregir» (con lo que sí entró y los renglones a revisar), para terminarlas aquí en la web</label>" : "") +
                 (r.errores_catalogo.length ? '<ul class="fa-xe-lista fa-xe-mal">' + r.errores_catalogo.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "");
             $("xm-filas").innerHTML = r.facturas.map(function (f) {
                 var fecha = f.captura.fecha ? fechaCorta(f.captura.fecha + ":00") + " " + f.captura.fecha.slice(11, 16) : "Al timbrar";
@@ -3256,7 +3259,8 @@
                     (f.desglose ? '<button type="button" class="fa-link" data-desglose="' + esc(f.clave) + '">Ver desglose</button>' : "") + "</td><td data-estado>" +
                     (f.ya_timbrada ? '<span class="fa-estado-ok">Ya timbrada (' + esc(sf(f.ya_timbrada)) + ")</span><small>No se vuelve a timbrar.</small>"
                         : f.revisando ? '<span class="fa-estado-revisando">Revisando con el PAC si se timbró (' + esc(sf(f.revisando)) + ").<br><b>No la vuelvas a timbrar.</b></span>"
-                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.concat(f.pendientes || []).map(esc).join("<br>") + "</span>"
+                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.concat(f.pendientes || []).map(esc).join("<br>") + "</span>" +
+                            (f.corregir_excel ? "<small>Corrige el Excel y vuelve a subirlo.</small>" : "")
                         : falta(f) ? '<span class="fa-estado-revisando">' + f.pendientes.map(esc).join("<br>") + "</span>"
                         : f.parecida ? '<span class="fa-estado-revisando">Parecida a la ' + esc(sf(f.parecida)) + "</span>" : '<span class="fa-estado-ok">✓ Lista</span>') +
                     ((f.avisos || []).length ? '<small class="fa-xe-aviso">' + f.avisos.map(esc).join("<br>") + "</small>" : "") + "</td></tr>";
@@ -3539,7 +3543,8 @@
     function porCorregir() {
         if (!$("xm-con-errores") || !$("xm-con-errores").checked) return [];
         /* 4-dic-2026 (revisión D4): la que espera una respuesta de arriba tampoco entra aquí (decisión 7 de la entrega) */
-        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f) && !falta(f); });
+        /* 7-dic-2026: la que le falta el precio a un renglón tampoco (se corrige el Excel; ver leerMasiva) */
+        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f) && !falta(f) && !f.corregir_excel; });
     }
 
     async function guardarPorCorregir() {
