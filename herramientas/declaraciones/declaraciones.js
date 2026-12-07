@@ -325,6 +325,7 @@
 
     function alLimpiar() {
         elegido = null;
+        sinAlerta();                 // 7-dic-2026 (revisión de Fable): el aviso de una empresa no se queda al quitarla
         ponerOjo(false);
         almacen = null;
         document.getElementById("btn-guardadas").hidden = true;
@@ -475,7 +476,9 @@
                                 : "Acuses de la DIOT " + textoAnios(ad) + " de " + (quien.alias || quien.rfc) + ": escribe el captcha cuando aparezca.");
                         } catch (e) {
                             if (!jobs.length) throw e;                 // solo la DIOT: el error se queda en la ventana
-                            alerta("La DIOT no salió: " + ((e && e.message) || "intenta de nuevo."));
+                            // 7-dic-2026 (revisión de Fable del pase 48): con el nombre de la empresa; el captcha tarda y, si la
+                            // persona ya cambió de empresa, el aviso en rojo quedaba sobre la otra sin decir de quién era
+                            alerta("La DIOT de " + (quien.alias || quien.rfc) + " no salió: " + ((e && e.message) || "intenta de nuevo."));
                         }
                     }
                 }
@@ -518,7 +521,7 @@
             var resp = await fetch(API + "/api/declaraciones/diot/efirma", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ rfc: quien.rfc, ejercicio: ad.desde, ejercicio_hasta: ad.hasta !== ad.desde ? ad.hasta : null }) });
-            if (!resp.ok) { alerta("La DIOT no salió: " + (await leerError(resp))); return ""; }
+            if (!resp.ok) { alerta("La DIOT de " + (quien.alias || quien.rfc) + " no salió: " + (await leerError(resp))); return ""; }
             var d = await resp.json();
             Fiscontable.refrescarDescargas();
             seguirDiot(d.job_id, quien, ad, "No se pudieron bajar los acuses de la DIOT con la e.firma.");

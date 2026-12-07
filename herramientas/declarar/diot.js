@@ -298,14 +298,23 @@
     }
     async function volverARevisar(b) {
         if (b) { b.disabled = true; b.textContent = "Revisando…"; }
+        // 7-dic-2026 (revisión de Fable del pase 48): «de todos modos» se conserva solo si los avisos de esa empresa siguen
+        // IGUALES; antes quedaba marcada aunque la revisión nueva trajera avisos distintos (p. ej. ya se descargó el mes y
+        // ahora sí hay facturas con IVA): hay que verlos y volver a marcar
         var ack = {};
-        q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (c.checked) ack[c.dataset.ack] = 1; });
+        q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) {
+            var f = revision.filas.filter(function (x) { return x.rfc === c.dataset.ack; })[0];
+            if (c.checked && f) ack[c.dataset.ack] = JSON.stringify(f.avisos || []);
+        });
         try {
             revision = await pedir("/api/declaraciones/diot/revisar", { rfcs: revision.filas.map(function (f) { return f.rfc; }),
                 ejercicio: revision.ejercicio, mes: revision.mes });
             if (!dlg) return;
             pintarRevision();
-            q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) { if (ack[c.dataset.ack]) c.checked = true; });
+            q("cuerpo").querySelectorAll("[data-ack]").forEach(function (c) {
+                var f = revision.filas.filter(function (x) { return x.rfc === c.dataset.ack; })[0];
+                if (f && ack[c.dataset.ack] === JSON.stringify(f.avisos || [])) c.checked = true;
+            });
             resumir();
         } catch (e) { error(e.message); if (b) { b.disabled = false; b.textContent = "Volver a revisar"; } }
     }
