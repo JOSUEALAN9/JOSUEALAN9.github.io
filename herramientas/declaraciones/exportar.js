@@ -188,7 +188,7 @@
     }
 
     async function pedir() {
-        var turno = ++X.turno, f = filtro();
+        var turno = ++X.turno, f = filtro(), habia = !!X.info;
         pintarFiltro();
         q("zip").disabled = q("correo").disabled = true;
         nota("Revisando lo guardado…");
@@ -202,7 +202,9 @@
             bloquearFiltro(false);
         } catch (e) {
             if (turno !== X.turno) return;
-            X.info = null; bloquearFiltro(true); nota(e.message || "No se pudo revisar lo guardado.", true); return;
+            // (revisión de Fable) si ya hubo una respuesta buena, el filtro sigue prendido: tocarlo otra vez es el reintento
+            if (!habia) { X.info = null; bloquearFiltro(true); }
+            nota((e.message || "No se pudo revisar lo guardado.") + (habia ? " Toca el filtro para intentar otra vez." : ""), true); return;
         }
         if (X.marcadas === null) {                               // la primera vez: las que tienen algo
             X.marcadas = {};
