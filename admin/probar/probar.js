@@ -65,10 +65,15 @@
             return '<details class="pt-tema" data-tema="' + esc(t.clave) + '"><summary><b>' + esc(t.nombre) + "</b>" +
                 '<small data-tema-cuenta></small></summary><div class="pt-pruebas__lista">' + suyas.map(function (p) {
                     // 2-dic-2026 (pase 48 F): las del pase 48 (manuales) no vienen marcadas
-                    return '<label class="pt-prueba" title="' + esc(p.texto) + '"><input type="checkbox" name="pt-prueba" value="' + esc(p.clave) + '"' + (p.por_empresa ? " data-manual" : "") + (p.apagada ? "" : " checked") + "><span>" + esc(p.nombre) + "</span></label>";
+                    // 7-dic-2026 (pase 50): las apagadas de fábrica (manuales y «DIOT: descargar esas facturas») tampoco las marca «Marcar todas»
+                    return '<label class="pt-prueba" title="' + esc(p.texto) + '"><input type="checkbox" name="pt-prueba" value="' + esc(p.clave) + '"' + (p.por_empresa || p.apagada ? " data-manual" : "") + (p.apagada ? "" : " checked") + "><span>" + esc(p.nombre) + "</span></label>";
                 }).join("") + "</div></details>";
         }).join("");
         contarTemas();
+        // 7-dic-2026 (pase 50): «Marcar lo recomendado» solo si el servidor lo trae; su texto (lo que deja fuera) también de aviso
+        var rec = E.datos.recomendadas;
+        $("pt-recomendado").hidden = !(rec && rec.claves && rec.claves.length);
+        if (rec && rec.texto) $("pt-recomendado").title = rec.texto;
         $("pt-ay-pruebas").innerHTML = temasDe().map(function (t) {
             return '<li class="pt-ay-tema">' + esc(t.nombre) + "</li>" + t.pruebas.map(function (c) {
                 var p = por[c]; return p ? "<li><b>" + esc(p.nombre) + ".</b> " + esc(p.texto) + "</li>" : "";
@@ -100,6 +105,13 @@
                 "<b>" + esc(e.alias) + "</b><small>" + esc(e.rfc) + "</small></label>";
         }).join("") : '<div class="ui-vacio" style="padding:var(--e-4)"><span>Marca primero la empresa arriba.</span></div>';
         if (window.FcBuscarEmpresas && !E.busCon) E.busCon = FcBuscarEmpresas.poner($("pt-con-empresas"), { filas: "label.pt-emp", casillas: "input[type=checkbox]" });
+    }
+    // 7-dic-2026 (revisión de Fable del pase 50): las empresas en el orden de la lista (la mía primero), no en el que se palomearon:
+    // «la primera» (la de «DIOT: descargar esas facturas» y «Cancelaciones») es la de arriba
+    function empresasEnOrden() {
+        var mia = E.datos.ajustes.mia;
+        return E.datos.empresas.slice().sort(function (x, y) { return (y.clave === mia) - (x.clave === mia); })
+            .filter(function (e) { return E.marcadas.has(e.clave); });
     }
     function pruebasMarcadas() { return [].map.call(document.querySelectorAll('input[name="pt-prueba"]:checked'), function (x) { return x.value; }); }
     function pintarAvisos() {
@@ -326,6 +338,25 @@
         contarTemas();
         pintarCon();
     });
+    // 7-dic-2026 (pase 50, el dueño: «probar todo de todo, lo más posible automatizado»): «Marcar lo recomendado» marca de un clic
+    // lo que dice el servidor (modulos/probar/motor.RECOMENDADAS, sin lo que en este servidor no aplica) y deja lo demás sin
+    // marcar; la línea de abajo dice qué deja fuera y por qué. Si todavía no se eligió con qué empresas van las de contraseña,
+    // van con la primera empresa marcada (se cambia abajo, en «Con contraseña: ¿con qué empresas?»).
+    $("pt-recomendado").addEventListener("click", function () {
+        var rec = E.datos.recomendadas || {}, si = {};
+        (rec.claves || []).forEach(function (c) { si[c] = 1; });
+        [].forEach.call(document.querySelectorAll('input[name="pt-prueba"]'), function (x) { x.checked = !!si[x.value]; });
+        if (!E.con.size) {
+            var primera = document.querySelector("#pt-empresas input[type=checkbox]:checked");
+            if (primera) E.con.add(primera.value);
+        }
+        var n = pruebasMarcadas().length;
+        $("pt-todas").textContent = n ? "Quitar todas" : "Marcar todas";
+        contarTemas();
+        pintarCon();
+        $("pt-rec-linea").textContent = rec.texto || "";
+        $("pt-rec-linea").hidden = false;
+    });
     $("pt-pruebas").addEventListener("change", function () {
         $("pt-todas").textContent = pruebasMarcadas().length ? "Quitar todas" : "Marcar todas";
         contarTemas();
@@ -337,7 +368,7 @@
     });
     $("pt-forma").addEventListener("submit", async function (ev) {
         ev.preventDefault();
-        var empresas = Array.from(E.marcadas), pruebas = pruebasMarcadas(), boton = $("pt-lanzar");
+        var enOrden = empresasEnOrden(), empresas = enOrden.map(function (e) { return e.clave; }), pruebas = pruebasMarcadas(), boton = $("pt-lanzar");
         if (!pruebas.length) { Fiscontable.toast("Marca al menos una prueba."); return; }
         var deEmpresa = pruebas.some(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).de_empresa; });
         if (deEmpresa && !empresas.length) { Fiscontable.toast("Elige al menos una empresa."); return; }
@@ -351,11 +382,16 @@
         var primera = unaVez && con.length ? (E.datos.empresas.find(function (e) { return e.clave === con[0]; }) || {}).alias : "";
         // 3-dic-2026 (pase 48 Q): el aviso corto de las pruebas que lo traen (p. ej. «¿El SAT cuenta el captcha mal?»)
         var avisos = pruebas.map(function (p) { return (E.datos.pruebas.find(function (x) { return x.clave === p; }) || {}).aviso || ""; }).filter(Boolean);
+        // 7-dic-2026 (revisión de Fable del pase 50): con qué empresa van las de la primera, por su nombre, y qué sí queda
+        var dePrimera = ["descargar_pagos", "cancelaciones_sat"].filter(function (p) { return pruebas.indexOf(p) >= 0; })
+            .map(function (p) { return "«" + nombrePrueba(p) + "»"; });
+        var conPrimera = dePrimera.length && enOrden.length ? " " + dePrimera.join(" y ") + (dePrimera.length > 1 ? " van" : " va") + " con " + enOrden[0].alias + "." : "";
+        var queda = pruebas.indexOf("descargar_pagos") >= 0 ? " Lo que baje «DIOT: descargar esas facturas» entra a la biblioteca de esa empresa, como cualquier descarga, y esas facturas cuentan como descargadas en su DIOT." : "";
         if (!(await Fiscontable.confirmar({ titulo: "¿Probar ahora?", si: "Probar ahora",
             texto: (deEmpresa ? empresas.length + " empresa(s) y " : "") + pruebas.length + " prueba(s)." + (sat ? " Se entra al SAT con la e.firma de cada empresa, como cuando pides un trámite; puede tardar unos minutos por empresa." : "") +
                 (captcha ? " Las de contraseña (" + con.length + " empresa(s)) piden captcha: deja esta pantalla abierta." : "") +
                 (primera ? " Mediciones y errores: con " + primera + "." : "") +
-                (avisos.length ? " " + avisos.join(" ") : "") +
+                (avisos.length ? " " + avisos.join(" ") : "") + conPrimera + queda +
                 " No tiene efecto fiscal y no le llega nada a ningún cliente." }))) return;
         boton.disabled = true;
         try {
@@ -370,7 +406,7 @@
         b.disabled = true;
         try {
             E.datos.ajustes = await api("/api/admin/probar/ajustes", json("PUT", { semanal: { activo: activo, dia: +$("pt-sem-dia").value, hora: +$("pt-sem-hora").value,
-                empresas: Array.from(E.marcadas), pruebas: pruebasMarcadas() } }));
+                empresas: empresasEnOrden().map(function (e) { return e.clave; }), pruebas: pruebasMarcadas() } }));
             pintarSemanal();
             Fiscontable.toast(activo ? "Listo: correrá cada " + E.datos.dias[E.datos.ajustes.semanal.dia] + " a las " + E.datos.ajustes.semanal.hora + ":00." : "Listo: ya no corre cada semana.");
         } catch (e) { Fiscontable.toast(e.message); }
