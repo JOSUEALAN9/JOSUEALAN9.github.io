@@ -320,6 +320,17 @@
                     <p class="fa-nota" data-globo-en="#pg-titulo" data-globo-nombre="Qué es un recibo de pago">Las facturas en parcialidades o diferido (PPD) necesitan un <b>recibo de pago (complemento de pago)</b> cada vez que el cliente paga. Marca las que cubre este pago (de un mismo receptor) y cuánto se abona a cada una.</p>
                     <div id="pg-lista" class="fa-lista fa-lista--alta"></div>
                 </div>
+                <!-- Pase 50: complemento de una factura PPD hecha en otro sistema (ya en los XML emitidos) -->
+                <div class="fa-caja" id="ext-caja">
+                    <div class="fa-caja__cabeza"><h2>Factura hecha en otro sistema</h2><span class="fa-chip fa-chip--prueba" id="ext-prueba" hidden>Prueba: sin valor fiscal</span></div>
+                    <p class="fa-nota">¿La factura PPD se timbró fuera de Fiscontable (en el portal del SAT o en otro sistema)? Si ya está en los XML emitidos de esta empresa, búscala aquí.</p>
+                    <form id="ext-form" class="fa-ext__buscar" autocomplete="off">
+                        <input type="search" id="ext-q" maxlength="120" placeholder="Folio, folio fiscal o cliente (RFC o nombre)" aria-label="Folio, folio fiscal o cliente">
+                        <input type="month" id="ext-mes" title="Mes de la factura (opcional)" aria-label="Mes de la factura (opcional)">
+                        <button type="submit" id="ext-buscar" class="fa-btn fa-btn--suave fa-btn--chico">Buscar</button>
+                    </form>
+                    <div id="ext-res" class="fa-ext__res" hidden></div>
+                </div>
                 <div class="fa-caja">
                     <div class="fa-caja__cabeza"><h2>Datos del pago</h2></div>
                     <div class="fa-rejilla">
@@ -628,6 +639,31 @@
     <div class="fa-dialogo__pie">
         <button type="button" data-cerrar class="fa-btn fa-btn--suave">No cancelar</button>
         <button type="button" id="btn-cancelar-ok" class="fa-btn fa-btn--rojo">Cancelar ante el SAT</button>
+    </div>
+</dialog>
+
+<!-- Complemento de una factura hecha en otro sistema: confirmar saldo, parcialidad y receptor (pase 50) -->
+<dialog id="dlg-externa" class="fa-dialogo fa-dialogo--ancho">
+    <div class="fa-dialogo__cuerpo">
+        <div><h2 id="ext-d-titulo">Complemento de la factura</h2><p class="fa-nota" id="ext-d-sub"></p></div>
+        <p class="fa-ext__sat" id="ext-d-sat"></p>
+        <dl class="fa-resumen fa-resumen--dos" id="ext-d-cifras"></dl>
+        <div class="fa-rejilla">
+            <label class="fa-campo fa-c3"><span>Saldo anterior</span><input id="ext-d-saldo" inputmode="decimal" autocomplete="off"><small class="fa-nota" id="ext-d-saldo-nota"></small></label>
+            <label class="fa-campo fa-c3"><span>Parcialidad</span><input id="ext-d-parc" type="number" min="1" max="999" step="1" inputmode="numeric"><small class="fa-nota" id="ext-d-parc-nota"></small></label>
+            <label class="fa-campo fa-c6"><span>Nombre del cliente <i>(como en su constancia)</i></span><input id="ext-d-nombre" maxlength="254" autocomplete="off"></label>
+            <label class="fa-campo fa-c2"><span>C.P. del cliente</span><input id="ext-d-cp" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+            <label class="fa-campo fa-c4"><span>Régimen fiscal del cliente</span><select id="ext-d-regimen"></select></label>
+        </div>
+        <p class="fa-nota" id="ext-d-receptor-nota"></p>
+        <p class="fa-ext__aldia"><span id="ext-d-aldia"></span> <button type="button" class="fa-link" id="ext-d-actualizar">Actualizar XML</button></p>
+        <p id="ext-d-actualizado" class="fa-nota" hidden></p>
+        <p id="ext-d-error" class="fa-error" hidden></p>
+    </div>
+    <div class="fa-dialogo__pie">
+        <span class="fa-chip fa-chip--prueba fa-ext__prueba-pie" id="ext-d-prueba" hidden>Prueba: sin valor fiscal</span>
+        <button type="button" data-cerrar class="fa-btn fa-btn--suave">Cancelar</button>
+        <button type="button" id="ext-d-aceptar" class="fa-btn fa-btn--principal">Aceptar</button>
     </div>
 </dialog>
 

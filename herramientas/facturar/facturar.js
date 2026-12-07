@@ -19,7 +19,7 @@
 
     var F = { empresa: null, cfg: null, emisor: null, tipo: "I", conceptos: [], emitidas: [], detalles: {}, cancelando: null, ultimo: null,
               receptores: [], borradores: [], borradorId: null, tcManual: false, origen: "emitidas", vistaUrl: null, vistaNombre: "",
-              relaciones: [], claveEnvio: null, sustituye: null, pendientes: [], pgSel: {}, pgClave: null, correo: null, waId: null, coId: null };
+              relaciones: [], claveEnvio: null, sustituye: null, pendientes: [], pgSel: {}, pgClave: null, externas: {}, correo: null, waId: null, coId: null };
     function nuevaClave() {
         return window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
     }
@@ -249,6 +249,7 @@
         cargarEmitidas();
         cargarReceptores();
         cargarBorradores();
+        limpiarExternas();
         cargarPendientes();
         cargarProductos();
         cargarLocales();
@@ -2227,6 +2228,8 @@
         if (!F.empresa) return;
         try { F.pendientes = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
         catch (e) { F.pendientes = []; }
+        /* pase 50: las de otro sistema ya confirmadas siguen en la lista (arriba) hasta timbrar su recibo o quitarlas */
+        F.pendientes = Object.keys(F.externas).map(function (u) { return F.externas[u]; }).concat(F.pendientes);
         $("n-pendientes").textContent = F.pendientes.length;
         $("n-pendientes").hidden = !F.pendientes.length;
         Object.keys(F.pgSel).forEach(function (u) { if (!F.pendientes.some(function (x) { return x.uuid === u; })) delete F.pgSel[u]; });
@@ -2257,7 +2260,9 @@
             var sel = F.pgSel[x.uuid] != null, otro = rsel && rsel !== x.receptor.rfc;
             return '<div class="fa-pg' + (sel ? " fa-pg--sel" : "") + '" data-uuid="' + esc(x.uuid) + '"' + (otro ? ' style="opacity:.45"' : "") + ">" +
                 '<input type="checkbox" data-pg-sel' + (sel ? " checked" : "") + (otro ? ' disabled title="Un recibo de pago es de un solo receptor"' : "") + ">" +
-                '<div class="fa-item__txt"><b>' + esc(x.serie_folio + " · " + x.receptor.nombre) + "</b><small>" +
+                '<div class="fa-item__txt"><b>' + esc(x.serie_folio + " · " + x.receptor.nombre) + "</b>" +
+                (x.externa ? ' <span class="fa-chip fa-chip--gris">De otro sistema</span>' + (x.pruebas ? ' <span class="fa-chip fa-chip--prueba">Prueba: sin valor fiscal</span>' : "") +
+                    ' <button type="button" class="fa-link fa-link--gris" data-ext-quitar title="Quitarla de la lista">Quitar</button>' : "") + "<small>" +
                 esc(fechaCorta(x.fecha) + " · total " + dinero(x.total) + (x.moneda === "USD" ? " USD" : "") + (x.notas_texto ? " · " + x.notas_texto + " " + dinero(x.notas_importe) : "") +
                     (x.pagado ? " · pagado " + dinero(x.pagado) : "") + " · parcialidad " + x.parcialidad) + "</small>" +
                 "</div>" +
@@ -2303,7 +2308,8 @@
                  doctos: Object.keys(F.pgSel).map(function (u) {
                      var x = F.pendientes.filter(function (p) { return p.uuid === u; })[0];
                      return { uuid: u, pagado: F.pgSel[u] === "" ? x.saldo : F.pgSel[u], equivalencia: equivalencia(x) };
-                 }) };
+                 }),
+                 externas: externasDelPago(Object.keys(F.pgSel).map(function (u) { return { uuid: u }; })) };
     }
 
     async function prepararPago() {
@@ -2318,7 +2324,7 @@
             $("conf-titulo").textContent = "¿Timbrar el recibo de pago?";
             $("conf-resumen").innerHTML = '<dl class="fa-resumen"><dt>Folio</dt><dd>' + esc(r.serie + "-" + r.folio) + ' <small class="fa-nota">(el folio final se asigna al timbrar)</small></dd><dt>Receptor</dt><dd>' + esc(r.receptor_nombre + " · " + r.receptor_rfc) +
                 "</dd><dt>Fecha del pago</dt><dd>" + esc(cap.fecha.replace("T", " ")) + "</dd><dt>Pago</dt><dd>" + dinero(r.monto) + " " + esc(r.moneda) + "</dd>" +
-                r.doctos.map(function (d) { var x = F.pendientes.filter(function (p) { return p.uuid === d.uuid; })[0]; return "<dt>" + esc(x ? x.serie_folio : d.uuid.slice(0, 8)) + "</dt><dd>parcialidad " + d.parcialidad + " · debía " + dinero(d.saldo_anterior) + (x && x.notas_texto ? " (ya " + esc(x.notas_texto) + ")" : "") + " · paga " + dinero(d.pagado) + " · queda " + dinero(d.saldo_insoluto) + "</dd>" +
+                r.doctos.map(function (d) { var x = F.pendientes.filter(function (p) { return p.uuid === d.uuid; })[0]; return "<dt>" + esc(x ? x.serie_folio : d.uuid.slice(0, 8)) + (x && x.externa ? ' <small class="fa-nota">de otro sistema</small>' : "") + "</dt><dd>parcialidad " + d.parcialidad + " · debía " + dinero(d.saldo_anterior) + (x && x.notas_texto ? " (ya " + esc(x.notas_texto) + ")" : "") + " · paga " + dinero(d.pagado) + " · queda " + dinero(d.saldo_insoluto) + "</dd>" +
                     (d.impuestos || []).map(function (i) { return '<dt class="fa-resumen__imp">' + esc(i.tipo + " " + i.impuesto + " " + i.tasa) + "</dt><dd>base " + dinero(i.base) + (i.importe == null ? "" : " · " + (i.tipo === "Retención" ? "−" : "") + dinero(i.importe)) + "</dd>"; }).join(""); }).join("") + "</dl>" +
                 (r.doctos.some(function (d) { return (d.impuestos || []).length; }) ? '<p class="fa-resumen__nota">Impuestos en proporción a lo pagado: la base de cada impuesto de la factura × (pagado ÷ total), y el importe = esa base × la tasa.</p>' : "");
             $("conf-nota").textContent = F.cfg.produccion ? "Se manda al SAT y gasta 1 timbre de la empresa." : "Modo de pruebas: no gasta timbres ni tiene validez fiscal.";
@@ -2350,6 +2356,8 @@
         try {
             var r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
             $("dlg-confirmar").close();
+            (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
+            if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
             F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.confirmando = null;
             F.emisor.folio_p = parseInt(r.folio, 10) + 1;
             if (F.cfg.produccion) F.emisor.timbres = Math.max((F.emisor.timbres || 0) - 1, 0);
@@ -2373,6 +2381,159 @@
         clearTimeout(lento);
         F.confirmando = null;
         b.disabled = false; b.textContent = "Timbrar";
+    }
+
+    /* ---------------------------------------------------- complemento de una factura hecha en otro sistema (pase 50) */
+    /* 7-dic-2026 (el dueño): la factura PPD timbrada fuera de Fiscontable (portal del SAT u otro sistema) que ya está en los XML
+       emitidos. Se busca (folio, folio fiscal o cliente, con mes opcional; nada sale antes de buscar), «Emitir complemento»
+       consulta al SAT en ese momento (solo sigue si está vigente) y en la ventana se confirma el saldo (solo hacia abajo), la
+       parcialidad (solo hacia arriba) y los datos del cliente. «Aceptar» la pone en la lista de arriba, marcada «De otro
+       sistema», y el recibo se timbra como siempre. El servidor vuelve a revisar todo al revisar y al timbrar. */
+    function diaMes(iso) { var s = String(iso || ""); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + "/" + s.slice(5, 7) : s; }
+    function dineroM(v, moneda) { return dinero(v) + (moneda && moneda !== "MXN" ? " " + moneda : ""); }
+    function textoAlDia(hasta) {
+        return hasta ? "XML emitidos al día hasta el " + diaMes(hasta) + "." : "Todavía no hay descargas de XML emitidos de esta empresa.";
+    }
+    function limpiarExternas() {
+        F.externas = {}; F.extRes = null; F.extElegida = null; F.extPrep = null;
+        if ($("ext-res")) { $("ext-res").hidden = true; $("ext-res").innerHTML = ""; }
+        if ($("ext-prueba")) $("ext-prueba").hidden = !!(F.cfg && F.cfg.produccion);
+    }
+    async function buscarExternas(ev) {
+        if (ev) ev.preventDefault();
+        if (!F.empresa) return;
+        var q = $("ext-q").value.trim(), mes = $("ext-mes").value, caja = $("ext-res"), b = $("ext-buscar"), cambios = F.cambiosEmpresa;
+        caja.hidden = false;
+        if (q.length < 2 && !mes) { caja.innerHTML = '<p class="fa-error fa-error--linea">Escribe el folio, el folio fiscal o el cliente (o elige el mes).</p>'; return; }
+        b.disabled = true; caja.innerHTML = '<p class="fa-nota">Buscando…</p>';
+        try {
+            var r = await json("/api/facturacion/pagos/externas?rfc=" + encodeURIComponent(F.empresa.rfc) + "&q=" + encodeURIComponent(q) + "&mes=" + encodeURIComponent(mes));
+            if (F.cambiosEmpresa !== cambios) return;
+            F.extRes = r; F.extElegida = r.resultados.length === 1 ? r.resultados[0].uuid : null;
+            pintarExternas();
+        } catch (e) { if (F.cambiosEmpresa === cambios) caja.innerHTML = '<p class="fa-error fa-error--linea">' + esc(e.message) + "</p>"; }
+        finally { b.disabled = false; }
+    }
+    function pintarExternas() {
+        var r = F.extRes, caja = $("ext-res"); if (!r) return;
+        caja.hidden = false;
+        if (!r.resultados.length) {
+            caja.innerHTML = '<p class="fa-nota">Ninguna factura emitida de esta empresa coincide. ' + esc(textoAlDia(r.al_dia)) +
+                " Si se timbró hace poco, actualiza los XML desde Descarga masiva o súbela en Administración de XML.</p>";
+            return;
+        }
+        var x = F.extElegida && r.resultados.filter(function (t) { return t.uuid === F.extElegida; })[0];
+        if (x) { caja.innerHTML = (r.resultados.length > 1 ? '<button type="button" class="fa-link" data-ext-volver>← Las ' + r.resultados.length + " que coinciden</button>" : "") + tarjetaExterna(x); return; }
+        caja.innerHTML = '<p class="fa-nota">' + (r.mas ? "Coinciden " + r.total + "; salen las 20 más recientes. Escribe más para afinar." : "Coinciden " + r.resultados.length + ": elige una.") + "</p>" +
+            r.resultados.map(function (t) {
+                return '<button type="button" class="fa-ext__fila" data-ext-elegir="' + esc(t.uuid) + '"><b>' + esc(t.serie_folio) + "</b>" +
+                    '<span class="fa-ext__cli">' + esc(t.receptor.nombre || t.receptor.rfc || "") + "</span>" +
+                    "<span>" + esc(dineroM(t.total, t.moneda)) + "</span>" +
+                    "<small>" + esc(fechaCorta(t.fecha) + " · " + (t.metodo || "") + (t.estado_sat === "Cancelado" ? " · cancelada" : "")) + "</small></button>";
+            }).join("");
+    }
+    function chipSat(t) {
+        var e = t.estado_sat || "Sin validar";
+        return '<span class="fa-chip ' + (e === "Vigente" ? "fa-chip--ok" : e === "Cancelado" ? "fa-chip--mal" : "fa-chip--gris") + '" title="Estado en el SAT (lo último que se consultó)">' + esc(e === "Cancelado" ? "Cancelada" : e) + "</span>";
+    }
+    function tarjetaExterna(t) {
+        var prueba = !(F.cfg && F.cfg.produccion), accion;
+        if (t.puede && F.externas[t.uuid]) accion = '<span class="fa-ext__aviso">Ya está en la lista de arriba, marcada «De otro sistema».</span>';
+        else if (t.puede && F.soloLectura) accion = '<span class="fa-ext__aviso">Vista de solo lectura: aquí no se emite el complemento.</span>';
+        else if (t.puede) accion = '<span class="fa-ext__aviso fa-ext__solo-respaldo">En este momento no se emiten complementos.</span>' +
+            '<button type="button" class="fa-btn fa-btn--principal fa-btn--chico fa-ext__emitir" data-ext-emitir="' + esc(t.uuid) + '">Emitir complemento</button>';
+        else if (t.en_fiscontable && F.pendientes.some(function (p) { return String(p.uuid).toUpperCase() === t.uuid; }))
+            accion = '<span class="fa-ext__aviso">' + esc(t.motivo) + '</span><button type="button" class="fa-btn fa-btn--suave fa-btn--chico" data-ext-marcar="' + esc(t.uuid) + '">Marcarla en la lista</button>';
+        else accion = '<span class="fa-ext__aviso">' + esc(t.motivo || "") + "</span>";
+        var cifras = t.saldo == null ? "" : '<dl class="fa-resumen fa-resumen--dos"><dt>Pagado en complementos</dt><dd>' + esc(dineroM(t.pagado, t.moneda) + " (" + (t.reps || 0) + ")") + "</dd>" +
+            "<dt>Notas</dt><dd>" + esc(dineroM(t.notas_importe, t.moneda)) + (t.notas_texto ? ' <small class="fa-nota">' + esc(t.notas_texto.replace(/^menos /, "")) + "</small>" : "") + "</dd>" +
+            "<dt>Saldo</dt><dd><b>" + esc(dineroM(t.saldo, t.moneda)) + "</b>" + (t.puede ? " · parcialidad " + t.parcialidad : "") + "</dd></dl>";
+        return '<div class="fa-ext__tarjeta" data-ext-tarjeta="' + esc(t.uuid) + '"><div class="fa-ext__tit"><b>' + esc(t.serie_folio) + "</b>" +
+            '<span class="fa-chip fa-chip--gris">' + esc(t.metodo || "—") + "</span>" + chipSat(t) + (t.version === "3.3" ? '<span class="fa-chip fa-chip--gris">CFDI 3.3</span>' : "") +
+            (prueba && t.puede ? '<span class="fa-chip fa-chip--prueba">Prueba: sin valor fiscal</span>' : "") + "</div>" +
+            '<div class="fa-ext__datos"><span>' + esc(fechaCorta(t.fecha)) + "</span><span>" + esc((t.receptor.nombre || "") + " · " + (t.receptor.rfc || "")) + "</span>" +
+            "<span>Total " + esc(dineroM(t.total, t.moneda)) + "</span></div>" + cifras +
+            '<div class="fa-ext__pie">' + accion + '</div><p class="fa-error fa-error--linea" data-ext-error hidden></p></div>';
+    }
+    async function emitirExterna(uuid, b) {
+        var tarjeta = b.closest("[data-ext-tarjeta]"), err = tarjeta.querySelector("[data-ext-error]"), cambios = F.cambiosEmpresa;
+        err.hidden = true; b.disabled = true; b.textContent = "Consultando el SAT…";
+        try {
+            var p = await enviar("/api/facturacion/pagos/externas/preparar", "POST", { rfc: F.empresa.rfc, uuid: uuid });
+            if (F.cambiosEmpresa !== cambios) return;
+            abrirExterna(p);
+        } catch (e) {
+            if (F.cambiosEmpresa !== cambios) return;
+            err.textContent = e.message; err.hidden = false;
+            var t = F.extRes && F.extRes.resultados.filter(function (x) { return x.uuid === uuid; })[0];
+            if (e.status === 409 && t) {               // cancelada, en proceso o ya pagada: sin botón (si vuelve a pintarse, con el motivo)
+                t.puede = false; t.motivo = e.message;
+                if (/está cancelada/.test(e.message)) t.estado_sat = "Cancelado";
+                b.remove();
+                return;
+            }
+        } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Emitir complemento"; } }
+    }
+    function abrirExterna(p) {
+        F.extPrep = p;
+        var rec = p.receptor || {};
+        $("ext-d-titulo").textContent = "Complemento de la factura " + p.serie_folio;
+        $("ext-d-sub").textContent = "De otro sistema · " + (rec.nombre || "") + " · " + (rec.rfc || "") + " · total " + dineroM(p.total, p.moneda);
+        $("ext-d-sat").textContent = "El SAT la da por vigente (consultado hace un momento).";
+        $("ext-d-cifras").innerHTML = "<dt>Pagado en complementos</dt><dd>" + esc(dineroM(p.pagado, p.moneda) + " (" + (p.reps || 0) + ")") + "</dd>" +
+            "<dt>Notas</dt><dd>" + esc(dineroM(p.notas_importe, p.moneda)) + "</dd>";
+        $("ext-d-saldo").value = Number(p.calculado.saldo).toFixed(2);
+        $("ext-d-saldo-nota").textContent = "Calculado: " + dineroM(p.calculado.saldo, p.moneda) + ". Puedes bajarlo, no subirlo.";
+        $("ext-d-parc").value = p.calculado.parcialidad; $("ext-d-parc").min = p.calculado.parcialidad;
+        $("ext-d-parc-nota").textContent = "Calculada: " + p.calculado.parcialidad + ". Puedes subirla, no bajarla.";
+        $("ext-d-nombre").value = rec.nombre || "";
+        $("ext-d-cp").value = rec.cp || "";
+        $("ext-d-regimen").innerHTML = opciones(F.cfg.catalogos.regimenes, rec.regimen || "", true, "Elige…");
+        $("ext-d-receptor-nota").textContent = p.version === "3.3" ? "La factura es CFDI 3.3 y no trae el C.P. ni el régimen del cliente: escríbelos como están en su constancia." :
+            p.receptor_de === "clientes" ? "Datos del cliente guardado en Facturar; revísalos." : "Datos del cliente como vienen en la factura; revísalos.";
+        $("ext-d-aldia").textContent = textoAlDia(p.al_dia);
+        $("ext-d-actualizar").disabled = false; $("ext-d-actualizado").hidden = true;
+        $("ext-d-prueba").hidden = !p.pruebas;
+        $("ext-d-error").hidden = true;
+        $("dlg-externa").showModal();
+        $("ext-d-saldo").focus();
+    }
+    function aceptarExterna() {
+        var p = F.extPrep, err = $("ext-d-error"); if (!p) return;
+        var saldo = r2(num($("ext-d-saldo").value)), parc = Number($("ext-d-parc").value), cp = $("ext-d-cp").value.trim(),
+            regimen = $("ext-d-regimen").value, nombre = $("ext-d-nombre").value.trim().replace(/\s+/g, " ").toUpperCase(), malo = "";
+        if (!(saldo > 0)) malo = "Escribe el saldo anterior.";
+        else if (saldo > Number(p.calculado.saldo)) malo = "El saldo anterior no puede ser mayor que el calculado (" + dineroM(p.calculado.saldo, p.moneda) + ").";
+        else if (!(parc >= p.calculado.parcialidad) || Math.floor(parc) !== parc || parc > 999) malo = "La parcialidad no puede ser menor que la calculada (" + p.calculado.parcialidad + ").";
+        else if (!nombre) malo = "Escribe el nombre del cliente como está en su constancia.";
+        else if (!/^\d{5}$/.test(cp)) malo = "Escribe el código postal del cliente (5 dígitos).";
+        else if (!regimen) malo = "Elige el régimen fiscal del cliente.";
+        if (malo) { err.textContent = malo; err.hidden = false; return; }
+        var x = Object.assign({}, p, { saldo: saldo, parcialidad: parc, externa: true, receptor: Object.assign({}, p.receptor, { nombre: nombre, cp: cp, regimen: regimen }) });
+        F.externas[x.uuid] = x;
+        var otro = receptorSel();
+        if (otro && otro !== x.receptor.rfc) F.pgSel = {};       // un recibo es de un solo cliente
+        F.pendientes = [x].concat(F.pendientes.filter(function (y) { return String(y.uuid).toUpperCase() !== x.uuid; }));
+        F.pgSel[x.uuid] = "";
+        $("dlg-externa").close();
+        pintarPendientes(); tcDelPago(); pintarExternas();
+        aviso("La factura " + x.serie_folio + " quedó en la lista, marcada «De otro sistema». Escribe los datos del pago y timbra el recibo.", "ok");
+        $("pg-lista").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    async function actualizarXmlExterna() {
+        var b = $("ext-d-actualizar"), nota = $("ext-d-actualizado");
+        b.disabled = true; nota.hidden = true;
+        try {
+            var r = await enviar("/api/descarga-xml/automatica/" + encodeURIComponent(F.empresa.rfc) + "/ahora", "POST", {});
+            nota.textContent = "Se pidió la descarga de los XML de esta empresa (del " + diaMes(r.desde) + " al " + diaMes(r.hasta) + "). Cuando termine (unos minutos), vuelve a buscar la factura para ver su saldo al día.";
+        } catch (e) { nota.textContent = e.message; b.disabled = false; }
+        nota.hidden = false;
+    }
+    function externasDelPago(doctos) {
+        return doctos.filter(function (d) { return F.externas[d.uuid]; }).map(function (d) {
+            var x = F.externas[d.uuid];
+            return { uuid: d.uuid, saldo_anterior: x.saldo, parcialidad: x.parcialidad, receptor: { nombre: x.receptor.nombre, cp: x.receptor.cp, regimen: x.receptor.regimen } };
+        });
     }
 
     /* ---------------------------------------------------- correo y WhatsApp */
@@ -3733,6 +3894,30 @@
         ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });
         $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); });
+        $("pg-lista").addEventListener("click", function (ev) {
+            var q = ev.target.closest("[data-ext-quitar]"); if (!q) return;
+            ev.preventDefault();
+            var u = q.closest("[data-uuid]").dataset.uuid;
+            delete F.externas[u]; delete F.pgSel[u];
+            F.pendientes = F.pendientes.filter(function (x) { return x.uuid !== u; });
+            pintarPendientes(); pintarExternas();
+        });
+        $("ext-form").addEventListener("submit", buscarExternas);
+        $("ext-res").addEventListener("click", function (ev) {
+            var el = ev.target.closest("[data-ext-elegir]"); if (el) { F.extElegida = el.dataset.extElegir; pintarExternas(); return; }
+            if (ev.target.closest("[data-ext-volver]")) { F.extElegida = null; pintarExternas(); return; }
+            var em = ev.target.closest("[data-ext-emitir]"); if (em && !em.disabled) { emitirExterna(em.dataset.extEmitir, em); return; }
+            var mk = ev.target.closest("[data-ext-marcar]");
+            if (mk) {
+                var u = mk.dataset.extMarcar, x = F.pendientes.filter(function (p) { return String(p.uuid).toUpperCase() === u; })[0]; if (!x) return;
+                if (receptorSel() && receptorSel() !== x.receptor.rfc) F.pgSel = {};
+                F.pgSel[x.uuid] = ""; pintarPendientes(); tcDelPago();
+                $("pg-lista").scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+        });
+        $("ext-d-aceptar").addEventListener("click", aceptarExterna);
+        $("ext-d-actualizar").addEventListener("click", actualizarXmlExterna);
+        $("ext-d-cp").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 5); });
         $("btn-pg-timbrar").addEventListener("click", prepararPago);
         $("btn-pg-vista").addEventListener("click", vistaPreviaPago);
         document.querySelectorAll("[data-modo-correo]").forEach(function (b) { b.addEventListener("click", function () { if (!b.disabled) ponerModoCorreo(b.dataset.modoCorreo); }); });
@@ -4082,7 +4267,11 @@
                 titulo: "Facturas de " + (F.emisor.razon_social || F.emisor.alias) + (clientes.length === 1 ? " para " + clientes[0] : ""), correo: clientes.length === 1 && r ? r.correo : "" });
         });
         $("btn-enlaces").addEventListener("click", function () { Fiscontable.enlacesCompartidos({ rfc: F.emisor.rfc }); });
-        Fiscontable.perfil().then(function (pf) { $("btn-ir-cancelaciones").hidden = ((pf && pf.modulos_permitidos) || []).indexOf("cancelaciones") === -1; });
+        Fiscontable.perfil().then(function (pf) {
+            $("btn-ir-cancelaciones").hidden = ((pf && pf.modulos_permitidos) || []).indexOf("cancelaciones") === -1;
+            F.soloLectura = !!(pf && pf.solo_lectura);              // pase 50: «Ver como» busca la factura de fuera pero no la emite
+            if (F.extRes) pintarExternas();
+        });
         $("btn-ir-cancelaciones").addEventListener("click", function () { if (F.emisor) this.href = "/herramientas/xml/cancelaciones.html?rfc=" + encodeURIComponent(F.emisor.rfc); });
         document.addEventListener("click", function (ev) {
             if (!ev.target.closest(".fa-mas")) document.querySelectorAll(".fa-mas__menu").forEach(function (m) { m.hidden = true; });

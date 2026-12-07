@@ -690,3 +690,28 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
     /* la lista de la empresa: el nombre en su renglón; abajo tipo · tasa y los botones */
     .fa-loc-guardados > div { flex-wrap: wrap; gap: 4px 12px; } .fa-loc-guardados b { flex-basis: 100%; } .fa-loc-guardados small { margin-right: auto; }
 }
+
+/* Pase 50 (7-dic-2026): complemento de una factura PPD hecha en otro sistema (Pagos › «Factura hecha en otro sistema») */
+.fa-ext__buscar { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 8px; margin-top: 12px; }
+.fa-ext__buscar input { font: inherit; font-size: 13.5px; border: 1px solid rgb(var(--g-300)); border-radius: 10px; padding: 8px 10px; min-width: 0; background: rgb(var(--g-0)); color: rgb(var(--g-900)); }
+.fa-ext__buscar input:focus { outline: none; border-color: rgb(var(--ac-600)); box-shadow: 0 0 0 3px rgb(var(--ac-100)); }
+@media (max-width: 640px) { .fa-ext__buscar { grid-template-columns: minmax(0, 1fr) auto; } .fa-ext__buscar input[type="search"] { grid-column: 1 / -1; } }
+.fa-ext__res { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.fa-ext__res[hidden] { display: none; }
+.fa-ext__fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; text-align: left; border: 1px solid rgb(var(--g-200)); border-radius: 12px; padding: 9px 12px; background: rgb(var(--g-0)); font: inherit; font-size: 13px; color: rgb(var(--g-900)); cursor: pointer; }
+.fa-ext__fila:hover, .fa-ext__fila:focus-visible { border-color: rgb(var(--ac-300)); background: rgb(var(--g-50)); outline: none; }
+.fa-ext__fila small { color: rgb(var(--g-600)); font-size: 12px; }
+.fa-ext__cli { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-ext__tarjeta { border: 1px solid rgb(var(--ac-300)); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; background: rgb(var(--g-0)); }
+.fa-ext__tit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; color: rgb(var(--g-900)); }
+.fa-ext__datos { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: rgb(var(--g-700)); min-width: 0; }
+.fa-ext__datos span { min-width: 0; overflow-wrap: anywhere; }
+.fa-ext__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.fa-ext__aviso { font-size: 13px; font-weight: 600; color: rgb(var(--g-700)); }
+.fa-ext__sat { font-size: 13px; font-weight: 600; color: rgb(var(--ok-600)); }
+.fa-ext__aldia { font-size: 12.5px; color: rgb(var(--g-600)); }
+.fa-ext__prueba-pie { margin-right: auto; }
+.fa-en-respaldo .fa-ext__emitir { display: none !important; }
+.fa-ext__solo-respaldo { display: none; }
+.fa-en-respaldo .fa-ext__solo-respaldo { display: inline; }
+@media (max-width: 640px) { .fa-ext__fila { grid-template-columns: minmax(0, 1fr) auto; } .fa-ext__fila .fa-ext__cli { grid-column: 1 / -1; grid-row: 2; } }
