@@ -293,14 +293,16 @@
                 aviso("Revisando el Buzón de " + esc(emp.alias || rfc) + " con la contraseña. Escribe el captcha cuando aparezca.", "ok");
                 E.ciecJob = jobs[0] || null;
                 pintarRevisarUna();
-                vigilarCiec(jobs[0], rfc);
+                vigilarCiec(jobs[0], rfc, emp.alias || rfc);
             }
         });
     }
 
-    function vigilarCiec(jobId, rfc) {
+    // 7-dic-2026 (revisión de Fable del pase 48): el resultado dice de qué empresa es (nombre): si la persona cambió de empresa
+    // mientras corría, «Con contraseña. Sin notificaciones…» o «El SAT marcó contraseña incorrecta…» salían sin decir de cuál
+    function vigilarCiec(jobId, rfc, nombre) {
         if (!jobId) return;
-        var dicho = "";
+        var dicho = "", de = esc(nombre || rfc) + ": ";
         var reloj = setInterval(async function () {
             try {
                 var t = await api("/api/trabajos/" + encodeURIComponent(jobId));
@@ -312,8 +314,8 @@
                 }
                 clearInterval(reloj);
                 E.ciecJob = null; pintarRevisarUna();
-                if (t.estado === "completado") aviso(esc(t.progreso || "Listo."), "ok");
-                else if (t.estado !== "cancelado") aviso(esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error");
+                if (t.estado === "completado") aviso(de + esc(t.progreso || "Listo."), "ok");
+                else if (t.estado !== "cancelado") { E.avisoCiec = true; aviso(de + esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error"); }
                 await cargarPanel();
                 if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
             } catch (e) { clearInterval(reloj); E.ciecJob = null; pintarRevisarUna(); }
@@ -738,7 +740,11 @@
         // 3-dic-2026 (el dueño, en pruebas: cambió de empresa y seguía «Revisión terminada… Port And Destinations Listo»): el
         // resultado de una revisión YA TERMINADA se quita al cambiar de empresa (selector de aquí, barra de arriba y «Abrir» de la
         // tabla); mientras una sigue en curso, se queda a la vista
-        function soltarProgreso() { if (!E.trabajo) $("progreso").hidden = true; }
+        // 7-dic-2026 (revisión de Fable): igual el motivo en rojo de una revisión CON CONTRASEÑA que ya terminó mal (E.avisoCiec)
+        function soltarProgreso() {
+            if (!E.trabajo) $("progreso").hidden = true;
+            if (E.avisoCiec) { E.avisoCiec = false; aviso(""); }
+        }
         $("empresa").addEventListener("change", function () {
             soltarProgreso();
             E.rfc = this.value; E.abierto = null;
