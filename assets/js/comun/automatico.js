@@ -4,7 +4,7 @@
  *   · Arriba: hoy, ayer u otro de los últimos 30 días; el total de la noche y, si hubo documentos, su paquete.
  *   · Un renglón por proceso con su semáforo (salió / con avisos / no salió / no alcanzó / en curso / no le tocaba), su
  *     total («XML del día: 48 de 50 empresas») y su hora de inicio y fin.
- *   · Al picarlo: el desglose por empresa (estado, por qué, máquina, hora, intentos), «Solo lo que no salió» y
+ *   · Al picarlo: el desglose por empresa (estado, por qué, máquina —solo el administrador—, hora, intentos), «Solo lo que no salió» y
  *     «Reintentar lo que no salió» (del proceso o de una empresa). «No alcanzó» se explica al pasar el cursor o tocar el chip.
  * Lo usan Administración › Sistema › Tareas automáticas › Resumen (todas las cuentas, con filtro de cuenta y las tareas del
  * reloj) y Configuración › Lo automático › Anoche (la cuenta; en el despacho, solo las empresas de cada quien). El anuncio
@@ -165,8 +165,10 @@
                 (x.reintentables && puede ? '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-au="reintentar">Reintentar lo que no salió (' + x.reintentables + ")</button>" : "") +
                 "</div>");
             if (!es.length) { h.push('<p class="au-nota">' + (reloj ? "Ese día no corrió." : "Nada que mostrar de este proceso esa noche.") + "</p>"); return h.join(""); }
+            // 7-dic-2026 (pase 49 V2, el dueño: «VPS» y «Vostro» solo los ve el administrador): la columna «Máquina» solo en su vista
+            // (el servidor ya la manda vacía a la cuenta: modulos/programadas/resumen.desglose)
             var cols = reloj ? ["Tarea", "Estado", "Resultado", "Hora", ""] : envios ? ["Envío", "Estado", "Detalle", "Hora"]
-                : ["Empresa", "Estado", "Por qué", "Máquina", "Hora", "Intentos", ""];
+                : ["Empresa", "Estado", "Por qué"].concat(op.admin ? ["Máquina"] : [], ["Hora", "Intentos", ""]);
             var filas = es.map(function (e) {
                 var explica = e.sin_programar ? SIN_PROGRAMAR : e.estado === "no_alcanzo" ? (x.explica || NO_ALCANZO) : (AYUDA[e.estado] || "");
                 var oculto = est.soloMal[x.clave] && e.estado === "salio";
@@ -187,7 +189,7 @@
                 return '<tr data-bien="' + (e.estado === "salio" ? 1 : 0) + '"' + (oculto ? " hidden" : "") + '><td data-t="Empresa"><b>' + esc(e.nombre) + "</b><small>" +
                     esc([e.rfc !== e.nombre ? e.rfc : "", e.que || "", e.cuenta || ""].filter(Boolean).join(" · ")) + "</small></td>" +
                     '<td data-t="Estado">' + chip(e.color, e.etiqueta, explica) + '</td><td data-t="Por qué">' + esc(e.por_que || "—") + "</td>" +
-                    '<td data-t="Máquina">' + esc(e.maquina || "") + '</td><td data-t="Hora">' + esc(e.hora && e.fin && e.hora !== e.fin ? e.hora + " a " + e.fin : e.hora || e.fin || "") +
+                    (op.admin ? '<td data-t="Máquina">' + esc(e.maquina || "") + "</td>" : "") + '<td data-t="Hora">' + esc(e.hora && e.fin && e.hora !== e.fin ? e.hora + " a " + e.fin : e.hora || e.fin || "") +
                     '</td><td data-t="Intentos">' + esc(e.intentos || "") + "</td><td>" + accion + "</td></tr>";
             }).join("");
             h.push('<div class="au-tabla-caja"><table class="au-tabla"><thead><tr>' + cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") +
