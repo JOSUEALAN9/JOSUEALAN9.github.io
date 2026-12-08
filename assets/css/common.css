@@ -2653,6 +2653,9 @@ html.fc-incrustado .fc-reportar { display: none; }
     .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce { flex: 1 1 0; min-width: 0; }
     .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce .ctx-campo strong { max-width: calc(100vw - 130px); }
     .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) > .fc-mas { flex: none; margin-left: auto; }
+    /* 8-dic-2026 (el dueño, la cabecera de Declaraciones presentadas y Descarga masiva): cuando el título va solo (sin las
+       vistas de .fc-titulo), ocupa su renglón; si no, «Nombre ▾» quedaba apretado junto al título y solo se veía «▾» */
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > h1 { flex-basis: 100%; min-width: 0; }
 }
 
 /* 4-dic-2026 (pase 49, el dueño: «cuando haya una lista de empresas… un buscador por nombre o RFC»): el buscador común de las

@@ -23,7 +23,7 @@
          se pasó a Declarar (/herramientas/declarar/); «…/declaraciones/#diot» lleva allá (declaraciones.js) -->
     <!-- 4-dic-2026 (pase 49 D1, opción A de los temas 1 y 1b): «Cambiar empresa ▾» en la fila del título (antes un botón en su
          propia línea) y «Contraseña | e.firma» a la derecha de la cabecera (antes pegado a «Qué buscar», a la izquierda).
-         «Buscar y descargar» se queda al final del formulario: es la acción de llenarlo. -->
+         «Buscar y descargar» se quedaba al final del formulario; desde el 8-dic-2026 va en la cabecera (ver abajo). -->
     <div class="mod-cabeza fc-cabeza"><h1>Declaraciones presentadas</h1>
         <span id="pc-enlace"></span>
         <!-- 7-dic-2026 (pase 50, el dueño: «Exportar guardadas» como el de Constancia/Opinión): «⋯» (Más) junta «Programar una vez» y
@@ -37,7 +37,12 @@
                     <button type="button" class="mod-accion" role="menuitem" data-exportar hidden title="Bajar en un ZIP o mandar por correo las declaraciones ya guardadas de las empresas que elijas, sin pedirlas al SAT">Exportar guardadas</button>
                 </div>
             </div>
-            <div class="fc-cabeza__verde"><span id="decl-acceso"></span></div>
+            <!-- 8-dic-2026 (el dueño: «en Declaraciones presentadas el botón está demasiado largo, hay que seguir las reglas»): «Buscar y
+                 descargar» sube a la cabecera, del tamaño de los demás verdes y pegado a «Contraseña | e.firma», como en Constancia,
+                 Opinión y Buzón (antes, una barra verde a todo lo ancho al final de «Qué buscar»). Sale cuando hay empresa. -->
+            <div class="fc-cabeza__verde"><span id="decl-acceso"></span>
+                <button type="button" id="btn-buscar" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" hidden>Buscar y descargar</button>
+            </div>
         </div>
     </div>
 
@@ -125,8 +130,7 @@
         <label class="marca" style="margin-top:14px"><input type="checkbox" id="forzar"> Volver a descargar todo</label>
         <p class="ficha__nota" style="margin-top:8px">Se descargan el acuse de detalle, el de pago y el de recibo.</p>
 
-        <button type="button" id="btn-buscar" class="boton-principal">Buscar y descargar</button>
-
+        <!-- 8-dic-2026: «Buscar y descargar» ya no va aquí (está en la cabecera); el aviso corto de lo que se pidió sale aquí -->
         <div id="resultado" hidden></div>
     </section>
 
