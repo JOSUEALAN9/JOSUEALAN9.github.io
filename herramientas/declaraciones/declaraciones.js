@@ -557,12 +557,14 @@
         if (!caja) {
             caja = document.createElement("p");
             caja.id = "aviso-fila"; caja.className = "ficha__nota"; caja.setAttribute("role", "status");
-            caja.style.cssText = "margin-top:10px;overflow-wrap:anywhere";
-            // 8-dic-2026: el botón ya está en la cabecera; el aviso queda al final de «Qué buscar», donde estaba
-            document.getElementById("resultado").insertAdjacentElement("beforebegin", caja);
+            caja.style.cssText = "margin:0 0 12px;overflow-wrap:anywhere";
+            // 8-dic-2026 (revisión de Fable): el botón ya está en la cabecera; el aviso sale justo debajo de ella, junto a lo que se
+            // pulsó (al final de «Qué buscar» quedaba fuera de la vista en el celular)
+            document.getElementById("alerta").insertAdjacentElement("beforebegin", caja);
         }
         caja.textContent = texto;
         caja.hidden = false;
+        caja.scrollIntoView({ behavior: "smooth", block: "nearest" });
         clearTimeout(relojAviso);
         relojAviso = setTimeout(function () { caja.hidden = true; }, 9000);
     }

@@ -156,7 +156,7 @@
         // «Ambas» es solo del web service (son dos solicitudes); el portal busca una cosa a la vez
         document.querySelector('#tipo [data-tipo="ambos"]').hidden = portal;
         if (portal && E.tipo === "ambos") { E.tipo = "emitidos"; pintarTipo(); }
-        $("btn-buscar").hidden = !portal;
+        $("btn-buscar").hidden = !portal || !E.elegido;     // 8-dic-2026 (revisión de Fable): en «⋯», solo con empresa
         $("btn-descargar").textContent = portal ? "Buscar y descargar" : "Solicitar descarga";
         $("nota-modo").textContent = portal
             ? "Buscar CFDI trae la lista del portal con su estado; Buscar y descargar descarga únicamente los XML que todavía no están en tu biblioteca. El portal muestra 500 por búsqueda: si hay más, se parte el periodo solo."
@@ -394,6 +394,7 @@
         $("paso-acceso").hidden = false;
         $("paso-filtros").hidden = false;
         $("btn-descargar").hidden = false;       // 8-dic-2026: el verde de la cabecera sale cuando hay empresa
+        $("btn-buscar").hidden = E.modo !== "portal";       // y «Buscar CFDI» de «⋯», con el portal
         pintarAcceso();
         cerrarResultados();
         E.solicitudes = [];
@@ -663,6 +664,10 @@
         $("cuadre-sat").hidden = true; $("revisar-caja").hidden = true; ocultarRevision();
         $("paso-acceso").hidden = $("paso-filtros").hidden = $("seccion-solicitudes").hidden = true;
         $("btn-descargar").hidden = true;        // 8-dic-2026: el verde de la cabecera, solo con empresa
+        // (revisión de Fable) y lo que va con él: «Contraseña | e.firma» no se queda solo en la cabecera, ni «Buscar CFDI» en «⋯»;
+        // al elegir empresa, pintarAcceso y alElegir los vuelven a poner según el método
+        $("acceso-portal").hidden = true;
+        $("btn-buscar").hidden = true;
         cerrarResultados();
         detenerSondeo();
     }
