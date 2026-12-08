@@ -183,8 +183,10 @@
         q("meses-texto").textContent = "· " + (!ms.length ? "todo el ejercicio" : ms.map(function (m) { return MESES_LARGOS[m - 1]; }).join(", ")
             .replace(/, ([^,]*)$/, " y $1"));
         var ej = f.ejercicio || "AAAA", m = ms.length ? ms[0] : 10, mes = MESES_LARGOS[m - 1];
-        q("ejemplo").textContent = "Una carpeta por empresa y, adentro, por ejercicio y mes: RFC_Nombre/" + ej + "/" + String(m).padStart(2, "0") + "_" +
-            mes.charAt(0).toUpperCase() + mes.slice(1) + "/";
+        // 8-dic-2026, el dueño: la carpeta de cada empresa es la de Envíos por correo (su nombre corto; si dos se llaman igual,
+        // «Nombre (RFC)»); antes «RFC_Nombre».
+        q("ejemplo").textContent = "Una carpeta por empresa con su nombre corto, como en Envíos por correo, y adentro por ejercicio y mes: Nombre/" +
+            ej + "/" + String(m).padStart(2, "0") + "_" + mes.charAt(0).toUpperCase() + mes.slice(1) + "/";
     }
 
     async function pedir() {

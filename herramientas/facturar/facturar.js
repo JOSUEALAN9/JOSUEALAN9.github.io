@@ -151,11 +151,66 @@
         F.empresa = await Fiscontable.empresaActiva();
         window.addEventListener("fiscontable:empresa", function (ev) { cambiarDeEmpresa(ev.detail); });
         F.vista = F.incrustado ? "config" : (Fiscontable.url("vista") || "nueva");     // con F5 se queda en la misma vista
+        leerRep();
         window.addEventListener("fiscontable:config", recargarConfig);
         nuevaFactura();
         irPaso(1);
         elegirEmpresa();
         vista(F.vista);
+        precargarRep();
+    }
+
+    /* 8-dic-2026, el dueño: «estaría genial en administrador de XML, al abrir una emitida un botón a emitir complemento, ya que
+       me precargue esa factura». El botón «Emitir complemento» del detalle de la factura (herramientas/xml/detalle) abre
+       «?vista=pagos&rep=<folio fiscal>&rfc=<empresa>». Se lee UNA vez y se quita de la dirección (con F5 no se repite) y la
+       factura se busca por su folio fiscal en «Factura hecha en otro sistema»: con una sola, queda su tarjeta lista para
+       «Emitir complemento» (que sigue consultando al SAT y pidiendo confirmación) o, si se hizo en Fiscontable, el aviso de que
+       va por «Facturas por cobrar» con «Marcarla en la lista». Si la factura es de otra empresa que la activa, se pregunta
+       antes de cambiar (nunca en silencio); si dice que no, se queda en la suya y se le dice cómo hacerlo. */
+    function leerRep() {
+        var u = String(Fiscontable.url("rep") || "").trim().toUpperCase(), r = String(Fiscontable.url("rfc") || "").trim().toUpperCase();
+        if (!Fiscontable.url("rep")) return;
+        Fiscontable.url({ rep: null, rfc: null });
+        if (F.incrustado || !/^[0-9A-F-]{36}$/.test(u)) return;
+        F.repPendiente = { uuid: u, rfc: /^[A-ZÑ&0-9]{12,13}$/.test(r) ? r : "" };
+        F.vista = "pagos";
+    }
+    async function precargarRep() {
+        var p = F.repPendiente;
+        if (!p) return;
+        if (F.empresa && (!p.rfc || p.rfc === F.empresa.rfc)) {
+            F.repPendiente = null;
+            if (!F.emisor) return;                                      // «Esa empresa no está en tu directorio.» ya salió arriba
+            vista("pagos");
+            $("ext-q").value = p.uuid; $("ext-mes").value = "";
+            $("ext-caja").scrollIntoView({ block: "start" });
+            await buscarExternas();
+            return;
+        }
+        if (p.preguntado) return;                                       // ya se preguntó: espera el cambio de empresa
+        p.preguntado = true;
+        var e = ((F.cfg && F.cfg.empresas) || []).filter(function (x) { return x.rfc === p.rfc; })[0];
+        if (!e) {
+            F.repPendiente = null;
+            aviso("La factura " + p.uuid.slice(0, 8) + "… es de " + p.rfc + ", que no está entre las empresas con las que facturas.", "error");
+            return;
+        }
+        var de = nombreEmisor(e), activa = F.empresa ? nombreEmisor(F.empresa) + " (" + F.empresa.rfc + ")" : "";
+        var si = await Fiscontable.confirmar({ titulo: "Esa factura es de " + de,
+            texto: (activa ? "Estás trabajando con " + activa + ". " : "") + "Para emitir su complemento, Facturar tiene que trabajar con " + de +
+                " (" + p.rfc + "): se cambia la empresa activa.",
+            si: "Cambiar de empresa", no: "No cambiar" });        // botones cortos: con nombres largos no caben en el celular
+        if (!si) {
+            F.repPendiente = null;
+            if (F.empresa) {
+                vista("pagos");
+                $("ext-res").hidden = false;
+                $("ext-res").innerHTML = '<p class="fa-nota">La factura ' + esc(p.uuid) + " es de " + esc(de) + " (" + esc(p.rfc) + "). Para emitir su complemento, " +
+                    "cambia arriba a esa empresa y búscala aquí por su folio fiscal.</p>";
+            }
+            return;
+        }
+        await Fiscontable.elegirEmpresa(p.rfc);         // el cambio llega por «fiscontable:empresa» → elegirEmpresa() → precargarRep()
     }
 
     /* 23-nov-2026 (auditoría web-2): al cambiar de empresa arriba, la factura a medio capturar se quedaba y se timbraba con
@@ -251,6 +306,7 @@
         cargarBorradores();
         limpiarExternas();
         cargarPendientes();
+        if (F.repPendiente) precargarRep();             // 8-dic-2026: «Emitir complemento» del detalle, tras cambiar a su empresa
         cargarProductos();
         cargarLocales();
         cargarRecurrentes();
@@ -2236,6 +2292,8 @@
         if (!$("pg-fecha").value) $("pg-fecha").value = fechaLocal(new Date());
         $("pg-fecha").max = fechaLocal(new Date());
         pintarPendientes();
+        // 8-dic-2026: si la búsqueda de «otro sistema» terminó antes que esta lista, la hecha aquí no traía «Marcarla en la lista»
+        if (F.extRes && F.extRes.resultados.some(function (t) { return t.en_fiscontable; })) pintarExternas();
     }
 
     function receptorSel() {
