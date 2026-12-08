@@ -189,6 +189,11 @@
         }
         if (p.preguntado) return;                                       // ya se preguntó: espera el cambio de empresa
         p.preguntado = true;
+        if (!p.rfc) {                   // revisión de Fable: enlace sin empresa (o con una mal escrita) y sin empresa activa
+            F.repPendiente = null;
+            aviso("Para emitir el complemento de la factura " + p.uuid.slice(0, 8) + "…, elige arriba su empresa y búscala en Pagos por su folio fiscal.", "error");
+            return;
+        }
         var e = ((F.cfg && F.cfg.empresas) || []).filter(function (x) { return x.rfc === p.rfc; })[0];
         if (!e) {
             F.repPendiente = null;
@@ -210,7 +215,12 @@
             }
             return;
         }
-        await Fiscontable.elegirEmpresa(p.rfc);         // el cambio llega por «fiscontable:empresa» → elegirEmpresa() → precargarRep()
+        try { await Fiscontable.elegirEmpresa(p.rfc); }  // el cambio llega por «fiscontable:empresa» → elegirEmpresa() → precargarRep()
+        catch (err) { /* la barra ya dijo por qué */ }
+        // revisión de Fable: si la empresa no cambió (el servidor lo rechazó o, en «Ver como», no está en su directorio), la
+        // búsqueda pendiente se olvida; si no, al cambiar después a mano a esa empresa Facturar saltaría solo a Pagos a buscarla
+        var ya = await Fiscontable.empresaActiva();
+        if (F.repPendiente === p && (!ya || ya.rfc !== p.rfc)) F.repPendiente = null;
     }
 
     /* 23-nov-2026 (auditoría web-2): al cambiar de empresa arriba, la factura a medio capturar se quedaba y se timbraba con
@@ -2293,7 +2303,9 @@
         $("pg-fecha").max = fechaLocal(new Date());
         pintarPendientes();
         // 8-dic-2026: si la búsqueda de «otro sistema» terminó antes que esta lista, la hecha aquí no traía «Marcarla en la lista»
-        if (F.extRes && F.extRes.resultados.some(function (t) { return t.en_fiscontable; })) pintarExternas();
+        // (revisión de Fable) sin repintar si «Emitir complemento» está consultando al SAT o la tarjeta enseña un error: se borraría
+        if (F.extRes && F.extRes.resultados.some(function (t) { return t.en_fiscontable; }) &&
+            !$("ext-res").querySelector("[data-ext-emitir]:disabled, [data-ext-error]:not([hidden])")) pintarExternas();
     }
 
     function receptorSel() {
