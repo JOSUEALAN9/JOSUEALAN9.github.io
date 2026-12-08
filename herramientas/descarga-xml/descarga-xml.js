@@ -393,6 +393,7 @@
         E.acceso = accesoPara(quien);          // 2-dic-2026: la que recuerda la persona; sin e.firma, contraseña
         $("paso-acceso").hidden = false;
         $("paso-filtros").hidden = false;
+        $("btn-descargar").hidden = false;       // 8-dic-2026: el verde de la cabecera sale cuando hay empresa
         pintarAcceso();
         cerrarResultados();
         E.solicitudes = [];
@@ -531,7 +532,8 @@
         $("revisar-con-efirma").hidden = !q.efirmaGuardada;
         $("revisar-sin-efirma").hidden = !!q.efirmaGuardada;
         $("revisar-ir-efirma").href = "/clientes/?editar=" + encodeURIComponent(q.rfc) + "&ficha=accesos";
-        $("btn-revisar-menu").title = q.efirmaGuardada ? "Pide al SAT la lista de un mes y la compara uno por uno con tu biblioteca"
+        // 8-dic-2026: el botón del menú es «⋯» (Más) y conserva su título; el porqué va en el grupo de la revisión
+        $("revisar-caja").title = q.efirmaGuardada ? "Pide al SAT la lista de un mes y la compara uno por uno con tu biblioteca"
             : "Requiere su e.firma guardada";
         if (!q.efirmaGuardada) { REV.rfc = null; return; }
         var sel = $("revisar-mes");
@@ -660,6 +662,7 @@
         detenerRevisar(); REV.rfc = null;
         $("cuadre-sat").hidden = true; $("revisar-caja").hidden = true; ocultarRevision();
         $("paso-acceso").hidden = $("paso-filtros").hidden = $("seccion-solicitudes").hidden = true;
+        $("btn-descargar").hidden = true;        // 8-dic-2026: el verde de la cabecera, solo con empresa
         cerrarResultados();
         detenerSondeo();
     }

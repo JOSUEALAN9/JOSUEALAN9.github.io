@@ -204,6 +204,7 @@
         // 12 caracteres = persona moral, 13 = persona física.
         document.getElementById("tipo-persona").value = quien.rfc.length === 13 ? "pf" : "pm";
         fOpciones.hidden = false;
+        btnBuscar.hidden = false;           // 8-dic-2026: el verde de la cabecera sale cuando hay empresa
         // 24-nov-2026: los resultados ya no se esconden al cambiar de empresa: cada uno dice de qué empresa es y su botón abre
         // lo de ESA empresa
         fOpciones.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -347,6 +348,7 @@
         document.getElementById("btn-guardadas").hidden = true;
         fEfirma.hidden = true;
         fOpciones.hidden = true;
+        btnBuscar.hidden = true;            // 8-dic-2026: sin empresa no hay nada que buscar
         cajaDiot.hidden = true;
     }
 
@@ -556,7 +558,8 @@
             caja = document.createElement("p");
             caja.id = "aviso-fila"; caja.className = "ficha__nota"; caja.setAttribute("role", "status");
             caja.style.cssText = "margin-top:10px;overflow-wrap:anywhere";
-            btnBuscar.insertAdjacentElement("afterend", caja);
+            // 8-dic-2026: el botón ya está en la cabecera; el aviso queda al final de «Qué buscar», donde estaba
+            document.getElementById("resultado").insertAdjacentElement("beforebegin", caja);
         }
         caja.textContent = texto;
         caja.hidden = false;
