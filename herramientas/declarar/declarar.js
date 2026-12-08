@@ -42,8 +42,18 @@
         return m ? { ejercicio: a, mes: m } : { ejercicio: a - 1, mes: 12 };
     }
     function acuseUrl(id) { return API + "/api/declaraciones/almacen/archivo?id=" + encodeURIComponent(id); }
+    // 8-dic-2026 (el dueño: «los acuses no se ven en vista previa, se descargan en automático»): se abren en el visor de PDF de
+    // Fiscontable (con Imprimir y Descargar), como en Declaraciones guardadas; antes el enlace iba directo al archivo y se bajaba
     function acuseLink(x) {
-        return x.acuse_id ? '<a class="xml-enlace dt-acuse" href="' + esc(acuseUrl(x.acuse_id)) + '" target="_blank" rel="noopener">Acuse</a>' : "";
+        return x.acuse_id ? '<a class="xml-enlace dt-acuse" href="' + esc(acuseUrl(x.acuse_id)) + '" target="_blank" rel="noopener" data-acuse="' + esc(x.acuse_id) +
+            '" data-acuse-rfc="' + esc(x.rfc || (E.datos && E.datos.rfc) || "") + '" data-acuse-mes="' + esc(x.mes || "") + '">Acuse</a>' : "";
+    }
+    function verAcuse(id, rfc, mes) {
+        var pm = E.vista === "todas" ? partesMes() : { ejercicio: (E.datos && E.datos.ejercicio) || E.anio, mes: mes };      // «Todas»: el mes elegido arriba
+        mes = +mes || pm.mes;
+        var ej = pm.ejercicio || "", nombreMes = MESES[mes - 1] || "";
+        Fiscontable.verPdf(acuseUrl(id), { titulo: "Acuse de la DIOT" + (nombreMes ? " · " + nombreMes + " " + ej : "") + (rfc ? " · " + rfc : ""),
+                                           nombre: (rfc ? rfc + "_" : "") + "DIOT_Acuse" + (nombreMes ? "_" + ej + "-" + ("0" + mes).slice(-2) : "") + ".pdf" });
     }
     function sello(estado, texto) {
         var clase = { presentada: "xml-sello--verde", por_presentar: "xml-sello--ambar", revisa: "xml-sello--ambar", no_termina: "xml-sello--gris",
@@ -227,7 +237,7 @@
             if (!puede()) { Fiscontable.toast(motivo()); return; }
             FcDiot.revisar([E.datos.rfc], E.datos.ejercicio, x.mes);     // revisión de Fable: la empresa y el año de la tabla que se ve
         } else if (x.estado === "presentada") {
-            if (x.acuse_id) window.open(acuseUrl(x.acuse_id), "_blank", "noopener");
+            if (x.acuse_id) verAcuse(x.acuse_id, E.datos.rfc, x.mes);
             else if (x.tipo === "Revisada en el SAT" && puede()) FcDiot.pendientes();
             else Fiscontable.toast(x.acuse ? "Su acuse está guardado, pero para verlo primero trae sus acuses del SAT con esta empresa." :
                 "No hay acuse guardado de ese mes: tráelo del SAT con «Traer sus acuses del SAT».");
@@ -451,7 +461,13 @@
     document.addEventListener("click", function (ev) {
         var b = ev.target.closest("#dt-vistas [data-vista]");
         if (b) { verVista(b.dataset.vista); return; }
-        if (ev.target.closest(".dt-acuse")) { ev.stopPropagation(); return; }
+        var ac = ev.target.closest(".dt-acuse");
+        if (ac) {
+            if (ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;         // abrir en otra pestaña: como siempre
+            ev.preventDefault(); ev.stopPropagation();
+            verAcuse(ac.dataset.acuse, ac.dataset.acuseRfc, ac.dataset.acuseMes);
+            return;
+        }
         var l = ev.target.closest("[data-lote]");
         if (l) { FcDiot.lote(l.dataset.lote); return; }
         if (ev.target.closest("[data-pendientes]")) { FcDiot.pendientes(); return; }

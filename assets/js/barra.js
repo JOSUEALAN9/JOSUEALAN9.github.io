@@ -1429,7 +1429,18 @@
         if (!dlg.open) dlg.showModal();
         (async function () {
             try {
-                var blob = fuente instanceof Blob ? fuente : await (await fetch(fuente, { credentials: "include" })).blob();
+                var blob = fuente;
+                if (!(fuente instanceof Blob)) {
+                    // 8-dic-2026 (revisión de Fable): si el servidor dice que no (ya no está, sesión vencida), su mensaje y no
+                    // «Invalid PDF structure»
+                    var resp = await fetch(fuente, { credentials: "include" });
+                    if (!resp.ok) {
+                        var det = "";
+                        try { det = (await resp.json()).detail || ""; } catch (e2) { det = ""; }
+                        throw new Error(typeof det === "string" && det ? det : "el servidor respondió " + resp.status);
+                    }
+                    blob = await resp.blob();
+                }
                 if (dlg._url) URL.revokeObjectURL(dlg._url);
                 dlg._blob = blob; dlg._url = URL.createObjectURL(blob);
                 dlg._doc = await abrirDoc(blob);

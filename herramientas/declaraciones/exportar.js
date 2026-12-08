@@ -24,7 +24,8 @@
     function nota(texto, error) {
         var n = q("nota");
         n.textContent = texto || ""; n.classList.toggle("ui-ayuda--error", !!error);
-        n.style.flexBasis = texto ? "100%" : "0";          // sin nota, los dos botones caben en un renglón (como Constancia)
+        // 8-dic-2026 (el dueño: la ventana no cambia de tamaño): la nota siempre guarda su renglón arriba de los botones
+        n.style.flexBasis = "100%";
     }
 
     function estilos() {
@@ -36,7 +37,11 @@
             ".dx-etiqueta{font-size:13px;font-weight:700;color:var(--texto)}",
             ".dx-emp-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}",
             ".dx-emp-barra .ui-input{flex:1 1 200px;min-width:0}",
-            ".dx-emps{border:1px solid var(--linea);border-radius:var(--radio-chico);max-height:184px;overflow:auto;min-width:0}",
+            // 8-dic-2026, el dueño: la ventana no cambia de tamaño al buscar o marcar; la lista y los textos que cambian, con alto fijo
+            ".dx-emps{border:1px solid var(--linea);border-radius:var(--radio-chico);height:184px;overflow:auto;min-width:0}",
+            "@media (min-width:641px){#dx-exportar.fc-modal--fija{height:min(860px,calc(100vh - 48px))}}",      // (Fable) cabe todo en monitores altos
+            "#dx-exportar [data-dx=\"ejemplo\"]{line-height:1.45;min-height:calc(2 * 1.45em)}",
+            "#dx-exportar [data-dx=\"nota\"]{line-height:1.45;min-height:calc(2 * 1.45em);display:flex;align-items:center}",
             ".dx-emp{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--linea);cursor:pointer;min-width:0}",
             ".dx-emp:first-child{border-top:0}",
             ".dx-emp input{width:16px;height:16px;accent-color:rgb(var(--ac-600));flex:none}",
@@ -58,7 +63,7 @@
     function armar() {
         estilos();
         var d = document.createElement("dialog");
-        d.className = "fc-modal fc-modal--chica";
+        d.className = "fc-modal fc-modal--chica fc-modal--fija";      // 8-dic-2026: alto fijo; lo que no quepa se desplaza adentro
         d.id = "dx-exportar";
         d.setAttribute("aria-labelledby", "dx-titulo");
         d.innerHTML =
@@ -81,7 +86,7 @@
             "</div></div>" +
             '<p class="ui-ayuda" data-dx="ejemplo" style="margin:0;overflow-wrap:anywhere"></p>' +
             "</div>" +
-            '<div class="fc-modal__pie"><span class="ui-ayuda" data-dx="nota" role="status" style="flex:1 1 0;min-width:0;overflow-wrap:anywhere"></span>' +
+            '<div class="fc-modal__pie"><span class="ui-ayuda" data-dx="nota" role="status" style="flex:1 1 100%;min-width:0;overflow-wrap:anywhere"></span>' +
             '<button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-dx="correo">Enviar por correo</button>' +
             '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-dx="zip">Descargar ZIP</button></div>';
         document.body.appendChild(d);
