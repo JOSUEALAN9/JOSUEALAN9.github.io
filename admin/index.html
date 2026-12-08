@@ -4,23 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Administrar Usuarios | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/creditos-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/documentos-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/migracion-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/tareas-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/automatico.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/licencias-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/pendientes-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/correos-admin.css?v=202612012104">
-    <link rel="stylesheet" href="/admin/errores-servidor-admin.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/creditos-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/documentos-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/migracion-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/tareas-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/automatico.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/licencias-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/pendientes-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/correos-admin.css?v=202612082000">
+    <link rel="stylesheet" href="/admin/errores-servidor-admin.css?v=202612082000">
 </head>
 <body class="min-h-screen flex flex-col relative">
 
     <div id="app-header" data-modulo="admin" data-titulo="Administración" data-migas=""></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
     <main class="flex-grow p-4 sm:p-6 w-full max-w-4xl mx-auto fc-principal">
         <style>
@@ -663,6 +663,30 @@
             </div>
         </dialog>
 
+        <!-- 2-dic-2026 (pase 48): lo que solo pone el administrador en la ficha de un despacho (despachos-admin.js) -->
+        <dialog id="dsa-aj-dlg" class="fc-modal fc-modal--chica" aria-labelledby="dsa-aj-titulo">
+            <div class="fc-modal__cabeza"><div><h2 id="dsa-aj-titulo">Ajustes del despacho</h2><p id="dsa-aj-sub"></p></div>
+                <button type="button" class="fc-modal__cerrar" data-dsa-aj-cerrar aria-label="Cerrar">×</button></div>
+            <form class="fc-modal__cuerpo" id="dsa-aj-forma" novalidate>
+                <label class="ui-campo"><span class="ui-etiqueta">RFC extra</span>
+                    <input class="ui-input" id="dsa-aj-extra" type="number" min="0" max="1000" step="1" inputmode="numeric" style="max-width:140px">
+                    <span class="ui-ayuda" id="dsa-aj-tope"></span></label>
+                <div class="ui-campo">
+                    <label class="ui-switch"><input type="checkbox" id="dsa-aj-paso"><span class="ui-switch__riel"></span> Trámite de paso</label>
+                    <span class="ui-ayuda">Constancia y opinión de un RFC sin darlo de alta, con e.firma o contraseña, una o en lote. No guarda la
+                        e.firma ni la contraseña ni cuenta en el tope; el ZIP queda en Mis descargas y en la bitácora del despacho. Apagado, no aparece.</span></div>
+                <!-- 2-dic-2026 (pase 48 B, el dueño): cuántos RFC lleva un trámite de paso en lote (20 de fábrica) -->
+                <label class="ui-campo"><span class="ui-etiqueta">RFC por trámite de paso en lote</span>
+                    <input class="ui-input" id="dsa-aj-paso-max" type="number" min="1" max="100" step="1" inputmode="numeric" style="max-width:140px">
+                    <span class="ui-ayuda">De 1 a 100. De fábrica, 20.</span></label>
+                <p class="ui-ayuda ui-ayuda--error" id="dsa-aj-error" hidden></p>
+            </form>
+            <div class="fc-modal__pie">
+                <button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-dsa-aj-cerrar>Cancelar</button>
+                <button type="button" class="ui-btn ui-btn--primario ui-btn--36" id="dsa-aj-guardar">Guardar</button>
+            </div>
+        </dialog>
+
         <dialog id="lca-dlg" class="fc-modal fc-modal--chica" aria-labelledby="lca-dlg-titulo">
             <div class="fc-modal__cabeza"><div><h2 id="lca-dlg-titulo">Emitir licencias</h2><p id="lca-dlg-sub">Las claves se muestran una sola vez.</p></div>
                 <button type="button" class="fc-modal__cerrar" data-lca-cerrar aria-label="Cerrar">×</button></div>
@@ -939,21 +963,22 @@
         </div>
     </div>
 
-<script src="/admin/admin.js?v=202612012104"></script>
-<script src="/admin/creditos-admin.js?v=202612012104"></script>
-<script src="/admin/planes-admin.js?v=202612012104"></script>
-<script src="/admin/documentos-admin.js?v=202612012104"></script>
-<script src="/admin/plazos-admin.js?v=202612012104"></script>
-<script src="/admin/vencidas-admin.js?v=202612012104"></script>
-<script src="/admin/despachos-admin.js?v=202612012104"></script>
-<script src="/admin/licencias-admin.js?v=202612012104"></script>
-<script src="/admin/demos-admin.js?v=202612012104"></script>
-<script src="/admin/migracion-admin.js?v=202612012104"></script>
-<script src="/assets/js/comun/automatico.js?v=202612012104"></script>
-<script src="/admin/tareas-admin.js?v=202612012104"></script>
-<script src="/admin/servidores-admin.js?v=202612012104"></script>
-<script src="/admin/pendientes-admin.js?v=202612012104"></script>
-<script src="/admin/correos-admin.js?v=202612012104"></script>
-<script src="/admin/errores-servidor-admin.js?v=202612012104"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612082000"></script>
+<script src="/admin/admin.js?v=202612082000"></script>
+<script src="/admin/creditos-admin.js?v=202612082000"></script>
+<script src="/admin/planes-admin.js?v=202612082000"></script>
+<script src="/admin/documentos-admin.js?v=202612082000"></script>
+<script src="/admin/plazos-admin.js?v=202612082000"></script>
+<script src="/admin/vencidas-admin.js?v=202612082000"></script>
+<script src="/admin/despachos-admin.js?v=202612082000"></script>
+<script src="/admin/licencias-admin.js?v=202612082000"></script>
+<script src="/admin/demos-admin.js?v=202612082000"></script>
+<script src="/admin/migracion-admin.js?v=202612082000"></script>
+<script src="/assets/js/comun/automatico.js?v=202612082000"></script>
+<script src="/admin/tareas-admin.js?v=202612082000"></script>
+<script src="/admin/servidores-admin.js?v=202612082000"></script>
+<script src="/admin/pendientes-admin.js?v=202612082000"></script>
+<script src="/admin/correos-admin.js?v=202612082000"></script>
+<script src="/admin/errores-servidor-admin.js?v=202612082000"></script>
 </body>
 </html>

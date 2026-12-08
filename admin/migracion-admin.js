@@ -93,6 +93,8 @@
         $("mig-destino").value = "";
         $("mig-destinos").innerHTML = "";
         $("mig-desactivar").checked = false;
+        // (revisión del pase 49) otra migración empieza sin la búsqueda de la anterior: no se esconde ninguna empresa sin querer
+        if ($("mig-empresas")._fcBus) $("mig-empresas")._fcBus.limpiar();
         alCambiarOrigen();
         pintarTipos();
         irA(1);
@@ -189,6 +191,9 @@
                     '<input class="ui-input mig-confirmar" data-mig-confirmar="' + i + '" maxlength="13" placeholder="Escribe ' + esc(e.rfc) + '"' +
                     (e.accion === "reemplazar" ? "" : " hidden") + ' value="' + esc(e.confirmacion || "") + '"></td></tr>';
         }).join("");
+        // 4-dic-2026 (pase 49, el dueño): las empresas a migrar, con el buscador común por nombre o RFC (con más de 8). «Omitir todas»
+        // y «Lo sugerido» siguen siendo para todas (es la decisión de la migración completa, no una marca)
+        if (window.FcBuscarEmpresas && !$("mig-empresas")._fcBus) FcBuscarEmpresas.poner($("mig-empresas"), { filas: "tr", antes: $("mig-empresas").closest(".mig-tabla-caja") });
         contar();
     }
 

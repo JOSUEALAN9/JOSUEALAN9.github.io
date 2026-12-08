@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mi despacho | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/despacho/despacho.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/despacho/despacho.css?v=202612082000">
 </head>
 <body class="min-h-screen flex flex-col">
 
     <div id="app-header" data-modulo="despacho" data-titulo="Mi despacho" data-migas=""></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
     <main class="flex-grow w-full mod-pagina mod-pagina--angosta dp" style="max-width:1040px">
 
@@ -216,7 +216,7 @@
                 <div class="dp-opciones"><label class="ui-check"><input type="radio" name="dp-emp" value="todas" checked> Todas</label>
                     <label class="ui-check"><input type="radio" name="dp-emp" value="algunas"> Solo estas</label></div>
                 <div class="dp-marcar" id="dp-empresas-caja" hidden>
-                    <input class="ui-input" id="dp-empresas-buscar" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa">
+                    <input class="ui-input" id="dp-empresas-buscar" type="search" placeholder="Buscar por nombre o RFC…" autocomplete="off" aria-label="Buscar empresa por nombre o RFC">
                     <div class="dp-marcar__lista" id="dp-empresas"></div>
                 </div>
             </fieldset>
@@ -281,7 +281,8 @@
         </div>
     </dialog>
 
-<script src="/assets/js/visor-foto.js?v=202612012104"></script>
-<script src="/despacho/despacho.js?v=202612012104"></script>
+<script src="/assets/js/visor-foto.js?v=202612082000"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612082000"></script>
+<script src="/despacho/despacho.js?v=202612082000"></script>
 </body>
 </html>

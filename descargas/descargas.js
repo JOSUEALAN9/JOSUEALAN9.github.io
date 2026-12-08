@@ -34,7 +34,7 @@ function alCambiarControles(que) {
 function grupoTipo(t) {
     t = t || "";
     if (t.startsWith("programada_")) return "programada";
-    if (/csf|opinion/.test(t)) return "constancias";
+    if (/csf|opinion|tramite_paso/.test(t)) return "constancias";     // 2-dic-2026: el trámite de paso también es constancia y opinión
     if (/^envio/.test(t)) return "envios";
     if (/xml/.test(t)) return "xml";
     if (/declarac|voucheo/.test(t)) return "declaraciones";
@@ -393,8 +393,9 @@ function fechaLarga(iso) {
     const f = new Date(String(iso).length <= 19 ? iso + "Z" : iso);
     return isNaN(f) ? "" : f.toLocaleString("es-MX", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+// 3-dic-2026 (pase 48 K): el módulo se llama «Declaraciones presentadas»
 const MODULO_DE = { constancias: ["/herramientas/constancias/", "Constancia fiscal"], xml: ["/herramientas/descarga-xml/", "Descarga masiva"],
-                    declaraciones: ["/herramientas/declaraciones/", "Declaraciones"], buzon: ["/herramientas/buzon/", "Buzón Tributario"] };
+                    declaraciones: ["/herramientas/declaraciones/", "Declaraciones presentadas"], buzon: ["/herramientas/buzon/", "Buzón Tributario"] };
 function verDescarga(p, lista) {
     const ids = (lista || [p]).map(x => x.id);
     Fiscontable.panel({

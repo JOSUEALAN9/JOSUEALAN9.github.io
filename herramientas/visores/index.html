@@ -4,13 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Visores del SAT · Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612082000">
     <style>
         .vi-cabeza { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; margin-bottom: var(--e-4); }
         .vi-cabeza h1 { margin: 0; }
         .vi-cabeza__der { margin-left: auto; display: flex; gap: var(--e-2); align-items: center; flex-wrap: wrap; }
+        /* 3-dic-2026 (pase 48 I): con el selector «Contraseña | e.firma» al lado, en el celular «Leer ahora ▾» baja de renglón:
+           a la derecha, para que su menú (que abre hacia la izquierda) no se salga de la pantalla */
+        @media (max-width: 560px) { .vi-cabeza__der { justify-content: flex-end; } }
         .vi-cabeza__der .ui-select { width: auto; min-width: 96px; }
         .vi-tarjetas { display: grid; gap: var(--e-3); grid-template-columns: minmax(0, 1fr); margin-bottom: var(--e-4); }
         @media (min-width: 560px) { .vi-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -140,6 +143,7 @@
         .vn-leer { position: relative; }
         .vn-leer__menu { display: none; position: absolute; right: 0; top: 100%; padding-top: 6px; z-index: 30; min-width: 260px; }
         .vn-leer__menu::before { content: ""; position: absolute; inset: 6px 0 0; background: rgb(var(--g-0)); border: 1px solid var(--linea); border-radius: 12px; box-shadow: 0 12px 28px rgba(15, 23, 42, .16); }
+        .vn-leer__menu button[hidden] { display: none; }
         .vn-leer__menu button { position: relative; display: grid; gap: 1px; width: 100%; text-align: left; border: 0; background: none; padding: 10px 14px; font: inherit; cursor: pointer; }
         .vn-leer__menu button:first-child { margin-top: 6px; } .vn-leer__menu button:last-child { margin-bottom: 6px; }
         .vn-leer__menu button:hover, .vn-leer__menu button:focus-visible { background: rgb(var(--g-50)); outline: none; }
@@ -155,26 +159,34 @@
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="app-header" data-modulo="visores" data-titulo="Visores del SAT" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
 <main class="flex-grow mod-pagina" style="max-width:none">
     <!-- 15-nov: el módulo nuevo de Visores (maqueta aprobada): una empresa, un año y cinco pestañas -->
-    <div class="vi-cabeza mod-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1): la cabecera común (.fc-cabeza): Visores ya estaba como se acordó para todos (año · Contraseña |
+         e.firma · botón verde, a la derecha de la fila del título) -->
+    <div class="vi-cabeza mod-cabeza fc-cabeza">
         <h1>Visores del SAT</h1>
-        <div class="vi-cabeza__der">
+        <div class="vi-cabeza__der fc-cabeza__accion">
             <select id="vi-anio" class="ui-select" aria-label="Año"></select>
-            <div class="vn-leer" id="vn-leer-caja">
+            <div class="fc-cabeza__verde">
+            <!-- 3-dic-2026 (pase 48 I): «Contraseña | e.firma» como en Descarga masiva; «Leer ahora» usa lo elegido -->
+            <span id="vn-acceso"></span>
+            <div class="vn-leer fc-cabeza__btn" id="vn-leer-caja">
                 <button type="button" class="ui-btn ui-btn--primario" id="vn-leer" aria-haspopup="menu" aria-expanded="false" title="Lee del SAT ahora, con la e.firma guardada (solo consulta)">Leer ahora ▾</button>
                 <div class="vn-leer__menu" role="menu" id="vn-leer-menu">
+                    <!-- 3-dic-2026 (pase 48 I): con Contraseña, un visor a la vez (pide captcha): «Facturas y nómina» no sale -->
                     <button type="button" role="menuitem" data-leer="facturas,nomina_patron"><b>Facturas y nómina</b><small>Los dos visores</small></button>
                     <button type="button" role="menuitem" data-leer="facturas"><b>Solo facturas</b><small>Emitidas y recibidas · varios minutos</small></button>
                     <button type="button" role="menuitem" data-leer="nomina_patron"><b>Solo nómina</b><small>Nómina del patrón · segundos</small></button>
                 </div>
             </div>
+            </div>
         </div>
     </div>
     <p id="vn-estado" class="vn-estado" role="status"></p>
+    <div class="fc-ciec-respaldo" id="vn-respaldo" hidden></div>
 
     <div id="vi-sin" class="ctx-vacio" hidden></div>
     <div id="vi-cuerpo" hidden>
@@ -222,9 +234,13 @@
     </div>
 </main>
 
-<script src="/assets/js/comun/tabla.js?v=202612012104"></script>
-<script src="/herramientas/visores/visores.js?v=202612012104"></script>
-<script src="/herramientas/visores/visores-sat.js?v=202612012104"></script>
-<script src="/herramientas/visores/visores-panel.js?v=202612012104"></script>
+<script src="/assets/js/comun/tabla.js?v=202612082000"></script>
+<script src="/herramientas/visores/visores.js?v=202612082000"></script>
+<script src="/assets/js/comun/captcha.js?v=202612082000"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612082000"></script>
+<script src="/assets/js/comun/con-contrasena.js?v=202612082000"></script>
+<script src="/assets/js/comun/acceso-sat.js?v=202612082000"></script>
+<script src="/herramientas/visores/visores-sat.js?v=202612082000"></script>
+<script src="/herramientas/visores/visores-panel.js?v=202612082000"></script>
 </body>
 </html>

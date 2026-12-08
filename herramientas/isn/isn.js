@@ -58,6 +58,8 @@
         var perfil = await Fiscontable.perfil();
         E.puedePresentar = !!(perfil && (perfil.modulos_permitidos || []).indexOf("isn_presentar") !== -1);
         $("btn-presentar").disabled = !E.puedePresentar;
+        // 4-dic-2026 (revisión del pase 49 D1): el botón ya está en la cabeza y la nota del permiso en el menú: el porqué, en el botón
+        if (!E.puedePresentar) $("btn-presentar").title = $("nota-presentar").textContent;
         $("nota-presentar").hidden = E.puedePresentar;
         await Promise.all([cargarEmpresas(), window.EstObligaciones ? EstObligaciones.cargar() : null]);
         var q = new URLSearchParams(location.search);
@@ -530,7 +532,12 @@
         $("vista-masivo").hidden = v !== "masivo";
         $("vista-empresa").hidden = v === "masivo";
         if (!inicio) candadoObligacion();
-        $("ctx-empresa").style.visibility = v === "masivo" ? "hidden" : "";   // conserva su lugar: la cabecera no brinca
+        $("ctx-empresa").style.visibility = v === "masivo" ? "hidden" : "";
+        // 4-dic-2026 (pase 49 D1): un botón verde por vista, en el mismo sitio (la fila del título); en «Todas mis empresas» no
+        // sale «Cambiar empresa» (ni la franja de otra empresa)
+        $("btn-presentar").hidden = v === "masivo";
+        $("mv-presentar").hidden = v !== "masivo";
+        if (Fiscontable.vigilarEmpresaModulo) Fiscontable.vigilarEmpresaModulo();   // conserva su lugar: la cabecera no brinca
         if (!inicio) aviso("");
         if (v === "masivo") {
             if (!E.mvListo) {
@@ -817,9 +824,14 @@
         });
         $("mv-todos").addEventListener("change", function () {
             var on = this.checked;
-            document.querySelectorAll("#mv-filas input[data-rfc]:not(:disabled)").forEach(function (c) { c.checked = on; E.mvMarcas[c.dataset.rfc] = on; });
+            document.querySelectorAll("#mv-filas input[data-rfc]:not(:disabled)").forEach(function (c) { if (window.FcBuscarEmpresas && FcBuscarEmpresas.fuera(c)) return; c.checked = on; E.mvMarcas[c.dataset.rfc] = on; });
             contarMasivo();
         });
+        // 4-dic-2026 (pase 49, el dueño): buscador por nombre o RFC en «Todas mis empresas» (el menú de empresas ya
+        // lo trae de barra.js); la del encabezado marca solo las que se ven y las marcadas que quedan ocultas siguen marcadas
+        if (window.FcBuscarEmpresas) {
+            FcBuscarEmpresas.poner($("mv-filas"), { filas: "tr", antes: document.querySelector("#vista-masivo .xml-tabla-caja"), casillas: "input[data-rfc]", todas: $("mv-todos") });
+        }
         $("mv-plantilla").addEventListener("click", plantillaMasivo);
         $("mv-excel").addEventListener("click", function () { $("in-excel").click(); });
         $("mv-revisar").addEventListener("click", revisarMasivo);

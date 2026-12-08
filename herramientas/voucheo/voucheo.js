@@ -153,10 +153,17 @@
         $("vo-anio").innerHTML = anios.map(function (a) { return '<option value="' + a + '"' + (a === anioDefecto ? " selected" : "") + ">" + a + "</option>"; }).join("");
         try { E.clientes = await api("/api/clientes"); } catch (e) { E.clientes = []; }
         var activa = await Fiscontable.empresaActiva().catch(function () { return null; });
-        $("vo-empresa").innerHTML = E.clientes.length ? E.clientes.map(function (c) {
-            return '<option value="' + esc(c.rfc) + '"' + (activa && activa.rfc === c.rfc ? " selected" : "") + ">" + esc(c.alias || c.rfc) + "</option>";
-        }).join("") : '<option value="">Registra tus empresas en Clientes</option>';
-        $("vo-estatales").disabled = !E.clientes.length;
+        // 4-dic-2026 (pase 49 D1): «Con lo guardado en Impuestos estatales» usa la empresa de la barra; «Cambiar empresa ▾» (fila del
+        // título) la cambia solo aquí y barra.js pone la franja «Trabajando con…» si no es la activa
+        function ponerEmpresa(c) {
+            $("vo-empresa").value = c ? c.rfc : "";
+            if (E.sel) E.sel.poner(c ? c.rfc : "", c ? (c.alias || c.rfc) : "");
+            $("vo-estatales").disabled = !c;
+        }
+        function deDirectorio(rfc) { return E.clientes.filter(function (c) { return c.rfc === rfc; })[0] || null; }
+        if (window.FcEmpresa) E.sel = FcEmpresa.enlace({ lugar: $("vo-cambiar"), lista: async function () { return E.clientes; }, alElegir: ponerEmpresa });
+        ponerEmpresa((activa && deDirectorio(activa.rfc)) || E.clientes[0] || null);
+        window.addEventListener("fiscontable:empresa", function (ev) { var c = ev.detail && deDirectorio(ev.detail.rfc); if (c) ponerEmpresa(c); });
         $("vo-estatales").addEventListener("click", desdeEstatales);
         document.addEventListener("click", function (e) {
             var b = e.target.closest("[data-bajar]");

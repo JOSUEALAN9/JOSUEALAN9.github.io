@@ -5,6 +5,6 @@
         tipo: "opinion",
         permiso: "opinion",
         nombre: "Opinión",
-        prefijoArchivo: "32D",
+        archivo: "Opinion_SAT",         // 2-dic-2026 (pase 48, el dueño: sin «32D»): «RFC_Opinion_SAT_AAAA-MM-DD.pdf»
         adicional: "Constancia de Situación Fiscal",
     };

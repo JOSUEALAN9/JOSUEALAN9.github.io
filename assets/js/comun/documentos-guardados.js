@@ -17,7 +17,17 @@
    19-nov-2026 (el dueño: «alguna opción para contraer los meses»):
      - agrupar: true → los renglones traen { grupo, grupoTitulo } (en orden) y salen bajo un encabezado plegable con
        cuántos tiene cada grupo; el primero abierto y los demás cerrados. Al buscar se abren todos.
-     - una celda puede ser { texto, pastilla, etiqueta } → sale como pastilla corta (p. ej. Portal: nuevo / anterior). */
+     - una celda puede ser { texto, pastilla, etiqueta } → sale como pastilla corta (p. ej. Portal: nuevo / anterior).
+   3-dic-2026 (pase 48 K, el dueño: filtros en «Declaraciones guardadas»), opcional:
+     filtros: [{ clave, etiqueta, opciones: [{valor, texto}] | function (renglones) → [{valor, texto}] }]   selectores de aquí
+       (el primero de cada uno, «Todos», con valor ""), junto al del ejercicio;
+     aplicar: function (renglones, valores) → renglones   lo que se ve con esos valores ({clave: valor}); puede quitar renglones o
+       archivos de un renglón. La tabla, la cuenta, la casilla de «todos» y los dos ZIP usan solo lo filtrado;
+     cargar(…) puede regresar nota: function (renglonesFiltrados) → texto, para que el conteo de arriba también se filtre;
+     zip(ids, valorFiltro, valores) recibe los valores, por si el servidor también filtra.
+   3-dic-2026 (pase 49 S2, el dueño: «¿se puede mandar por correo una selección de varias o solo una por una?»), opcional:
+     enviarVarios: function (renglones) → botón «Enviar por correo» en el pie: con renglones marcados, esos; sin marcar, todos los
+       que se ven con los filtros (lo mismo que «Descargar todo»). Quien lo usa abre Fiscontable.enviarCorreo con sus archivos. */
 (function () {
     "use strict";
     var esc = function (t) { return Fiscontable.escapar(t == null ? "" : String(t)); };
@@ -40,11 +50,15 @@
             '<div class="fc-modal__cabeza"><div><h2 data-d="titulo"></h2><p data-d="sub"></p></div><button type="button" class="fc-modal__cerrar" data-d="cerrar" aria-label="Cerrar">✕</button></div>' +
             '<div class="fc-modal__cuerpo">' +
             '  <div class="fc-docs-barra"><label class="fc-docs-filtro" data-d="filtro-caja" hidden><span data-d="filtro-etiqueta"></span><select data-d="filtro"></select></label>' +
+            '    <span data-d="mas" style="display:contents"></span>' +
             '    <input type="search" data-d="buscar" placeholder="Buscar…"><span class="fc-docs-nota" data-d="nota"></span></div>' +
             '  <div class="fc-docs-tabla-caja"><table class="fc-docs-tabla"><thead data-d="cabeza"></thead><tbody data-d="filas"></tbody></table></div>' +
             '  <p class="fc-ic-error" data-d="error" hidden></p>' +
             "</div>" +
             '<div class="fc-modal__pie"><span class="fc-docs-cuenta" data-d="cuenta"></span>' +
+            '  <button type="button" class="fc-btn fc-docs-correo" data-d="correo" hidden>' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>' +
+            '<span data-d="correo-texto">Enviar por correo</span></button>' +
             '  <button type="button" class="fc-btn" data-d="zip-marcados" disabled>Descargar marcados (ZIP)</button>' +
             '  <button type="button" class="fc-btn fc-btn--principal" data-d="zip-todos">Descargar todo (ZIP)</button></div>';
         document.body.appendChild(d);
@@ -53,6 +67,12 @@
         q("cerrar").addEventListener("click", function () { d.close(); });
         q("buscar").addEventListener("input", pintar);
         q("filtro").addEventListener("change", function () { cargar(this.value); });
+        // 3-dic-2026 (pase 48 K): los filtros de aquí (Mes, Documento): no se vuelve a pedir nada, se filtra lo cargado
+        q("mas").addEventListener("change", function (ev) {
+            var sel = ev.target.closest("[data-filtro-local]"); if (!sel) return;
+            E.valores[sel.dataset.filtroLocal] = sel.value;
+            filtrar();
+        });
         q("filas").addEventListener("change", function (ev) {
             var c = ev.target.closest("[data-sel]"); if (!c) return;
             if (c.checked) E.marcados[c.dataset.sel] = 1; else delete E.marcados[c.dataset.sel];
@@ -74,6 +94,12 @@
             if (b.dataset.accion === "ver") Fiscontable.verPdf(uno.url, { titulo: uno.titulo || uno.nombre, nombre: uno.nombre });
             else if (arch.length > 1) zip(arch.map(function (a) { return String(a.id); }), b);
             else bajarUno(uno, b);
+        });
+        // 3-dic-2026 (pase 49 S2): los marcados o, si no hay, todo lo que se ve (con los filtros)
+        q("correo").addEventListener("click", function () {
+            if (!E.op.enviarVarios) return;
+            var ids = Object.keys(E.marcados), filas = ids.length ? E.docs.filter(function (x) { return E.marcados[x.id]; }) : E.docs.slice();
+            if (filas.length) E.op.enviarVarios(filas);
         });
         q("zip-marcados").addEventListener("click", function () { zip(idsDe(Object.keys(E.marcados)), this); });
         q("zip-todos").addEventListener("click", function () { zip(idsDe(E.docs.map(function (x) { return String(x.id); })), this); });
@@ -104,12 +130,32 @@
         E.q("error").hidden = true;
         try {
             var r = await E.op.cargar(valor);
-            E.docs = r.documentos || [];
-            E.q("nota").textContent = r.nota || "";
-            // Agrupados: abierto solo el primer grupo (el más reciente); los demás, cerrados
-            E.cerrados = {};
-            if (E.op.agrupar) E.docs.forEach(function (x, i) { if (i && x.grupo !== E.docs[0].grupo) E.cerrados[x.grupo] = 1; });
-        } catch (e) { E.docs = []; E.q("error").textContent = e.message; E.q("error").hidden = false; }
+            E.todos = r.documentos || [];
+            E.nota = r.nota || "";
+        } catch (e) { E.todos = []; E.nota = ""; E.q("error").textContent = e.message; E.q("error").hidden = false; }
+        pintarFiltros();
+        filtrar();
+    }
+
+    /* 3-dic-2026 (pase 48 K): E.todos = lo cargado del ejercicio; E.docs = lo que dejan ver los filtros de aquí (todo lo demás
+       —tabla, marcados, cuenta, ZIP— trabaja sobre E.docs, como antes). Un valor que ya no existe en este ejercicio vuelve a «Todos». */
+    function pintarFiltros() {
+        var caja = E.q("mas"), fs = E.op.filtros || [];
+        caja.innerHTML = fs.map(function (f) {
+            var ops = typeof f.opciones === "function" ? f.opciones(E.todos) : (f.opciones || []);
+            if (!ops.some(function (o) { return String(o.valor) === String(E.valores[f.clave] || ""); })) E.valores[f.clave] = "";
+            return '<label class="fc-docs-filtro"><span>' + esc(f.etiqueta) + '</span><select data-filtro-local="' + esc(f.clave) + '">' +
+                ops.map(function (o) { return '<option value="' + esc(o.valor) + '"' + (String(o.valor) === String(E.valores[f.clave] || "") ? " selected" : "") + ">" + esc(o.texto) + "</option>"; }).join("") +
+                "</select></label>";
+        }).join("");
+    }
+    function filtrar() {
+        E.marcados = {};
+        E.docs = E.op.aplicar ? E.op.aplicar(E.todos, E.valores) : E.todos;
+        E.q("nota").textContent = typeof E.nota === "function" ? E.nota(E.docs) : E.nota;
+        // Agrupados: abierto solo el primer grupo (el más reciente); los demás, cerrados
+        E.cerrados = {};
+        if (E.op.agrupar) E.docs.forEach(function (x, i) { if (i && x.grupo !== E.docs[0].grupo) E.cerrados[x.grupo] = 1; });
         pintar();
     }
 
@@ -144,7 +190,7 @@
                     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>' : "") +
                 '<button type="button" class="fc-docs-btn fc-docs-btn--icono" data-accion="bajar" data-id="' + esc(x.id) + '" title="' + (archivos(x).length > 1 ? "Descargar sus " + archivos(x).length + " documentos (ZIP)" : "Descargar") + '" aria-label="Descargar">' +
                 '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></td></tr>';
-        }).join("") : '<tr><td colspan="99" class="fc-docs-vacio">' + (E.docs.length ? "Nada coincide con la búsqueda." : "Todavía no hay documentos guardados aquí.") + "</td></tr>";
+        }).join("") : '<tr><td colspan="99" class="fc-docs-vacio">' + (E.docs.length ? "Nada coincide con la búsqueda." : (E.todos || []).length ? "Nada coincide con el filtro." : "Todavía no hay documentos guardados aquí.") + "</td></tr>";
         contar();
     }
 
@@ -155,6 +201,13 @@
         E.q("zip-marcados").disabled = !n;
         E.q("zip-marcados").textContent = n ? "Descargar " + n + " marcado" + (n === 1 ? "" : "s") + " (ZIP)" : "Descargar marcados (ZIP)";
         E.q("zip-todos").disabled = !E.docs.length;
+        var c = E.q("correo");
+        c.hidden = !E.op.enviarVarios;
+        c.disabled = !E.docs.length;
+        // Sin marcar, todo lo que se ve; con marcados, solo esos (el texto lo dice)
+        E.q("correo-texto").textContent = n ? "Enviar " + n + " por correo" : "Enviar todo por correo";
+        c.title = n ? "Mandar en un correo " + (n === 1 ? "el marcado" : "los " + n + " marcados") : "Mandar en un correo todo lo que se ve con los filtros";
+        c.setAttribute("aria-label", E.q("correo-texto").textContent);
     }
 
     async function bajarUno(x, b) {
@@ -183,7 +236,7 @@
         try {
             var blob, nombre = (E.op.nombreZip || "Documentos") + ".zip";
             if (E.op.zip) {
-                var r = await fetch(E.op.zip(ids, E.filtroValor), { credentials: "include" });
+                var r = await fetch(E.op.zip(ids, E.filtroValor, E.valores), { credentials: "include" });
                 if (!r.ok) throw new Error(await Fiscontable.leerError(r));
                 var m = /filename="?([^";]+)"?/i.exec(r.headers.get("Content-Disposition") || "");
                 if (m) nombre = m[1];
@@ -207,10 +260,11 @@
 
     Fiscontable.documentosGuardados = function (op) {
         var d = dialogo();
-        E.op = op; E.docs = []; E.marcados = {}; E.cerrados = {};
+        E.op = op; E.docs = []; E.todos = []; E.marcados = {}; E.cerrados = {}; E.valores = {}; E.nota = "";
         E.q("titulo").textContent = op.titulo || "Documentos guardados";
         E.q("sub").textContent = op.subtitulo || "";
         E.q("buscar").value = "";
+        E.q("mas").innerHTML = "";
         var f = op.filtro;
         E.q("filtro-caja").hidden = !f;
         if (f) {

@@ -19,7 +19,7 @@
 
     var F = { empresa: null, cfg: null, emisor: null, tipo: "I", conceptos: [], emitidas: [], detalles: {}, cancelando: null, ultimo: null,
               receptores: [], borradores: [], borradorId: null, tcManual: false, origen: "emitidas", vistaUrl: null, vistaNombre: "",
-              relaciones: [], claveEnvio: null, sustituye: null, pendientes: [], pgSel: {}, pgClave: null, correo: null, waId: null, coId: null };
+              relaciones: [], claveEnvio: null, sustituye: null, pendientes: [], pgSel: {}, pgClave: null, externas: {}, correo: null, waId: null, coId: null };
     function nuevaClave() {
         return window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
     }
@@ -151,11 +151,76 @@
         F.empresa = await Fiscontable.empresaActiva();
         window.addEventListener("fiscontable:empresa", function (ev) { cambiarDeEmpresa(ev.detail); });
         F.vista = F.incrustado ? "config" : (Fiscontable.url("vista") || "nueva");     // con F5 se queda en la misma vista
+        leerRep();
         window.addEventListener("fiscontable:config", recargarConfig);
         nuevaFactura();
         irPaso(1);
         elegirEmpresa();
         vista(F.vista);
+        precargarRep();
+    }
+
+    /* 8-dic-2026, el dueño: «estaría genial en administrador de XML, al abrir una emitida un botón a emitir complemento, ya que
+       me precargue esa factura». El botón «Emitir complemento» del detalle de la factura (herramientas/xml/detalle) abre
+       «?vista=pagos&rep=<folio fiscal>&rfc=<empresa>». Se lee UNA vez y se quita de la dirección (con F5 no se repite) y la
+       factura se busca por su folio fiscal en «Factura hecha en otro sistema»: con una sola, queda su tarjeta lista para
+       «Emitir complemento» (que sigue consultando al SAT y pidiendo confirmación) o, si se hizo en Fiscontable, el aviso de que
+       va por «Facturas por cobrar» con «Marcarla en la lista». Si la factura es de otra empresa que la activa, se pregunta
+       antes de cambiar (nunca en silencio); si dice que no, se queda en la suya y se le dice cómo hacerlo. */
+    function leerRep() {
+        var u = String(Fiscontable.url("rep") || "").trim().toUpperCase(), r = String(Fiscontable.url("rfc") || "").trim().toUpperCase();
+        if (!Fiscontable.url("rep")) return;
+        Fiscontable.url({ rep: null, rfc: null });
+        if (F.incrustado || !/^[0-9A-F-]{36}$/.test(u)) return;
+        F.repPendiente = { uuid: u, rfc: /^[A-ZÑ&0-9]{12,13}$/.test(r) ? r : "" };
+        F.vista = "pagos";
+    }
+    async function precargarRep() {
+        var p = F.repPendiente;
+        if (!p) return;
+        if (F.empresa && (!p.rfc || p.rfc === F.empresa.rfc)) {
+            F.repPendiente = null;
+            if (!F.emisor) return;                                      // «Esa empresa no está en tu directorio.» ya salió arriba
+            vista("pagos");
+            $("ext-q").value = p.uuid; $("ext-mes").value = "";
+            $("ext-caja").scrollIntoView({ block: "start" });
+            await buscarExternas();
+            return;
+        }
+        if (p.preguntado) return;                                       // ya se preguntó: espera el cambio de empresa
+        p.preguntado = true;
+        if (!p.rfc) {                   // revisión de Fable: enlace sin empresa (o con una mal escrita) y sin empresa activa
+            F.repPendiente = null;
+            aviso("Para emitir el complemento de la factura " + p.uuid.slice(0, 8) + "…, elige arriba su empresa y búscala en Pagos por su folio fiscal.", "error");
+            return;
+        }
+        var e = ((F.cfg && F.cfg.empresas) || []).filter(function (x) { return x.rfc === p.rfc; })[0];
+        if (!e) {
+            F.repPendiente = null;
+            aviso("La factura " + p.uuid.slice(0, 8) + "… es de " + p.rfc + ", que no está entre las empresas con las que facturas.", "error");
+            return;
+        }
+        var de = nombreEmisor(e), activa = F.empresa ? nombreEmisor(F.empresa) + " (" + F.empresa.rfc + ")" : "";
+        var si = await Fiscontable.confirmar({ titulo: "Esa factura es de " + de,
+            texto: (activa ? "Estás trabajando con " + activa + ". " : "") + "Para emitir su complemento, Facturar tiene que trabajar con " + de +
+                " (" + p.rfc + "): se cambia la empresa activa.",
+            si: "Cambiar de empresa", no: "No cambiar" });        // botones cortos: con nombres largos no caben en el celular
+        if (!si) {
+            F.repPendiente = null;
+            if (F.empresa) {
+                vista("pagos");
+                $("ext-res").hidden = false;
+                $("ext-res").innerHTML = '<p class="fa-nota">La factura ' + esc(p.uuid) + " es de " + esc(de) + " (" + esc(p.rfc) + "). Para emitir su complemento, " +
+                    "cambia arriba a esa empresa y búscala aquí por su folio fiscal.</p>";
+            }
+            return;
+        }
+        try { await Fiscontable.elegirEmpresa(p.rfc); }  // el cambio llega por «fiscontable:empresa» → elegirEmpresa() → precargarRep()
+        catch (err) { /* la barra ya dijo por qué */ }
+        // revisión de Fable: si la empresa no cambió (el servidor lo rechazó o, en «Ver como», no está en su directorio), la
+        // búsqueda pendiente se olvida; si no, al cambiar después a mano a esa empresa Facturar saltaría solo a Pagos a buscarla
+        var ya = await Fiscontable.empresaActiva();
+        if (F.repPendiente === p && (!ya || ya.rfc !== p.rfc)) F.repPendiente = null;
     }
 
     /* 23-nov-2026 (auditoría web-2): al cambiar de empresa arriba, la factura a medio capturar se quedaba y se timbraba con
@@ -249,7 +314,9 @@
         cargarEmitidas();
         cargarReceptores();
         cargarBorradores();
+        limpiarExternas();
         cargarPendientes();
+        if (F.repPendiente) precargarRep();             // 8-dic-2026: «Emitir complemento» del detalle, tras cambiar a su empresa
         cargarProductos();
         cargarLocales();
         cargarRecurrentes();
@@ -1417,9 +1484,11 @@
 
     async function guardarProducto() {
         try {
-            await enviar("/api/facturacion/productos", "PUT", productoDeFormulario());
+            var p = await enviar("/api/facturacion/productos", "PUT", productoDeFormulario());
+            var despues = F.prDespues; F.prDespues = null;
             $("dlg-producto").close();
             await cargarProductos();
+            if (despues) despues(p);         // 4-dic-2026 (pase 49 D4): dado de alta desde la vista previa del Excel
         } catch (e) { $("pr-error").textContent = e.message; $("pr-error").hidden = false; }
     }
 
@@ -2225,12 +2294,18 @@
         if (!F.empresa) return;
         try { F.pendientes = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
         catch (e) { F.pendientes = []; }
+        /* pase 50: las de otro sistema ya confirmadas siguen en la lista (arriba) hasta timbrar su recibo o quitarlas */
+        F.pendientes = Object.keys(F.externas).map(function (u) { return F.externas[u]; }).concat(F.pendientes);
         $("n-pendientes").textContent = F.pendientes.length;
         $("n-pendientes").hidden = !F.pendientes.length;
         Object.keys(F.pgSel).forEach(function (u) { if (!F.pendientes.some(function (x) { return x.uuid === u; })) delete F.pgSel[u]; });
         if (!$("pg-fecha").value) $("pg-fecha").value = fechaLocal(new Date());
         $("pg-fecha").max = fechaLocal(new Date());
         pintarPendientes();
+        // 8-dic-2026: si la búsqueda de «otro sistema» terminó antes que esta lista, la hecha aquí no traía «Marcarla en la lista»
+        // (revisión de Fable) sin repintar si «Emitir complemento» está consultando al SAT o la tarjeta enseña un error: se borraría
+        if (F.extRes && F.extRes.resultados.some(function (t) { return t.en_fiscontable; }) &&
+            !$("ext-res").querySelector("[data-ext-emitir]:disabled, [data-ext-error]:not([hidden])")) pintarExternas();
     }
 
     function receptorSel() {
@@ -2255,9 +2330,12 @@
             var sel = F.pgSel[x.uuid] != null, otro = rsel && rsel !== x.receptor.rfc;
             return '<div class="fa-pg' + (sel ? " fa-pg--sel" : "") + '" data-uuid="' + esc(x.uuid) + '"' + (otro ? ' style="opacity:.45"' : "") + ">" +
                 '<input type="checkbox" data-pg-sel' + (sel ? " checked" : "") + (otro ? ' disabled title="Un recibo de pago es de un solo receptor"' : "") + ">" +
-                '<div class="fa-item__txt"><b>' + esc(x.serie_folio + " · " + x.receptor.nombre) + "</b><small>" +
+                '<div class="fa-item__txt"><b>' + esc(x.serie_folio + " · " + x.receptor.nombre) + "</b>" +
+                (x.externa ? ' <span class="fa-chip fa-chip--gris">De otro sistema</span>' + (x.pruebas ? ' <span class="fa-chip fa-chip--prueba">Prueba: sin valor fiscal</span>' : "") +
+                    ' <button type="button" class="fa-link fa-link--gris" data-ext-quitar title="Quitarla de la lista">Quitar</button>' : "") + "<small>" +
                 esc(fechaCorta(x.fecha) + " · total " + dinero(x.total) + (x.moneda === "USD" ? " USD" : "") + (x.notas_texto ? " · " + x.notas_texto + " " + dinero(x.notas_importe) : "") +
                     (x.pagado ? " · pagado " + dinero(x.pagado) : "") + " · parcialidad " + x.parcialidad) + "</small>" +
+                ((x.avisos || []).concat(x.aviso ? [x.aviso] : []).map(function (a) { return '<small class="fa-ext__aviso-linea">' + esc(a) + "</small>"; }).join("")) +
                 "</div>" +
                 '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + '</small><input data-pg-monto inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
         }).join("") : '<p class="fa-vacio-chico">' + (F.pendientes.length ? "Nada coincide." : "No hay facturas PPD pendientes de pago. Las facturas a crédito se timbran con método PPD y forma 99.") + "</p>";
@@ -2301,7 +2379,8 @@
                  doctos: Object.keys(F.pgSel).map(function (u) {
                      var x = F.pendientes.filter(function (p) { return p.uuid === u; })[0];
                      return { uuid: u, pagado: F.pgSel[u] === "" ? x.saldo : F.pgSel[u], equivalencia: equivalencia(x) };
-                 }) };
+                 }),
+                 externas: externasDelPago(Object.keys(F.pgSel).map(function (u) { return { uuid: u }; })) };
     }
 
     async function prepararPago() {
@@ -2316,7 +2395,7 @@
             $("conf-titulo").textContent = "¿Timbrar el recibo de pago?";
             $("conf-resumen").innerHTML = '<dl class="fa-resumen"><dt>Folio</dt><dd>' + esc(r.serie + "-" + r.folio) + ' <small class="fa-nota">(el folio final se asigna al timbrar)</small></dd><dt>Receptor</dt><dd>' + esc(r.receptor_nombre + " · " + r.receptor_rfc) +
                 "</dd><dt>Fecha del pago</dt><dd>" + esc(cap.fecha.replace("T", " ")) + "</dd><dt>Pago</dt><dd>" + dinero(r.monto) + " " + esc(r.moneda) + "</dd>" +
-                r.doctos.map(function (d) { var x = F.pendientes.filter(function (p) { return p.uuid === d.uuid; })[0]; return "<dt>" + esc(x ? x.serie_folio : d.uuid.slice(0, 8)) + "</dt><dd>parcialidad " + d.parcialidad + " · debía " + dinero(d.saldo_anterior) + (x && x.notas_texto ? " (ya " + esc(x.notas_texto) + ")" : "") + " · paga " + dinero(d.pagado) + " · queda " + dinero(d.saldo_insoluto) + "</dd>" +
+                r.doctos.map(function (d) { var x = F.pendientes.filter(function (p) { return p.uuid === d.uuid; })[0]; return "<dt>" + esc(x ? x.serie_folio : d.uuid.slice(0, 8)) + (x && x.externa ? ' <small class="fa-nota">de otro sistema</small>' : "") + "</dt><dd>parcialidad " + d.parcialidad + " · debía " + dinero(d.saldo_anterior) + (x && x.notas_texto ? " (ya " + esc(x.notas_texto) + ")" : "") + " · paga " + dinero(d.pagado) + " · queda " + dinero(d.saldo_insoluto) + "</dd>" +
                     (d.impuestos || []).map(function (i) { return '<dt class="fa-resumen__imp">' + esc(i.tipo + " " + i.impuesto + " " + i.tasa) + "</dt><dd>base " + dinero(i.base) + (i.importe == null ? "" : " · " + (i.tipo === "Retención" ? "−" : "") + dinero(i.importe)) + "</dd>"; }).join(""); }).join("") + "</dl>" +
                 (r.doctos.some(function (d) { return (d.impuestos || []).length; }) ? '<p class="fa-resumen__nota">Impuestos en proporción a lo pagado: la base de cada impuesto de la factura × (pagado ÷ total), y el importe = esa base × la tasa.</p>' : "");
             $("conf-nota").textContent = F.cfg.produccion ? "Se manda al SAT y gasta 1 timbre de la empresa." : "Modo de pruebas: no gasta timbres ni tiene validez fiscal.";
@@ -2348,6 +2427,8 @@
         try {
             var r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
             $("dlg-confirmar").close();
+            (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
+            if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
             F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.confirmando = null;
             F.emisor.folio_p = parseInt(r.folio, 10) + 1;
             if (F.cfg.produccion) F.emisor.timbres = Math.max((F.emisor.timbres || 0) - 1, 0);
@@ -2371,6 +2452,164 @@
         clearTimeout(lento);
         F.confirmando = null;
         b.disabled = false; b.textContent = "Timbrar";
+    }
+
+    /* ---------------------------------------------------- complemento de una factura hecha en otro sistema (pase 50) */
+    /* 7-dic-2026 (el dueño): la factura PPD timbrada fuera de Fiscontable (portal del SAT u otro sistema) que ya está en los XML
+       emitidos. Se busca (folio, folio fiscal o cliente, con mes opcional; nada sale antes de buscar), «Emitir complemento»
+       consulta al SAT en ese momento (solo sigue si está vigente) y en la ventana se confirma el saldo (solo hacia abajo), la
+       parcialidad (solo hacia arriba) y los datos del cliente. «Aceptar» la pone en la lista de arriba, marcada «De otro
+       sistema», y el recibo se timbra como siempre. El servidor vuelve a revisar todo al revisar y al timbrar. */
+    function diaMes(iso) { var s = String(iso || ""); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + "/" + s.slice(5, 7) : s; }
+    function dineroM(v, moneda) { return dinero(v) + (moneda && moneda !== "MXN" ? " " + moneda : ""); }
+    function textoAlDia(hasta) {
+        return hasta ? "XML emitidos al día hasta el " + diaMes(hasta) + "." : "Todavía no hay descargas de XML emitidos de esta empresa.";
+    }
+    function limpiarExternas() {
+        F.externas = {}; F.extRes = null; F.extElegida = null; F.extPrep = null;
+        if ($("ext-res")) { $("ext-res").hidden = true; $("ext-res").innerHTML = ""; }
+        if ($("ext-prueba")) $("ext-prueba").hidden = !!(F.cfg && F.cfg.produccion);
+    }
+    async function buscarExternas(ev) {
+        if (ev) ev.preventDefault();
+        if (!F.empresa) return;
+        var q = $("ext-q").value.trim(), mes = $("ext-mes").value, caja = $("ext-res"), b = $("ext-buscar"), cambios = F.cambiosEmpresa;
+        caja.hidden = false;
+        if (q.length < 2 && !mes) { caja.innerHTML = '<p class="fa-error fa-error--linea">Escribe el folio, el folio fiscal o el cliente (o elige el mes).</p>'; return; }
+        b.disabled = true; caja.innerHTML = '<p class="fa-nota">Buscando…</p>';
+        try {
+            var r = await json("/api/facturacion/pagos/externas?rfc=" + encodeURIComponent(F.empresa.rfc) + "&q=" + encodeURIComponent(q) + "&mes=" + encodeURIComponent(mes));
+            if (F.cambiosEmpresa !== cambios) return;
+            F.extRes = r; F.extElegida = r.resultados.length === 1 ? r.resultados[0].uuid : null;
+            pintarExternas();
+        } catch (e) { if (F.cambiosEmpresa === cambios) caja.innerHTML = '<p class="fa-error fa-error--linea">' + esc(e.message) + "</p>"; }
+        finally { b.disabled = false; }
+    }
+    function pintarExternas() {
+        var r = F.extRes, caja = $("ext-res"); if (!r) return;
+        caja.hidden = false;
+        if (!r.resultados.length) {
+            caja.innerHTML = '<p class="fa-nota">Ninguna factura emitida de esta empresa coincide. ' + esc(textoAlDia(r.al_dia)) +
+                " Si se timbró hace poco, actualiza los XML desde Descarga masiva o súbela en Administración de XML.</p>";
+            return;
+        }
+        var x = F.extElegida && r.resultados.filter(function (t) { return t.uuid === F.extElegida; })[0];
+        if (x) { caja.innerHTML = (r.resultados.length > 1 ? '<button type="button" class="fa-link" data-ext-volver>← Las ' + r.resultados.length + " que coinciden</button>" : "") + tarjetaExterna(x); return; }
+        caja.innerHTML = '<p class="fa-nota">' + (r.mas ? "Coinciden " + r.total + "; salen las 20 más recientes. Escribe más para afinar." : "Coinciden " + r.resultados.length + ": elige una.") + "</p>" +
+            r.resultados.map(function (t) {
+                return '<button type="button" class="fa-ext__fila" data-ext-elegir="' + esc(t.uuid) + '"><b>' + esc(t.serie_folio) + "</b>" +
+                    '<span class="fa-ext__cli">' + esc(t.receptor.nombre || t.receptor.rfc || "") + "</span>" +
+                    "<span>" + esc(dineroM(t.total, t.moneda)) + "</span>" +
+                    "<small>" + esc(fechaCorta(t.fecha) + " · " + (t.metodo || "") + (t.estado_sat === "Cancelado" ? " · cancelada" : "")) + "</small></button>";
+            }).join("");
+    }
+    function chipSat(t) {
+        var e = t.estado_sat || "Sin validar";
+        return '<span class="fa-chip ' + (e === "Vigente" ? "fa-chip--ok" : e === "Cancelado" ? "fa-chip--mal" : "fa-chip--gris") + '" title="Estado en el SAT (lo último que se consultó)">' + esc(e === "Cancelado" ? "Cancelada" : e) + "</span>";
+    }
+    function tarjetaExterna(t) {
+        var prueba = !(F.cfg && F.cfg.produccion), accion;
+        if (t.puede && F.externas[t.uuid]) accion = '<span class="fa-ext__aviso">Ya está en la lista de arriba, marcada «De otro sistema».</span>';
+        else if (t.puede && F.soloLectura) accion = '<span class="fa-ext__aviso">Vista de solo lectura: aquí no se emite el complemento.</span>';
+        else if (t.puede) accion = '<span class="fa-ext__aviso fa-ext__solo-respaldo">En este momento no se emiten complementos.</span>' +
+            '<button type="button" class="fa-btn fa-btn--principal fa-btn--chico fa-ext__emitir" data-ext-emitir="' + esc(t.uuid) + '">Emitir complemento</button>';
+        else if (t.en_fiscontable && F.pendientes.some(function (p) { return String(p.uuid).toUpperCase() === t.uuid; }))
+            accion = '<span class="fa-ext__aviso">' + esc(t.motivo) + '</span><button type="button" class="fa-btn fa-btn--suave fa-btn--chico" data-ext-marcar="' + esc(t.uuid) + '">Marcarla en la lista</button>';
+        else accion = '<span class="fa-ext__aviso">' + esc(t.motivo || "") + "</span>";
+        var cifras = t.saldo == null ? "" : '<dl class="fa-resumen fa-resumen--dos"><dt>Pagado en complementos</dt><dd>' + esc(dineroM(t.pagado, t.moneda) + " (" + (t.reps || 0) + ")") + "</dd>" +
+            "<dt>Notas</dt><dd>" + esc(dineroM(t.notas_importe, t.moneda)) + (t.notas_texto ? ' <small class="fa-nota">' + esc(t.notas_texto.replace(/^menos /, "")) + "</small>" : "") + "</dd>" +
+            "<dt>Saldo</dt><dd><b>" + esc(dineroM(t.saldo, t.moneda)) + "</b>" + (t.puede ? " · parcialidad " + t.parcialidad : "") + "</dd></dl>";
+        return '<div class="fa-ext__tarjeta" data-ext-tarjeta="' + esc(t.uuid) + '"><div class="fa-ext__tit"><b>' + esc(t.serie_folio) + "</b>" +
+            '<span class="fa-chip fa-chip--gris">' + esc(t.metodo || "—") + "</span>" + chipSat(t) + (t.version === "3.3" ? '<span class="fa-chip fa-chip--gris">CFDI 3.3</span>' : "") +
+            (prueba && t.puede ? '<span class="fa-chip fa-chip--prueba">Prueba: sin valor fiscal</span>' : "") + "</div>" +
+            '<div class="fa-ext__datos"><span>' + esc(fechaCorta(t.fecha)) + "</span><span>" + esc((t.receptor.nombre || "") + " · " + (t.receptor.rfc || "")) + "</span>" +
+            "<span>Total " + esc(dineroM(t.total, t.moneda)) + "</span></div>" + cifras +
+            (t.avisos || []).map(function (a) { return '<p class="fa-ext__aviso-linea">' + esc(a) + "</p>"; }).join("") +
+            '<div class="fa-ext__pie">' + accion + '</div><p class="fa-error fa-error--linea" data-ext-error hidden></p></div>';
+    }
+    async function emitirExterna(uuid, b) {
+        var tarjeta = b.closest("[data-ext-tarjeta]"), err = tarjeta.querySelector("[data-ext-error]"), cambios = F.cambiosEmpresa;
+        err.hidden = true; b.disabled = true; b.textContent = "Consultando el SAT…";
+        try {
+            var p = await enviar("/api/facturacion/pagos/externas/preparar", "POST", { rfc: F.empresa.rfc, uuid: uuid });
+            if (F.cambiosEmpresa !== cambios) return;
+            abrirExterna(p);
+        } catch (e) {
+            if (F.cambiosEmpresa !== cambios) return;
+            err.textContent = e.message; err.hidden = false;
+            var t = F.extRes && F.extRes.resultados.filter(function (x) { return x.uuid === uuid; })[0];
+            if (e.status === 409 && t) {               // cancelada, en proceso o ya pagada: sin botón (si vuelve a pintarse, con el motivo)
+                t.puede = false; t.motivo = e.message;
+                if (/está cancelada/.test(e.message)) t.estado_sat = "Cancelado";
+                b.remove();
+                return;
+            }
+        } finally { if (b.isConnected) { b.disabled = false; b.textContent = "Emitir complemento"; } }
+    }
+    function abrirExterna(p) {
+        F.extPrep = p;
+        var rec = p.receptor || {};
+        $("ext-d-titulo").textContent = "Complemento de la factura " + p.serie_folio;
+        $("ext-d-sub").textContent = "De otro sistema · " + (rec.nombre || "") + " · " + (rec.rfc || "") + " · total " + dineroM(p.total, p.moneda);
+        var canc = p.recibos_cancelados || [];
+        $("ext-d-sat").textContent = "El SAT la da por vigente (consultado hace un momento)." + (canc.length ? " Ojo: el SAT dice que " +
+            (canc.length === 1 ? "el recibo " + canc[0] + " está cancelado" : "los recibos " + canc.join(", ") + " están cancelados") + ": ya no cuenta" + (canc.length === 1 ? "" : "n") + " en el saldo." : "");
+        $("ext-d-cifras").innerHTML = "<dt>Pagado en complementos</dt><dd>" + esc(dineroM(p.pagado, p.moneda) + " (" + (p.reps || 0) + ")") + "</dd>" +
+            "<dt>Notas</dt><dd>" + esc(dineroM(p.notas_importe, p.moneda)) + "</dd>";
+        $("ext-d-saldo").value = Number(p.calculado.saldo).toFixed(2);
+        $("ext-d-saldo-nota").textContent = "Calculado: " + dineroM(p.calculado.saldo, p.moneda) + ". Puedes bajarlo, no subirlo.";
+        $("ext-d-parc").value = p.calculado.parcialidad; $("ext-d-parc").min = p.calculado.parcialidad;
+        $("ext-d-parc-nota").textContent = "Calculada: " + p.calculado.parcialidad + ". Puedes subirla, no bajarla.";
+        $("ext-d-nombre").value = rec.nombre || "";
+        $("ext-d-cp").value = rec.cp || "";
+        $("ext-d-regimen").innerHTML = opciones(F.cfg.catalogos.regimenes, rec.regimen || "", true, "Elige…");
+        $("ext-d-avisos").innerHTML = (p.avisos || []).map(function (a) { return '<p class="fa-ext__aviso-linea">' + esc(a) + "</p>"; }).join("");
+        $("ext-d-avisos").hidden = !(p.avisos || []).length;
+        $("ext-d-receptor-nota").textContent = p.version === "3.3" ? "La factura es CFDI 3.3 y no trae el C.P. ni el régimen del cliente: escríbelos como están en su constancia." :
+            p.receptor_de === "clientes" ? "Datos del cliente guardado en Facturar; revísalos." : "Datos del cliente como vienen en la factura; revísalos.";
+        $("ext-d-aldia").textContent = textoAlDia(p.al_dia);
+        $("ext-d-actualizar").disabled = false; $("ext-d-actualizado").hidden = true;
+        $("ext-d-prueba").hidden = !p.pruebas;
+        $("ext-d-error").hidden = true;
+        $("dlg-externa").showModal();
+        $("ext-d-saldo").focus();
+    }
+    function aceptarExterna() {
+        var p = F.extPrep, err = $("ext-d-error"); if (!p) return;
+        var saldo = r2(num($("ext-d-saldo").value)), parc = Number($("ext-d-parc").value), cp = $("ext-d-cp").value.trim(),
+            regimen = $("ext-d-regimen").value, nombre = $("ext-d-nombre").value.trim().replace(/\s+/g, " ").toUpperCase(), malo = "";
+        if (!(saldo > 0)) malo = "Escribe el saldo anterior.";
+        else if (saldo > Number(p.calculado.saldo)) malo = "El saldo anterior no puede ser mayor que el calculado (" + dineroM(p.calculado.saldo, p.moneda) + ").";
+        else if (!(parc >= p.calculado.parcialidad) || Math.floor(parc) !== parc || parc > 999) malo = "La parcialidad no puede ser menor que la calculada (" + p.calculado.parcialidad + ").";
+        else if (!nombre) malo = "Escribe el nombre del cliente como está en su constancia.";
+        else if (!/^\d{5}$/.test(cp)) malo = "Escribe el código postal del cliente (5 dígitos).";
+        else if (!regimen) malo = "Elige el régimen fiscal del cliente.";
+        if (malo) { err.textContent = malo; err.hidden = false; return; }
+        var x = Object.assign({}, p, { saldo: saldo, parcialidad: parc, externa: true, receptor: Object.assign({}, p.receptor, { nombre: nombre, cp: cp, regimen: regimen }) });
+        F.externas[x.uuid] = x;
+        var otro = receptorSel();
+        if (otro && otro !== x.receptor.rfc) F.pgSel = {};       // un recibo es de un solo cliente
+        F.pendientes = [x].concat(F.pendientes.filter(function (y) { return String(y.uuid).toUpperCase() !== x.uuid; }));
+        F.pgSel[x.uuid] = "";
+        $("dlg-externa").close();
+        pintarPendientes(); tcDelPago(); pintarExternas();
+        aviso("La factura " + x.serie_folio + " quedó en la lista, marcada «De otro sistema». Escribe los datos del pago y timbra el recibo.", "ok");
+        $("pg-lista").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    async function actualizarXmlExterna() {
+        var b = $("ext-d-actualizar"), nota = $("ext-d-actualizado");
+        b.disabled = true; nota.hidden = true;
+        try {
+            var r = await enviar("/api/descarga-xml/automatica/" + encodeURIComponent(F.empresa.rfc) + "/ahora", "POST", {});
+            nota.textContent = "Se pidió la descarga de los XML de esta empresa (del " + diaMes(r.desde) + " al " + diaMes(r.hasta) + "). Cuando termine (unos minutos), vuelve a buscar la factura para ver su saldo al día.";
+        } catch (e) { nota.textContent = e.message; b.disabled = false; }
+        nota.hidden = false;
+    }
+    function externasDelPago(doctos) {
+        return doctos.filter(function (d) { return F.externas[d.uuid]; }).map(function (d) {
+            var x = F.externas[d.uuid];
+            return { uuid: d.uuid, saldo_anterior: x.saldo, parcialidad: x.parcialidad, receptor: { nombre: x.receptor.nombre, cp: x.receptor.cp, regimen: x.receptor.regimen } };
+        });
     }
 
     /* ---------------------------------------------------- correo y WhatsApp */
@@ -3105,7 +3344,10 @@
 
     /* Cómo queda cada concepto, para no revolverse: unitario sin IVA, lo que equivale con IVA (como en el ticket),
        importe, descuento, IVA y total. filas: [{descripcion, cantidad, unitario, con_iva, importe, descuento, iva, retenciones, total}] */
-    function tablaDesglose(filas) {
+    /* 4-dic-2026 (pase 49 Y3): locales = los impuestos locales de la factura (totales.impuestos_locales de la masiva): van
+       abajo, después de los totales de los conceptos, con el total de la factura (totalFactura, el del servidor). Sin ellos, la
+       tabla de siempre. */
+    function tablaDesglose(filas, locales, totalFactura) {
         var n = function (v, dec) { return Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: dec == null ? 2 : dec, maximumFractionDigits: 6 }); };
         var t = filas.reduce(function (a, x) { a.imp += x.importe; a.desc += x.descuento; a.iva += x.iva; a.ret += x.retenciones; a.total += x.total; return a; }, { imp: 0, desc: 0, iva: 0, ret: 0, total: 0 });
         var conRet = t.ret > 0;
@@ -3116,8 +3358,18 @@
                     '<td class="fa-num">$' + n(x.importe) + '</td><td class="fa-num">' + (x.descuento ? "−$" + n(x.descuento) : "—") + '</td><td class="fa-num">$' + n(x.iva) + "</td>" +
                     (conRet ? '<td class="fa-num">' + (x.retenciones ? "−$" + n(x.retenciones) : "—") + "</td>" : "") + '<td class="fa-num"><b>' + dinero(x.total) + "</b></td></tr>";
             }).join("") + '</tbody><tfoot><tr><td colspan="4">Totales</td><td class="fa-num">$' + n(t.imp) + '</td><td class="fa-num">' + (t.desc ? "−$" + n(t.desc) : "—") +
-            '</td><td class="fa-num">$' + n(t.iva) + "</td>" + (conRet ? '<td class="fa-num">−$' + n(t.ret) + "</td>" : "") + '<td class="fa-num"><b>' + dinero(r2(t.total)) + "</b></td></tr></tfoot></table>" +
+            '</td><td class="fa-num">$' + n(t.iva) + "</td>" + (conRet ? '<td class="fa-num">−$' + n(t.ret) + "</td>" : "") + '<td class="fa-num"><b>' + dinero(r2(t.total)) + "</b></td></tr>" +
+            filasLocales(locales, totalFactura, conRet ? 8 : 7) + "</tfoot></table>" +
             '<p class="fa-nota">«Equivale con IVA» es el precio unitario con IVA, antes del descuento: compáralo con el de tu ticket.</p>';
+    }
+
+    /* Las líneas locales al pie del desglose: «Retención local · ISN Quintana Roo 3.00% sobre $240,000.00» y el total con ellas */
+    function filasLocales(locales, total, columnas) {
+        if (!(locales || []).length) return "";
+        return locales.map(function (x) {
+            return '<tr class="fa-desglose__local"><td colspan="' + columnas + '">' + (x.tipo === "traslado" ? "Traslado local" : "Retención local") + " · " + esc(x.nombre) + " " + esc(x.tasa) +
+                "% sobre " + dinero(x.base) + '</td><td class="fa-num">' + (x.tipo === "traslado" ? "" : "−") + dinero(x.importe) + "</td></tr>";
+        }).join("") + (total != null ? '<tr><td colspan="' + columnas + '">Total de la factura</td><td class="fa-num"><b>' + dinero(total) + "</b></td></tr>" : "");
     }
 
     function modoResultado(dlg, hay) {
@@ -3179,29 +3431,44 @@
     }
 
     function abrirMasiva() {
-        F.xm = null;
-        ["xm-resumen", "xm-tabla", "xm-error"].forEach(function (id) { $(id).hidden = true; });
+        F.xm = null; F.xmArchivo = null; F.xmResp = null;
+        ["xm-resumen", "xm-tabla", "xm-error", "xm-leimos", "xm-preguntas"].forEach(function (id) { $(id).hidden = true; });
         $("btn-xm-ok").disabled = true; $("btn-xm-ok").textContent = "Guardar como prefacturas";
         $("btn-xm-timbrar").disabled = true; $("btn-xm-timbrar").textContent = "Timbrar";
         $("dlg-masiva").querySelector("[data-cerrar]").textContent = "Cancelar";
+        $("xm-loc-nota").hidden = !locUsa();        // 4-dic-2026 (pase 49 Y3): su plantilla trae las columnas de impuesto local
         modoResultado($("dlg-masiva"), false);
         if (!$("dlg-masiva").open) $("dlg-masiva").showModal();
     }
 
-    async function leerMasiva(archivo) {
+    /* 4-dic-2026 (pase 49 D4): al subir un archivo nuevo se empieza sin respuestas; al contestar algo arriba se vuelve a leer el
+       MISMO archivo con lo contestado (otraVez). Lo contestado también se recuerda en el servidor para la próxima. */
+    async function leerMasiva(archivo, otraVez) {
+        if (!otraVez) { F.xmArchivo = archivo; F.xmResp = { formas: {}, productos: {} }; }
         $("xm-error").hidden = true;
-        $("xm-resumen").hidden = false; $("xm-resumen").textContent = "Leyendo y revisando cada factura de " + archivo.name + "…";
-        $("xm-tabla").hidden = true;
+        $("xm-resumen").hidden = false; $("xm-resumen").textContent = (otraVez ? "Revisando otra vez " : "Leyendo y revisando cada factura de ") + archivo.name + "…";
+        if (!otraVez) { $("xm-tabla").hidden = true; $("xm-leimos").hidden = true; $("xm-preguntas").hidden = true; }
         var cuerpo = new FormData(); cuerpo.append("rfc", F.emisor.rfc); cuerpo.append("archivo", archivo);
+        cuerpo.append("respuestas", JSON.stringify(F.xmResp || {}));
+        /* 4-dic-2026 (revisión D4): si se contesta otra cosa mientras se lee, solo vale la última lectura (una respuesta vieja
+           que llegara después enseñaría y dejaría timbrar facturas armadas con lo de antes) */
+        var vez = F.xmVez = (F.xmVez || 0) + 1;
         try {
             var r = await json("/api/facturacion/excel/masiva", { method: "POST", body: cuerpo });
+            if (vez !== F.xmVez) return;
             F.xm = r.facturas;
             modoResultado($("dlg-masiva"), true);
+            pintarLeimos(r.columnas || [], archivo.name, r.facturas.length);
+            pintarPreguntas(r.preguntas || {});
             /* 22-nov-2026 (auditoría, factura-1): las que ya salieron (misma empresa, número de «Factura», cliente, mes y total)
                vienen marcadas del servidor y no se ofrecen; las parecidas (mismo número y cliente, otro total) solo si se pide. */
             var yaT = r.facturas.filter(yaSalio), malas = r.facturas.filter(function (f) { return f.errores.length && !yaSalio(f); });
-            var parecidas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && f.parecida; });
-            var buenas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !f.parecida; });
+            /* 7-dic-2026 (el dueño: «el precio sí debe traerlo aunque ya esté en el catálogo»): la que tiene un renglón sin precio ni
+               total no se guarda ni como «por corregir»: se corrige el Excel */
+            var guardables = malas.filter(function (f) { return !f.corregir_excel; });
+            var faltan = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && falta(f); });
+            var parecidas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && f.parecida; });
+            var buenas = r.facturas.filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && !f.parecida; });
             var total = buenas.reduce(function (a, f) { return a + (f.total || 0); }, 0);
             F.xmAltas = { productos: r.productos_nuevos || [], clientes: r.clientes_nuevos || [] };
             var cuenta = function (xs, que) { var n = xs.filter(function (x) { return x.accion === "nuevo"; }).length, c = xs.length - n; return (n ? n + " " + que + (n === 1 ? " nuevo" : "s nuevos") : "") + (n && c ? " y " : "") + (c ? c + " por corregir" : ""); };
@@ -3209,23 +3476,29 @@
             $("xm-resumen").innerHTML = "<b>" + r.facturas.length + " factura" + (r.facturas.length === 1 ? "" : "s") + " en el archivo:</b> " +
                 (yaT.length ? yaT.length + " ya timbrada" + (yaT.length === 1 ? "" : "s") + " (no se vuelve" + (yaT.length === 1 ? "" : "n") + " a timbrar) · " : "") +
                 buenas.length + " nueva" + (buenas.length === 1 ? "" : "s") + " lista" + (buenas.length === 1 ? "" : "s") + " (" + dinero(total) + ")" +
+                (faltan.length ? " · " + faltan.length + " espera" + (faltan.length === 1 ? "" : "n") + " tu respuesta arriba" : "") +
                 (parecidas.length ? " · " + parecidas.length + " parecida" + (parecidas.length === 1 ? "" : "s") + " a otra ya timbrada" : "") +
                 (malas.length ? " y " + malas.length + " con algo que corregir en el Excel." : ".") +
                 (parecidas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-parecidas"> Timbrar también ' +
                     (parecidas.length === 1 ? "la que se parece" : "las " + parecidas.length + " que se parecen") + " a una ya timbrada (mismo número de «Factura» y cliente; en la tabla dice cuál). Si es la misma, no; si es la misma corregida, cancela antes la anterior.</label>" : "") +
                 (altas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-guardar-altas" checked> Guardar en tu catálogo y en sus receptores: ' + esc(altas.join(" · ")) + "</label>" : "") +
-                (malas.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-con-errores" checked> Guardar también ' +
-                    (malas.length === 1 ? "la que tiene errores como prefactura" : "las " + malas.length + " con errores como prefacturas") + " «por corregir» (con lo que sí entró y los renglones a revisar), para terminarlas aquí en la web</label>" : "") +
+                (guardables.length ? '<label class="fa-interruptor fa-conf-pref" style="margin-top:10px;display:flex"><input type="checkbox" id="xm-con-errores" checked> Guardar también ' +
+                    (guardables.length === 1 ? "la que tiene errores como prefactura" : "las " + guardables.length + " con errores como prefacturas") + " «por corregir» (con lo que sí entró y los renglones a revisar), para terminarlas aquí en la web</label>" : "") +
                 (r.errores_catalogo.length ? '<ul class="fa-xe-lista fa-xe-mal">' + r.errores_catalogo.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "");
             $("xm-filas").innerHTML = r.facturas.map(function (f) {
                 var fecha = f.captura.fecha ? fechaCorta(f.captura.fecha + ":00") + " " + f.captura.fecha.slice(11, 16) : "Al timbrar";
+                var monto = f.total != null ? dinero(f.total) : f.total_archivo != null ? dinero(f.total_archivo) + "<small>del archivo</small>" : "—";
                 return '<tr data-xm="' + esc(f.clave) + '" class="' + (f.errores.length && !yaSalio(f) ? "fa-fila-mal" : "") + '"><td><b>' + esc(f.clave) + "</b></td><td>" + esc(f.cliente.nombre || "—") + "<small>" + esc(f.cliente.rfc || "") + "</small></td>" +
                     "<td>" + esc(fecha) + (f.vence ? "<small>timbrar antes del " + esc(fechaCorta(f.vence + ":00") + " " + f.vence.slice(11, 16)) + "</small>" : "") + "</td>" +
-                    '<td class="fa-num">' + f.conceptos + '</td><td class="fa-num">' + (f.total != null ? dinero(f.total) : "—") + (f.nota ? "<small>" + esc(f.nota) + "</small>" : "") +
+                    '<td class="fa-num">' + f.conceptos + '</td><td class="fa-num">' + monto + (f.nota ? "<small>" + esc(f.nota) + "</small>" : "") +
+                    /* 4-dic-2026 (pase 49 Y3): el impuesto local que ya cuenta en ese total */
+                    ((f.totales || {}).impuestos_locales || []).map(function (x) { return "<small>" + esc(x.nombre) + " " + esc(x.tasa) + "%: " + (x.tipo === "traslado" ? "+" : "−") + dinero(x.importe) + "</small>"; }).join("") +
                     (f.desglose ? '<button type="button" class="fa-link" data-desglose="' + esc(f.clave) + '">Ver desglose</button>' : "") + "</td><td data-estado>" +
                     (f.ya_timbrada ? '<span class="fa-estado-ok">Ya timbrada (' + esc(sf(f.ya_timbrada)) + ")</span><small>No se vuelve a timbrar.</small>"
                         : f.revisando ? '<span class="fa-estado-revisando">Revisando con el PAC si se timbró (' + esc(sf(f.revisando)) + ").<br><b>No la vuelvas a timbrar.</b></span>"
-                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.map(esc).join("<br>") + "</span>"
+                        : f.errores.length ? '<span class="fa-estado-mal">' + f.errores.concat(f.pendientes || []).map(esc).join("<br>") + "</span>" +
+                            (f.corregir_excel ? "<small>Corrige el Excel y vuelve a subirlo.</small>" : "")
+                        : falta(f) ? '<span class="fa-estado-revisando">' + f.pendientes.map(esc).join("<br>") + "</span>"
                         : f.parecida ? '<span class="fa-estado-revisando">Parecida a la ' + esc(sf(f.parecida)) + "</span>" : '<span class="fa-estado-ok">✓ Lista</span>') +
                     ((f.avisos || []).length ? '<small class="fa-xe-aviso">' + f.avisos.map(esc).join("<br>") + "</small>" : "") + "</td></tr>";
             }).join("");
@@ -3233,7 +3506,156 @@
             if ($("xm-parecidas")) $("xm-parecidas").addEventListener("change", contarMasiva);
             if ($("xm-con-errores")) $("xm-con-errores").addEventListener("change", contarMasiva);
             contarMasiva();
-        } catch (e) { $("xm-resumen").hidden = true; $("xm-error").textContent = e.message; $("xm-error").hidden = false; }
+        } catch (e) {
+            if (vez !== F.xmVez) return;
+            $("xm-resumen").hidden = true; $("xm-error").textContent = e.message; $("xm-error").hidden = false;
+            if (otraVez) contarMasiva();
+        }
+    }
+
+    /* 4-dic-2026 (pase 49 D4): le falta una respuesta de arriba (para quién son, «Tarjeta», un producto, un receptor…) */
+    function falta(f) { return !!(f.pendientes && f.pendientes.length); }
+
+    /* «Así leímos tus columnas»: encabezado del archivo → lo que se tomó de ahí (las que no se usan, en gris) */
+    function pintarLeimos(columnas, nombre, n) {
+        var p = $("xm-leimos");
+        p.innerHTML = "<b>" + esc(nombre) + "</b> · " + n + " factura" + (n === 1 ? "" : "s") + ". <span class=\"fa-xm-leimos__t\">Así leímos tus columnas:</span> " +
+            columnas.map(function (c) {
+                return '<span class="fa-xm-col' + (c.campo ? "" : " fa-xm-col--no") + '">' + esc(c.encabezado) + (c.encabezado === c.como ? "" : " → <b>" + esc(c.como) + "</b>") + "</span>";
+            }).join(" ");
+        p.hidden = !columnas.length;
+    }
+
+    /* Las preguntas que el archivo no contesta, una tarjeta por cada una. Las ya contestadas (ahora o la vez pasada) se quedan
+       a la vista, más discretas, para poder cambiarlas. */
+    function pintarPreguntas(pr) {
+        var caja = $("xm-preguntas"), h = [];
+        var tarjeta = function (falta, titulo, cuerpo, recordado, ancha) {
+            return '<div class="fa-xm-preg' + (falta ? " fa-xm-preg--falta" : "") + (ancha ? " fa-xm-preg--ancha" : "") + '"><p class="fa-xm-preg__t">' + titulo + "</p>" + cuerpo +
+                (recordado ? '<small class="fa-xm-preg__nota">Lo contestaste antes.</small>' : "") + "</div>";
+        };
+        var opciones = function (tipo, clave, elegido, ops) {
+            return '<div class="fa-tipo fa-tipo--chico">' + ops.map(function (o) {
+                return '<button type="button" data-xm-resp="' + tipo + '" data-xm-clave="' + esc(clave) + '" data-xm-v="' + o[0] + '" aria-pressed="' + (elegido === o[0]) + '"><b>' + esc(o[1]) + "</b></button>";
+            }).join("") + "</div>";
+        };
+        if (pr.cliente) {
+            var c = pr.cliente;
+            h.push(tarjeta(!c.elegido, "¿Para quién son?", selectorXm("cliente", "", c.elegido ? (c.nombre || c.elegido) + " · " + c.elegido : "Elegir receptor"), c.recordado));
+        }
+        (pr.formas || []).forEach(function (x) {
+            h.push(tarjeta(!x.elegido, "«" + esc(x.texto) + "» es", opciones("forma", x.clave, x.elegido, [["04", "Tarjeta de crédito (04)"], ["28", "Tarjeta de débito (28)"]]), x.recordado));
+        });
+        if (pr.precio_iva) {
+            var pi = pr.precio_iva;
+            h.push(tarjeta(!pi.elegido, "Tu columna «" + esc(pi.columna) + "», ¿ya trae IVA?", opciones("precio", pi.clave || "", pi.elegido, [["con", "Sí, con IVA"], ["sin", "No, sin IVA"]]), pi.recordado));
+        }
+        /* Revisión 4-dic-2026: «Descuento» a secas no se adivina: % o pesos, una vez por encabezado */
+        if (pr.descuento) {
+            var pd = pr.descuento;
+            h.push(tarjeta(!pd.elegido, "Tu columna «" + esc(pd.columna) + "», ¿viene en % o en pesos?", opciones("descuento", pd.clave || "", pd.elegido, [["pct", "En %"], ["pesos", "En pesos"]]), pd.recordado));
+        }
+        var prods = pr.productos || [], sin = prods.filter(function (x) { return !x.elegido; }).length;
+        if (prods.length) {
+            h.push(tarjeta(!!sin, sin ? sin + " producto" + (sin === 1 ? " no está" : "s no están") + " en tu catálogo" : "Productos relacionados con tu catálogo",
+                prods.map(function (x) {
+                    return '<div class="fa-xm-prod"><div class="fa-xm-prod__txt"><b>' + esc(x.texto) + "</b><small>Renglón " + x.renglones.join(", ") + (x.recordado ? " · lo relacionaste antes" : "") + "</small></div>" +
+                        selectorXm("producto", x.clave, x.elegido ? (x.elegido_nombre || "Producto del catálogo") : "Elegir de tu catálogo") +
+                        '<button type="button" class="fa-link" data-xm-alta-prod="' + esc(x.clave) + '" data-xm-texto="' + esc(x.texto) + '">o darlo de alta</button></div>';
+                }).join(""), false, true));
+        }
+        (pr.clientes || []).forEach(function (x) {
+            var reg = (F.cfg.catalogos || {}).regimenes || {};
+            h.push(tarjeta(true, "El receptor " + esc(x.rfc) + " no está en tus receptores",
+                '<button type="button" class="fa-link" data-xm-alta-cli="' + esc(x.rfc) + '">Darlo de alta</button>' +
+                '<div class="fa-xm-alta" data-xm-form="' + esc(x.rfc) + '" hidden><div class="fa-rejilla">' +
+                '<label class="fa-campo fa-c3"><span>Nombre o razón social</span><input data-a="nombre" maxlength="300"></label>' +
+                '<label class="fa-campo fa-c1"><span>C.P.</span><input data-a="cp" inputmode="numeric" maxlength="5"></label>' +
+                '<label class="fa-campo fa-c2"><span>Régimen</span><select data-a="regimen"><option value="">Elige…</option>' +
+                Object.keys(reg).map(function (k) { return '<option value="' + esc(k) + '">' + esc(k + " · " + reg[k]) + "</option>"; }).join("") + "</select></label></div>" +
+                '<p class="fa-error" data-a="error" hidden></p><button type="button" class="fa-btn fa-btn--principal fa-btn--chico" data-xm-guardar-cli="' + esc(x.rfc) + '">Guardar receptor</button></div>', false, true));
+        });
+        caja.innerHTML = h.join("");
+        caja.hidden = !h.length;
+    }
+
+    /* Selector con búsqueda (el mismo de «Elegir receptor»): sus receptores o su catálogo. La lista se arma al abrirlo. */
+    function selectorXm(tipo, clave, texto) {
+        return '<div class="fa-selector fa-xm-sel" data-xm-tipo="' + tipo + '" data-xm-clave="' + esc(clave) + '"><button type="button" class="fa-selector__boton" data-xm-abrir>' +
+            "<span>" + esc(texto) + '</span><span aria-hidden="true">▾</span></button><div class="fa-selector__panel" hidden>' +
+            '<input type="search" class="fa-buscar" data-xm-buscar placeholder="' + (tipo === "cliente" ? "Nombre o RFC…" : "Nombre o código…") + '" autocomplete="off">' +
+            '<div class="fa-selector__lista" data-xm-lista></div></div></div>';
+    }
+
+    function listaXm(sel) {
+        var tipo = sel.dataset.xmTipo, q = sel.querySelector("[data-xm-buscar]").value.trim().toLowerCase();
+        var items = tipo === "cliente"
+            ? [{ v: "XAXX010101000", b: "Público en general", s: "XAXX010101000 · factura global" }].concat((F.receptores || []).filter(function (r) { return !r.residencia; }).map(function (r) {
+                return { v: r.clave || r.rfc, b: r.nombre || r.rfc, s: r.rfc + (r.cp ? " · C.P. " + r.cp : "") };
+            }))
+            : (F.productos || []).map(function (p) { return { v: p.id, b: p.nombre, s: [p.codigo, p.clave_prod + " · " + p.clave_unidad, textoImpuesto(p)].filter(Boolean).join(" · ") }; });
+        var lista = items.filter(function (x) { return !q || (x.b + " " + x.s).toLowerCase().indexOf(q) !== -1; }).slice(0, 80);
+        sel.querySelector("[data-xm-lista]").innerHTML = lista.length ? lista.map(function (x) {
+            return '<button type="button" class="fa-opcion" data-xm-elegir="' + esc(x.v) + '"><span class="fa-opcion__ini">' + esc((x.b || "·").charAt(0)) + "</span><span><b>" + esc(x.b) + "</b><small>" + esc(x.s) + "</small></span></button>";
+        }).join("") : '<p class="fa-vacio-chico">' + (items.length ? "Nada coincide." : tipo === "cliente" ? "Todavía no hay receptores guardados." : "Tu catálogo está vacío: dalo de alta.") + "</p>";
+    }
+
+    /* Contestar: vale para esta lectura y se recuerda para la próxima (si la persona solo consulta, vale solo esta vez) */
+    async function contestarXm(tipo, clave, valor) {
+        if (!F.xmArchivo || F.xmCorriendo) return;
+        var r = F.xmResp, m = {};
+        if (tipo === "cliente") { r.cliente = valor; m.cliente = valor; }
+        else if (tipo === "precio") { r.precio_iva = valor; m.precios = {}; m.precios[clave] = valor; }      // se recuerda por encabezado
+        else if (tipo === "descuento") { r.descuento = valor; m.descuentos = {}; m.descuentos[clave] = valor; }
+        else if (tipo === "forma") { r.formas[clave] = valor; m.formas = {}; m.formas[clave] = valor; }
+        else if (tipo === "producto") { r.productos[clave] = valor; m.productos = {}; m.productos[clave] = valor; }
+        $("btn-xm-ok").disabled = true; $("btn-xm-timbrar").disabled = true;
+        enviar("/api/facturacion/excel/memoria", "PUT", Object.assign({ rfc: F.emisor.rfc }, m)).catch(function () {});
+        await leerMasiva(F.xmArchivo, true);
+    }
+
+    function preguntasXm(ev) {
+        var t = ev.target, b;
+        if ((b = t.closest("[data-xm-abrir]"))) {
+            var sel = b.closest(".fa-xm-sel"), panel = sel.querySelector(".fa-selector__panel"), abrir = panel.hidden;
+            $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
+            panel.hidden = !abrir;
+            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
+            return;
+        }
+        if ((b = t.closest("[data-xm-elegir]"))) {
+            var s2 = b.closest(".fa-xm-sel");
+            s2.querySelector(".fa-selector__panel").hidden = true;
+            contestarXm(s2.dataset.xmTipo, s2.dataset.xmClave, b.dataset.xmElegir);
+            return;
+        }
+        if ((b = t.closest("[data-xm-resp]"))) { if (b.getAttribute("aria-pressed") !== "true") contestarXm(b.dataset.xmResp, b.dataset.xmClave, b.dataset.xmV); return; }
+        if ((b = t.closest("[data-xm-alta-prod]"))) {
+            /* «Darlo de alta»: el mismo alta de producto de Facturar, con el nombre del archivo. Al guardarlo se relaciona solo. */
+            var clave = b.dataset.xmAltaProd;
+            abrirProducto(null);
+            $("pr-nombre").value = b.dataset.xmTexto || "";
+            F.prDespues = function (p) { if (p && p.id) contestarXm("producto", clave, p.id); };
+            return;
+        }
+        if ((b = t.closest("[data-xm-alta-cli]"))) {
+            var form = $("xm-preguntas").querySelector('[data-xm-form="' + CSS.escape(b.dataset.xmAltaCli) + '"]');
+            form.hidden = !form.hidden;
+            if (!form.hidden) form.querySelector('[data-a="nombre"]').focus();
+            return;
+        }
+        if ((b = t.closest("[data-xm-guardar-cli]"))) { guardarReceptorXm(b); }
+    }
+
+    async function guardarReceptorXm(b) {
+        var form = b.closest(".fa-xm-alta"), v = function (k) { return form.querySelector('[data-a="' + k + '"]').value.trim(); }, err = form.querySelector('[data-a="error"]');
+        if (!v("nombre") || !/^\d{5}$/.test(v("cp")) || !v("regimen")) { err.textContent = "Escribe su nombre, su C.P. (5 números) y su régimen, como vienen en su constancia."; err.hidden = false; return; }
+        b.disabled = true; err.hidden = true;
+        try {
+            await enviar("/api/facturacion/receptores", "PUT", { rfc_emisor: F.emisor.rfc, rfc: b.dataset.xmGuardarCli, nombre: v("nombre").toUpperCase(), cp: v("cp"), regimen: v("regimen") });
+            await cargarReceptores();
+            await leerMasiva(F.xmArchivo, true);
+        } catch (e) { err.textContent = e.message; err.hidden = false; b.disabled = false; }
     }
 
     async function guardarAltasExcel() {
@@ -3249,7 +3671,7 @@
     /* Las que se timbran (o se guardan): sin errores, que no hayan salido, y las parecidas solo si se marcó la casilla */
     function listasMasiva() {
         var conParecidas = !!($("xm-parecidas") && $("xm-parecidas").checked);
-        return (F.xm || []).filter(function (f) { return !f.errores.length && !yaSalio(f) && (!f.parecida || conParecidas); });
+        return (F.xm || []).filter(function (f) { return !f.errores.length && !yaSalio(f) && !falta(f) && (!f.parecida || conParecidas); });
     }
     function contarMasiva() {
         if (F.xmCorriendo) return;
@@ -3258,7 +3680,7 @@
         $("btn-xm-timbrar").textContent = n ? "Timbrar " + n + " factura" + (n === 1 ? "" : "s") : "Timbrar";
         $("btn-xm-ok").disabled = !(n || m);
         $("btn-xm-ok").textContent = n ? "Solo guardar como prefactura" + (n === 1 ? "" : "s") : "Guardar como prefacturas por corregir";
-        if (!n && !m && (F.xm || []).some(yaSalio)) { $("btn-xm-ok").textContent = "Guardar como prefacturas"; }
+        if (!n && !m && (F.xm || []).some(function (f) { return yaSalio(f) || falta(f); })) { $("btn-xm-ok").textContent = "Guardar como prefacturas"; }
     }
     /* Una factura del Excel. Pasa por la misma revisión de parecidas que la factura suelta: si el servidor pregunta
        «¿de verdad es otra?», se le pregunta a la persona (antes se mandaba siempre «confirmar_duplicado»). */
@@ -3357,7 +3779,9 @@
 
     function porCorregir() {
         if (!$("xm-con-errores") || !$("xm-con-errores").checked) return [];
-        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f); });
+        /* 4-dic-2026 (revisión D4): la que espera una respuesta de arriba tampoco entra aquí (decisión 7 de la entrega) */
+        /* 7-dic-2026: la que le falta el precio a un renglón tampoco (se corrige el Excel; ver leerMasiva) */
+        return (F.xm || []).filter(function (f) { return f.errores.length && f.errores[0] !== "timbrada" && !f.yaGuardada && !yaSalio(f) && !falta(f) && !f.corregir_excel; });
     }
 
     async function guardarPorCorregir() {
@@ -3504,6 +3928,9 @@
                         (e.real != null ? e.real + (e.real !== e.timbres ? ' <small>(se iguala al timbrar)</small>' : "") : e.alta ? "—" : "<small>Sin alta aún</small>") + "</td></tr>";
                 }).join("") + "</tbody></table>" : '<p class="fa-vacio-chico">Todavía no le has pasado timbres a ninguna empresa.</p>';
             $("timbres-cuerpo").innerHTML = h;
+            // 4-dic-2026 (pase 49, el dueño): los timbres por empresa, con el buscador común por nombre o RFC (con más de 8)
+            var tb = $("timbres-cuerpo").querySelector(".fa-tabla tbody");
+            if (tb && window.FcBuscarEmpresas) FcBuscarEmpresas.poner(tb, { filas: "tr", clave: "fa-timbres" });
         } catch (e) { $("timbres-cuerpo").innerHTML = '<p class="fa-error">' + esc(e.message) + "</p>"; }
     }
 
@@ -3543,6 +3970,30 @@
         ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });
         $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); });
+        $("pg-lista").addEventListener("click", function (ev) {
+            var q = ev.target.closest("[data-ext-quitar]"); if (!q) return;
+            ev.preventDefault(); ev.stopPropagation();          // «Quitar» no marca ni desmarca el renglón
+            var u = q.closest("[data-uuid]").dataset.uuid;
+            delete F.externas[u]; delete F.pgSel[u];
+            F.pendientes = F.pendientes.filter(function (x) { return x.uuid !== u; });
+            pintarPendientes(); pintarExternas();
+        });
+        $("ext-form").addEventListener("submit", buscarExternas);
+        $("ext-res").addEventListener("click", function (ev) {
+            var el = ev.target.closest("[data-ext-elegir]"); if (el) { F.extElegida = el.dataset.extElegir; pintarExternas(); return; }
+            if (ev.target.closest("[data-ext-volver]")) { F.extElegida = null; pintarExternas(); return; }
+            var em = ev.target.closest("[data-ext-emitir]"); if (em && !em.disabled) { emitirExterna(em.dataset.extEmitir, em); return; }
+            var mk = ev.target.closest("[data-ext-marcar]");
+            if (mk) {
+                var u = mk.dataset.extMarcar, x = F.pendientes.filter(function (p) { return String(p.uuid).toUpperCase() === u; })[0]; if (!x) return;
+                if (receptorSel() && receptorSel() !== x.receptor.rfc) F.pgSel = {};
+                F.pgSel[x.uuid] = ""; pintarPendientes(); tcDelPago();
+                $("pg-lista").scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+        });
+        $("ext-d-aceptar").addEventListener("click", aceptarExterna);
+        $("ext-d-actualizar").addEventListener("click", actualizarXmlExterna);
+        $("ext-d-cp").addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 5); });
         $("btn-pg-timbrar").addEventListener("click", prepararPago);
         $("btn-pg-vista").addEventListener("click", vistaPreviaPago);
         document.querySelectorAll("[data-modo-correo]").forEach(function (b) { b.addEventListener("click", function () { if (!b.disabled) ponerModoCorreo(b.dataset.modoCorreo); }); });
@@ -3794,7 +4245,13 @@
         $("btn-xe-ok").addEventListener("click", agregarExcel);
         $("btn-masiva").addEventListener("click", function () { $("dlg-borradores").close(); abrirMasiva(); });
         $("btn-xm-plantilla").addEventListener("click", function () { bajarPlantilla("/api/facturacion/excel/plantilla-masiva", this); });
-        zonaArchivo($("xm-zona"), $("xm-archivo"), leerMasiva);
+        zonaArchivo($("xm-zona"), $("xm-archivo"), function (a) { leerMasiva(a); });
+        $("xm-preguntas").addEventListener("click", preguntasXm);
+        $("xm-preguntas").addEventListener("input", function (ev) { var s = ev.target.closest("[data-xm-buscar]"); if (s) listaXm(s.closest(".fa-xm-sel")); });
+        $("dlg-producto").addEventListener("close", function () { F.prDespues = null; });
+        $("dlg-masiva").addEventListener("click", function (ev) {        // un clic fuera cierra la lista abierta
+            if (!ev.target.closest(".fa-xm-sel")) $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
+        });
         $("btn-xm-ok").addEventListener("click", guardarMasiva);
         $("btn-xm-timbrar").addEventListener("click", timbrarMasiva);
         document.querySelectorAll(".fa-otro-archivo").forEach(function (b) {
@@ -3809,7 +4266,7 @@
             var tr = b.closest("tr"), sig = tr.nextElementSibling;
             if (sig && sig.classList.contains("fa-fila-desglose")) { sig.remove(); b.textContent = "Ver desglose"; return; }
             var f = (F.xm || []).filter(function (x) { return x.clave === b.dataset.desglose; })[0]; if (!f) return;
-            tr.insertAdjacentHTML("afterend", '<tr class="fa-fila-desglose"><td colspan="6">' + tablaDesglose(f.desglose) + "</td></tr>");
+            tr.insertAdjacentHTML("afterend", '<tr class="fa-fila-desglose"><td colspan="6">' + tablaDesglose(f.desglose, (f.totales || {}).impuestos_locales, f.total) + "</td></tr>");
             b.textContent = "Ocultar desglose";
         });
         $("c-pref-dias").addEventListener("change", async function () {
@@ -3886,7 +4343,11 @@
                 titulo: "Facturas de " + (F.emisor.razon_social || F.emisor.alias) + (clientes.length === 1 ? " para " + clientes[0] : ""), correo: clientes.length === 1 && r ? r.correo : "" });
         });
         $("btn-enlaces").addEventListener("click", function () { Fiscontable.enlacesCompartidos({ rfc: F.emisor.rfc }); });
-        Fiscontable.perfil().then(function (pf) { $("btn-ir-cancelaciones").hidden = ((pf && pf.modulos_permitidos) || []).indexOf("cancelaciones") === -1; });
+        Fiscontable.perfil().then(function (pf) {
+            $("btn-ir-cancelaciones").hidden = ((pf && pf.modulos_permitidos) || []).indexOf("cancelaciones") === -1;
+            F.soloLectura = !!(pf && pf.solo_lectura);              // pase 50: «Ver como» busca la factura de fuera pero no la emite
+            if (F.extRes) pintarExternas();
+        });
         $("btn-ir-cancelaciones").addEventListener("click", function () { if (F.emisor) this.href = "/herramientas/xml/cancelaciones.html?rfc=" + encodeURIComponent(F.emisor.rfc); });
         document.addEventListener("click", function (ev) {
             if (!ev.target.closest(".fa-mas")) document.querySelectorAll(".fa-mas__menu").forEach(function (m) { m.hidden = true; });

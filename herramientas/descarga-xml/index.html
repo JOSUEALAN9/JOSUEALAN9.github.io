@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Descarga masiva | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
-    <link rel="stylesheet" href="/herramientas/descarga-xml/descarga-xml.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612082000">
+    <link rel="stylesheet" href="/herramientas/descarga-xml/descarga-xml.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -15,35 +15,55 @@
      data-modulo="descarga_xml"
      data-titulo="Descarga masiva"
      data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
 <main class="flex-grow w-full dm-pagina">
 
   <div class="dm-formulario">
     <!-- Cabecera: título y el acceso a las solicitudes (panel lateral) -->
-    <div class="dm-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1, opción A del tema 1): «Cambiar empresa ▾» en la fila del título (antes un botón en su propia
+         línea, arriba del paso). «Solicitar descarga» se queda al final del formulario: es la acción de llenarlo. -->
+    <!-- 8-dic-2026 (el dueño: «¿crees que en Descarga masiva igual tendríamos que cambiar esto?»): la cabecera común, como en
+         Constancia, Opinión, Buzón y Declaraciones presentadas. «⋯» (Más) junta lo secundario: «Buscar CFDI» (solo con el portal),
+         «Revisar contra el SAT» (el mes y sus botones, igual que antes) y «Descarga automática» (antes dos botones grandes en la
+         fila del título). A la derecha, «Contraseña | e.firma» (antes en la tarjeta «Acceso al SAT»; solo con el portal, como
+         antes) pegado al botón verde «Solicitar descarga» / «Buscar y descargar» (antes al final de la fila de los filtros).
+         Lo que hace cada uno no cambia: los ids son los mismos. -->
+    <div class="dm-cabeza fc-cabeza">
         <h1>Descarga masiva</h1>
-        <div class="dm-cabeza__acciones">
+        <span id="pc-enlace"></span>
+        <div class="fc-cabeza__accion">
             <!-- 25-nov-2026 (el dueño: «roba mucho espacio, podría quedarse como un botón, o similar a descargar excel»): la revisión
-                 de un mes contra la lista del SAT es un botón con menú, como «Descargar Excel ▾»; el resultado sale en un aviso corto -->
-            <div class="mod-menu dm-revisar-menu" id="revisar-caja" hidden>
-                <button type="button" id="btn-revisar-menu" class="dm-btn-solicitudes mod-menu__btn" aria-haspopup="true" aria-expanded="false"
-                        aria-controls="revisar-lista" title="Pide al SAT la lista de un mes y la compara uno por uno con tu biblioteca">Revisar contra el SAT<span aria-hidden="true">▾</span></button>
+                 de un mes contra la lista del SAT es un menú; el resultado sale en un aviso corto. 8-dic-2026: ese menú es «⋯» -->
+            <div class="mod-menu fc-mas dm-revisar-menu" id="cabeza-mas">
+                <button type="button" id="btn-revisar-menu" class="ui-btn ui-btn--secundario ui-btn--36 mod-menu__btn fc-mas__btn" aria-haspopup="true" aria-expanded="false"
+                        aria-controls="revisar-lista" aria-label="Más acciones" title="Más: Revisar contra el SAT, Descarga automática">⋯</button>
                 <div class="mod-menu__lista dm-revisar-lista" id="revisar-lista" hidden>
-                    <!-- 26-nov-2026 (el dueño, m2: «en Turismo no veo esa opción»): sale en toda empresa; sin e.firma guardada, solo el porqué -->
-                    <div id="revisar-con-efirma">
-                        <label class="dm-revisar__mes"><span class="dm-cuadre__et">Mes</span><select id="revisar-mes" class="campo__control"></select></label>
-                        <button type="button" id="btn-revisar" class="mod-accion" data-fc-cambia><b>✓</b>Revisar ese mes</button>
-                        <button type="button" id="btn-revisar-portal" class="mod-accion" data-fc-cambia hidden><b>⇢</b>Hacerlo por el portal</button>
-                        <p class="dm-revisar__nota">Pide al SAT la lista de ese mes y la compara uno por uno con tu biblioteca; lo que falte se pide solo.</p>
+                    <button type="button" id="btn-buscar" class="mod-accion" hidden title="Trae la lista del portal con su estado, sin descargar los XML">Buscar CFDI</button>
+                    <div id="revisar-caja" class="dm-revisar-grupo" hidden>
+                        <p class="dm-revisar__titulo">Revisar contra el SAT</p>
+                        <!-- 26-nov-2026 (el dueño, m2: «en Turismo no veo esa opción»): sale en toda empresa; sin e.firma guardada, solo el porqué -->
+                        <div id="revisar-con-efirma">
+                            <label class="dm-revisar__mes"><span class="dm-cuadre__et">Mes</span><select id="revisar-mes" class="campo__control"></select></label>
+                            <button type="button" id="btn-revisar" class="mod-accion" data-fc-cambia><b>✓</b>Revisar ese mes</button>
+                            <button type="button" id="btn-revisar-portal" class="mod-accion" data-fc-cambia hidden><b>⇢</b>Hacerlo por el portal</button>
+                            <p class="dm-revisar__nota">Pide al SAT la lista de ese mes y la compara uno por uno con tu biblioteca; lo que falte se pide solo.</p>
+                        </div>
+                        <p class="dm-revisar__nota dm-revisar__sin" id="revisar-sin-efirma" hidden>Requiere su e.firma guardada. <a id="revisar-ir-efirma" href="/clientes/">Guardarla en su ficha › Accesos</a></p>
                     </div>
-                    <p class="dm-revisar__nota dm-revisar__sin" id="revisar-sin-efirma" hidden>Requiere su e.firma guardada. <a id="revisar-ir-efirma" href="/clientes/">Guardarla en su ficha › Accesos</a></p>
+                    <button type="button" id="btn-automatica" class="mod-accion dm-accion-auto" title="Se configura en Configuración › Lo automático">
+                        Descarga automática<span id="insignia-auto" class="dm-insignia" hidden></span>
+                    </button>
                 </div>
             </div>
-            <button type="button" id="btn-automatica" class="dm-btn-solicitudes" title="Se configura en Configuración › Lo automático">
-                Descarga automática<span id="insignia-auto" class="dm-insignia" hidden></span>
-            </button>
+            <div class="fc-cabeza__verde">
+                <div class="ctx-segmento fc-acceso dm-segmento" id="acceso-portal" role="group" aria-label="Cómo entrar al portal" hidden>
+                    <button type="button" data-acceso="ciec" aria-pressed="true">Contraseña</button>
+                    <button type="button" data-acceso="efirma" aria-pressed="false">e.firma</button>
+                </div>
+                <button type="button" id="btn-descargar" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn" hidden>Solicitar descarga</button>
+            </div>
         </div>
     </div>
     <div id="revisar-res" class="fc-aviso dm-revisar-aviso" role="status" hidden></div>
@@ -70,12 +90,9 @@
     <div id="paso-cliente"></div>
 
     <section id="paso-acceso" class="ficha dm-ficha" hidden>
+        <!-- 8-dic-2026: «Contraseña | e.firma» subió a la cabecera, pegado al botón verde -->
         <div class="dm-fila-titulo">
             <h2 class="ficha__titulo">Acceso al SAT</h2>
-            <div class="ctx-segmento dm-segmento" id="acceso-portal" role="group" aria-label="Cómo entrar al portal" hidden>
-                <button type="button" data-acceso="ciec" aria-pressed="true">Contraseña</button>
-                <button type="button" data-acceso="efirma" aria-pressed="false">e.firma</button>
-            </div>
         </div>
 
         <!-- Sesión abierta del portal (como en Mi Admin): las búsquedas ya no piden entrar -->
@@ -172,15 +189,14 @@
                 <span class="dm-f__et" id="etq-contraparte">RFC receptor <span class="dm-opcional">(opcional)</span></span>
                 <input type="text" id="rfc-contraparte" maxlength="13" autocomplete="off" spellcheck="false" class="campo__control dm-rfc" placeholder="Todos">
             </label>
-            <div class="dm-f dm-f--boton">
-                <button type="button" id="btn-buscar" class="ui-btn ui-btn--secundario" hidden>Buscar CFDI</button>
-                <button type="button" id="btn-descargar" class="ui-btn ui-btn--primario">Solicitar descarga</button>
-            </div>
+            <!-- 8-dic-2026: «Buscar CFDI» y el botón verde subieron a la cabecera («⋯» y a la derecha) -->
         </div>
         <div class="dm-fila-sec">
             <button type="button" id="btn-exacto" class="dm-enlace" aria-expanded="false">Días y horas exactos</button>
             <span id="estado-nota" class="dm-pista" hidden>Las recibidas se piden solo vigentes: es lo único que entrega el web service del SAT.</span>
             <span id="resumen-rango" class="dm-pista" hidden></span>
+            <!-- 8-dic-2026: el «?» de cómo trabaja el método queda en este renglón (antes junto al botón verde, que subió) -->
+            <span id="nota-modo" class="dm-pista" data-globo data-globo-nombre="Cómo trabaja este método"></span>
         </div>
         <div id="exacto" class="dos" style="margin-top:10px" hidden>
             <label class="campo">
@@ -192,7 +208,6 @@
                 <input type="datetime-local" id="fin" step="1" class="campo__control">
             </label>
         </div>
-        <p id="nota-modo" class="dm-pista" data-globo="#btn-descargar" data-globo-nombre="Cómo trabaja este método"></p>
     </section>
   </div>
 
@@ -298,30 +313,18 @@
 </style>
 
 
-<!-- Captcha del portal -->
-<div id="modal-captcha" class="dm-modal" hidden>
-    <div class="dm-modal__caja" role="dialog" aria-modal="true" aria-labelledby="captcha-titulo">
-        <h3 id="captcha-titulo">Escribe el captcha del SAT</h3>
-        <p id="captcha-sub">El portal lo pide para entrar con la contraseña.</p>
-        <img id="captcha-img" alt="Captcha del SAT">
-        <input type="text" id="captcha-texto" autocomplete="off" spellcheck="false" maxlength="12" class="campo__control" placeholder="Lo que dice la imagen">
-        <p id="captcha-error" class="dm-pista dm-pista--mal" hidden></p>
-        <div class="dm-modal__acciones">
-            <button type="button" id="captcha-detener" class="fc-btn fc-btn--discreto">Detener la búsqueda</button>
-            <button type="button" id="captcha-enviar" class="fc-btn fc-btn--principal">Continuar</button>
-        </div>
-    </div>
-</div>
-
+<!-- Captcha del portal: la ventana común (assets/js/comun/captcha.js, 2-dic-2026) -->
 <div id="aviso-flotante" class="dm-toast" hidden></div>
 
-<script src="/assets/js/comun/leer-cer.js?v=202612012104"></script>
-<script src="/assets/js/comun/paso-cliente.js?v=202612012104"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
-<script src="/assets/js/comun/tabla.js?v=202612012104"></script>
-<script src="/assets/js/comun/programacion.js?v=202612012104"></script>
-<script src="/herramientas/descarga-xml/descarga-xml.js?v=202612012104"></script>
-<script src="/herramientas/descarga-xml/programacion.js?v=202612012104"></script>
+<script src="/assets/js/comun/leer-cer.js?v=202612082000"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612082000"></script>
+<script src="/assets/js/comun/paso-cliente.js?v=202612082000"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612082000"></script>
+<script src="/assets/js/comun/tabla.js?v=202612082000"></script>
+<script src="/assets/js/comun/programacion.js?v=202612082000"></script>
+<script src="/assets/js/comun/captcha.js?v=202612082000"></script>
+<script src="/herramientas/descarga-xml/descarga-xml.js?v=202612082000"></script>
+<script src="/herramientas/descarga-xml/programacion.js?v=202612082000"></script>
 <!-- Programar descargas de XML en la madrugada: pendiente para otra entrega (el motor ya lo soporta). -->
 </body>
 </html>

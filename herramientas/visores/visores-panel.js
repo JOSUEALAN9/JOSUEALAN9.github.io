@@ -4,6 +4,10 @@
  * Todo sale de GET /api/visores/panel (modulos/visores/panel.py): la última lectura de cada visor del SAT para ese año.
  * «Leer ahora» pide el visor de facturas y el de nómina del patrón (solo consulta, con la e.firma guardada).
  * La gráfica y las tarjetas de tus XML siguen en visores.js; las lecturas con sus capturas, en visores-sat.js (Cambios).
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): junto a «Leer ahora ▾», el selector «Contraseña | e.firma»
+ * (assets/js/comun/acceso-sat.js); «Leer ahora» usa lo elegido (antes, «Facturas / Nómina con contraseña» en el menú). Con
+ * Contraseña es un visor a la vez (pide captcha). Se recuerda por persona (acceso_visores).
+ * 3-dic-2026 (pase 48 J): «Leer este visor» (Cambios, visores-sat.js) usa ese MISMO selector: window.FcVisoresAcceso.
  */
 (function () {
     "use strict";
@@ -12,6 +16,17 @@
     var P = { empresa: null, datos: null, vista: "resumen", cruce: 0, celda: 0, reloj: null, tablas: {} };
     var VISTAS = ["resumen", "cruce", "facturas", "nomina", "cambios"];
     var NOMBRE_VISOR = { facturas: "facturas", nomina_patron: "nómina del patrón" };
+    // 3-dic-2026 (pase 48 I): cómo entrar al SAT en «Leer ahora»; P.llaves = lo guardado de la empresa (e.firma, contraseña)
+    var acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_visores", alCambiar: function () { pintarAcceso(); respaldo(""); } }) : null;
+    function conCiec() { return !!(acceso && acceso.valor() === "ciec"); }
+    function pintarAcceso() {
+        var ciec = conCiec(), dos = document.querySelector('#vn-leer-menu [data-leer="facturas,nomina_patron"]');
+        if (dos) dos.hidden = ciec;
+        $("vn-leer").title = ciec ? "Lee del SAT ahora, con la contraseña: un visor a la vez, pide captcha (solo consulta)"
+            : "Lee del SAT ahora, con la e.firma guardada (solo consulta)";
+        // 3-dic-2026 (pase 48 J): «Leer este visor» de Cambios va con lo mismo
+        if ($("vs-leer")) $("vs-leer").title = ciec ? "Con la contraseña: pide captcha (solo consulta)" : "Con la e.firma guardada (solo consulta)";
+    }
 
     function dinero(v) { return v == null ? "—" : "$" + Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }); }
     function num(v) { return v == null ? "—" : Number(v).toLocaleString("es-MX"); }
@@ -63,7 +78,7 @@
     function pintarResumen() {
         var d = P.datos, r = d.resumen, h = "";
         if (!r.emitidas && !r.recibidas && !r.nomina) {
-            $("vn-resumen").innerHTML = '<div style="grid-column:1/-1">' + vacio("Sin lecturas del SAT para " + d.anio, "Pulsa «Leer ahora»: Fiscontable entra a los visores del SAT con la e.firma guardada y aquí sale lo que dice el SAT junto a tus XML.") + "</div>";
+            $("vn-resumen").innerHTML = '<div style="grid-column:1/-1">' + vacio("Sin lecturas del SAT para " + d.anio, "Pulsa «Leer ahora»: Fiscontable entra a los visores del SAT y aquí sale lo que dice el SAT junto a tus XML.") + "</div>";   // (revisión 3-dic) sin «con la e.firma»: puede ser con contraseña
             return;
         }
         var bien = function (x) { return x && x.xml && !x.xml.meses_con_diferencia ? "vn-bien" : "vn-ojo"; };
@@ -331,8 +346,11 @@
         try {
             var d = await (await api("/api/visores/panel?rfc=" + encodeURIComponent(P.empresa.rfc) + "&anio=" + anio())).json();
             if (!P.empresa || d.rfc !== P.empresa.rfc) return;
+            await llaves(P.empresa.rfc);
+            if (!P.empresa || d.rfc !== P.empresa.rfc) return;
             P.datos = d; pintar();
             if ((d.en_curso || []).length) P.reloj = setTimeout(vigilar, 8000);     // mientras lee, se actualiza solo
+            else respaldo("");                   // 2-dic-2026 (pase 48 D): sin e.firma o si falla, se ofrece la contraseña
         } catch (e) {
             $("vn-estado").innerHTML = '<span class="vn-punto vn-punto--viejo"></span>' + esc(e.message);
         }
@@ -388,12 +406,64 @@
             } catch (e) { errores.push(NOMBRE_VISOR[visor] + ": " + e.message); }
         }
         $("vn-leer-caja").classList.remove("vn-leer--ocupado");
+        if (errores.length) respaldo(errores.join(" · "));        // 2-dic-2026 (pase 48 D): si fue la e.firma, la contraseña
         if (errores.length) Fiscontable.toast(errores.join(" · "));
         else Fiscontable.toast("Leyendo " + visores.map(function (v) { return NOMBRE_VISOR[v]; }).join(" y ") + " del SAT" +
             (visores.length > 1 ? ", uno después del otro" : "") + ". Al terminar se actualizan aquí todas las pestañas y te llega a la campana.");
         $("vn-leer").disabled = false;
         cargar();
     }
+
+    /* 3-dic-2026 (pase 48 I): qué tiene guardado la empresa (para la caída sin error: sin e.firma guardada, Contraseña) */
+    async function llaves(rfc) {
+        var k = P.llaves && P.llaves.rfc === rfc ? P.llaves : null;
+        if (!k) {
+            k = { rfc: rfc, efirma: true, ciec: false };
+            try {
+                var r = await fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/efirma-estado", { credentials: "include" });
+                if (r.ok) { var e = await r.json(); k.efirma = !!e.efirma_guardada; k.ciec = !!e.ciec_guardada; }
+            } catch (e) { /* sin respuesta: se queda lo elegido */ }
+            P.llaves = k;
+        }
+        // solo al cambiar de empresa: lo que la persona escogió en esta pantalla no se le cambia cada vez que se recarga el panel
+        if (acceso && P.accesoRfc !== rfc) { P.accesoRfc = rfc; acceso.empresa({ rfc: rfc, efirma: k.efirma, alta: true }); pintarAcceso(); }   // (M2) por empresa
+        return k;
+    }
+
+    /* 2-dic-2026 (pase 48 D): un visor con la contraseña del SAT (pide captcha) y la CIEC de respaldo cuando la e.firma falla.
+       3-dic-2026 (pase 48 I): el respaldo solo con e.firma elegida; «Usar contraseña» cambia el selector y abre «Leer ahora ▾» */
+    function respaldo(texto) {
+        if (!window.FcConContrasena || !P.empresa) return;
+        if (conCiec()) { $("vn-respaldo").hidden = true; return; }
+        FcConContrasena.respaldo($("vn-respaldo"), { rfc: P.empresa.rfc, tramite: "visores", texto: texto || "",
+            // (revisión 3-dic) el menú se abre después del clic: si no, el clic que sube al documento lo cerraba al momento
+            abrir: function () { if (acceso) acceso.poner("ciec"); setTimeout(function () { menuLeer(true); $("vn-leer").focus(); }, 0); } }).then(function () { if (conCiec()) $("vn-respaldo").hidden = true; });
+    }
+    // despues (3-dic-2026, pase 48 J): lo que hace «Leer este visor» de Cambios cuando ya se pidió (repintar su lista)
+    async function leerCiec(visor, info, despues) {
+        menuLeer(false);
+        if (!P.empresa || !window.FcConContrasena) return;
+        var empresa = P.empresa, ej = anio(), guardada = info ? !!info.ciec_guardada : false;
+        if (!info) guardada = !!(await llaves(empresa.rfc)).ciec;
+        FcConContrasena.abrir({
+            rfc: empresa.rfc, nombre: empresa.alias || empresa.nombre || empresa.rfc, que: (NOMBRE_VISOR[visor] || "visor") + " " + ej, guardada: guardada,
+            nota: "El SAT pide un captcha. Solo consulta: se lee el visor y queda guardado.",
+            enviar: async function (ciec) {
+                var d = await (await api("/api/visores/sat/leer-ciec", { method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ rfc: empresa.rfc, ejercicio: ej, visor: visor, ciec: ciec }) })).json();
+                return [d.job_id];
+            },
+            alEmpezar: function () {
+                $("vn-respaldo").hidden = true;
+                Fiscontable.toast("Leyendo " + (NOMBRE_VISOR[visor] || "el visor") + " con la contraseña. Escribe el captcha cuando aparezca.");
+                cargar();
+                if (despues) despues();
+            }
+        });
+    }
+
+    // 3-dic-2026 (pase 48 J): el selector de la pantalla, para «Leer este visor» (visores-sat.js)
+    window.FcVisoresAcceso = { conCiec: conCiec, leerCiec: function (visor, despues) { return leerCiec(visor, null, despues); } };
 
     async function bajar(ruta, nombrePorDefecto) {
         try {
@@ -408,9 +478,15 @@
         if (!$("vn-leer") || !(await Fiscontable.exigirModulo("iva"))) return;
         $("vn-pestanas").addEventListener("click", function (e) { var b = e.target.closest("[data-vn]"); if (b) ver(b.dataset.vn); });
         $("vn-leer").addEventListener("click", function (e) { e.stopPropagation(); menuLeer(!$("vn-leer-caja").classList.contains("vn-leer--abierto")); });
+        if (acceso) $("vn-acceso").replaceWith(acceso.el);
+        pintarAcceso();
         $("vn-leer-menu").addEventListener("click", function (e) {
             var b = e.target.closest("[data-leer]"); if (!b) return;
-            e.stopPropagation(); leerAhora(b.dataset.leer.split(","));
+            e.stopPropagation();
+            // 3-dic-2026 (pase 48 I): con Contraseña, un visor a la vez (la ventana común y su captcha)
+            if (acceso) acceso.usado();             // 3-dic-2026 (pase 48 M2): esa empresa recuerda con qué se leyó
+            if (conCiec()) leerCiec(b.dataset.leer.split(",")[0], null);
+            else leerAhora(b.dataset.leer.split(","));
         });
         document.addEventListener("click", function (e) { if (!e.target.closest("#vn-leer-caja")) menuLeer(false); });
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") menuLeer(false); });

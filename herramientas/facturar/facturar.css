@@ -453,9 +453,36 @@ tr.fa-conc__fila.fa-conc--pendiente td { background: rgb(var(--av-50)); }
 .fa-desglose th.fa-num, .fa-desglose td.fa-num { text-align: right; }
 .fa-desglose td { padding: 7px 8px; border-top: 1px solid rgb(var(--g-100)); font-variant-numeric: tabular-nums; }
 .fa-desglose tfoot td { background: rgb(var(--g-50)); font-weight: 700; }
+.fa-desglose tfoot tr.fa-desglose__local td { font-weight: 500; }          /* 4-dic-2026 (pase 49 Y3): la línea de impuesto local */
 tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px; }
 #xm-filas [data-desglose] { display: block; margin: 4px 0 0 auto; font-size: 12.5px; }
 .fa-pasos-excel[hidden], .fa-zona[hidden], .fa-otro-archivo[hidden] { display: none !important; }
+/* 4-dic-2026 (pase 49 D4): «Facturar desde Excel» con la plantilla nueva: «Así leímos tus columnas» y lo que se pregunta una vez */
+.fa-xm-leimos { margin: 0 0 12px; font-size: 13px; color: rgb(var(--g-700)); line-height: 1.5; }
+.fa-xm-leimos__t { color: rgb(var(--g-600)); }
+.fa-xm-col { display: inline-block; max-width: 100%; background: rgb(var(--g-100)); border-radius: 8px; padding: 2px 8px; margin: 0 2px 4px 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.fa-xm-col b { color: rgb(var(--ac-800)); }
+.fa-xm-col--no { color: rgb(var(--g-500)); }
+.fa-xm-preguntas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; gap: 12px; }
+.fa-xm-preg { display: flex; flex-direction: column; gap: 10px; min-width: 0; background: rgb(var(--g-50)); border: 1px solid rgb(var(--g-200)); border-radius: 12px; padding: 14px 16px; }
+.fa-xm-preg--falta { background: rgb(var(--av-50)); border-color: rgb(var(--av-200)); }
+.fa-xm-preg--ancha { grid-column: 1 / -1; }
+.fa-xm-preg__t { margin: 0; font-size: 13.5px; font-weight: 800; color: rgb(var(--g-900)); }
+.fa-xm-preg__nota { font-size: 12px; color: rgb(var(--g-600)); }
+.fa-xm-preg .fa-tipo { background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); }
+.fa-xm-preg .fa-tipo button[aria-pressed="true"] { background: rgb(var(--ac-50)); }
+.fa-xm-prod { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fa-xm-prod + .fa-xm-prod { border-top: 1px solid rgb(var(--g-200)); padding-top: 10px; }
+.fa-xm-prod__txt { flex: 1 1 180px; min-width: 0; }
+.fa-xm-prod__txt b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+.fa-xm-prod__txt small { display: block; font-size: 12px; color: rgb(var(--g-600)); }
+.fa-xm-sel { min-width: 0; }
+.fa-xm-prod .fa-xm-sel { flex: 1 1 220px; }
+.fa-xm-sel .fa-selector__boton { padding: 8px 12px; font-size: 13.5px; }
+.fa-xm-sel .fa-selector__boton span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-xm-alta { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.fa-xm-alta .fa-rejilla { width: 100%; }
+.fa-xm-leimos[hidden], .fa-xm-preguntas[hidden], .fa-xm-alta[hidden] { display: none !important; }
 
 /* ---------- Emitidas: selección para ZIP y acciones compactas ---------- */
 .fa-sel-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: rgb(var(--ac-50)); border: 1px solid rgb(var(--ac-200)); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
@@ -663,3 +690,30 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
     /* la lista de la empresa: el nombre en su renglón; abajo tipo · tasa y los botones */
     .fa-loc-guardados > div { flex-wrap: wrap; gap: 4px 12px; } .fa-loc-guardados b { flex-basis: 100%; } .fa-loc-guardados small { margin-right: auto; }
 }
+
+/* Pase 50 (7-dic-2026): complemento de una factura PPD hecha en otro sistema (Pagos › «Factura hecha en otro sistema») */
+.fa-ext__buscar { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 8px; margin-top: 12px; }
+.fa-ext__buscar input { font: inherit; font-size: 13.5px; border: 1px solid rgb(var(--g-300)); border-radius: 10px; padding: 8px 10px; min-width: 0; background: rgb(var(--g-0)); color: rgb(var(--g-900)); }
+.fa-ext__buscar input:focus { outline: none; border-color: rgb(var(--ac-600)); box-shadow: 0 0 0 3px rgb(var(--ac-100)); }
+@media (max-width: 640px) { .fa-ext__buscar { grid-template-columns: minmax(0, 1fr) auto; } .fa-ext__buscar input[type="search"] { grid-column: 1 / -1; } }
+.fa-ext__res { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.fa-ext__res[hidden] { display: none; }
+.fa-ext__fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; text-align: left; border: 1px solid rgb(var(--g-200)); border-radius: 12px; padding: 9px 12px; background: rgb(var(--g-0)); font: inherit; font-size: 13px; color: rgb(var(--g-900)); cursor: pointer; }
+.fa-ext__fila:hover, .fa-ext__fila:focus-visible { border-color: rgb(var(--ac-300)); background: rgb(var(--g-50)); outline: none; }
+.fa-ext__fila small { color: rgb(var(--g-600)); font-size: 12px; }
+.fa-ext__cli { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-ext__tarjeta { border: 1px solid rgb(var(--ac-300)); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; background: rgb(var(--g-0)); }
+.fa-ext__tit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; color: rgb(var(--g-900)); }
+.fa-ext__datos { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: rgb(var(--g-700)); min-width: 0; }
+.fa-ext__datos span { min-width: 0; overflow-wrap: anywhere; }
+.fa-ext__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.fa-ext__aviso { font-size: 13px; font-weight: 600; color: rgb(var(--g-700)); }
+.fa-ext__sat { font-size: 13px; font-weight: 600; color: rgb(var(--ok-600)); }
+.fa-ext__aldia { font-size: 12.5px; color: rgb(var(--g-600)); }
+.fa-ext__prueba-pie { margin-right: auto; }
+.fa-en-respaldo .fa-ext__emitir { display: none !important; }
+.fa-ext__solo-respaldo { display: none; }
+.fa-en-respaldo .fa-ext__solo-respaldo { display: inline; }
+@media (max-width: 640px) { .fa-ext__fila { grid-template-columns: minmax(0, 1fr) auto; } .fa-ext__fila .fa-ext__cli { grid-column: 1 / -1; grid-row: 2; } }
+.fa-ext__aviso-linea { display: block; margin: 0; font-size: 12.5px; font-weight: 600; color: rgb(var(--av-600)); background: rgb(var(--av-50)); border-radius: 9px; padding: 6px 10px; }
+small.fa-ext__aviso-linea { margin-top: 4px; }

@@ -115,11 +115,12 @@
 .bz-cancel { border: 1px solid rgb(var(--av-200)); background: rgb(var(--av-50)); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .bz-cancel--dentro { margin: 0 0 10px; }
 .bz-cancel--urgente { border-color: rgb(var(--er-200)); background: rgb(var(--er-50)); }
-.bz-cancel--vencida { border-color: rgb(var(--g-200)); background: rgb(var(--g-50)); }
+/* 4-dic-2026 (pase 49 Y1): la ya cancelada en el SAT se ve como la vencida (gris), con su sello «Cancelado» */
+.bz-cancel--vencida, .bz-cancel--cancelada { border-color: rgb(var(--g-200)); background: rgb(var(--g-50)); }
 .bz-cancel__cabeza { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .bz-cancel__plazo { font-size: 13.5px; color: rgb(var(--av-600)); }
 .bz-cancel--urgente .bz-cancel__plazo { color: rgb(var(--er-600)); }
-.bz-cancel--vencida .bz-cancel__plazo { color: rgb(var(--g-600)); }
+.bz-cancel--vencida .bz-cancel__plazo, .bz-cancel--cancelada .bz-cancel__plazo { color: rgb(var(--g-600)); }
 .bz-uuids { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .bz-uuids code { font-size: 12.5px; color: rgb(var(--g-900)); overflow-wrap: anywhere; }
 

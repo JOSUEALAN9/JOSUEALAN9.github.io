@@ -75,7 +75,11 @@
             // con su nombre). Es un enlace directo (no una ventana que se abre después de pedir el PDF: esa la bloquea el navegador).
             '<a class="xml-btn" id="btn-ver-pdf" target="_blank" rel="noopener" title="Representación impresa del CFDI, en otra pestaña" href="' + API + "/api/xml/pdf?rfc=" +
                 encodeURIComponent(RFC) + "&uuid=" + encodeURIComponent(d.uuid) + '&ver=1">Ver PDF</a>' +
-            '<button type="button" class="xml-btn" data-fc-clic="print">Imprimir</button></div></div>');
+            '<button type="button" class="xml-btn" data-fc-clic="print">Imprimir</button>' +
+            // 8-dic-2026, el dueño: «al abrir una emitida un botón a emitir complemento, ya que me precargue esa factura». Sale
+            // escondido; botonComplemento() lo enseña solo si toca (emitida I PPD vigente y la persona puede facturar).
+            '<a class="xml-btn xml-btn--primario" id="btn-emitir-rep" hidden title="Abre Facturar › Pagos con esta factura ya buscada" href="/herramientas/facturar/?vista=pagos&rep=' +
+                encodeURIComponent(d.uuid) + "&rfc=" + encodeURIComponent(RFC) + '">Emitir complemento</a></div></div>');
 
         if (r.alertas && r.alertas.length) {
             html.push('<div class="det-tarjeta det-alertas"><h2>Para revisar</h2><ul>' + r.alertas.map(function (a) { return "<li>⚠ " + esc(a) + "</li>"; }).join("") + "</ul></div>");
@@ -122,8 +126,31 @@
         $("det").hidden = false;
         $("btn-validar-uno").addEventListener("click", validarAhora);
         $("btn-bajar-xml").addEventListener("click", bajarXml);
+        DET = r;
+        botonComplemento();
         enlaces(r);
     }
+
+    /* 8-dic-2026, el dueño: «estaría genial en administrador de XML, al abrir una emitida un botón a emitir complemento, ya que me
+       precargue esa factura». «Emitir complemento» lleva a Facturar › Pagos con esta factura (facturar.js lee «rep» y «rfc» una
+       vez, los quita de la dirección y la busca en «Factura hecha en otro sistema»; ahí se consulta al SAT y se confirma, como
+       siempre). Solo sale si: es emitida, tipo I, PPD y vigente en el SAT (lo último consultado), y la persona puede facturar
+       (módulo Facturar y no es solo lectura: «Ver como» o solo consulta) y no se está en el servidor de respaldo (ahí Facturar
+       no trabaja). Si al validar de nuevo resulta cancelada, se esconde. */
+    var DET = null;
+    function botonComplemento() {
+        var b = $("btn-emitir-rep");
+        if (!b || !DET) return;
+        var d = DET.cfdi;
+        var toca = DET.rol === "emitido" && d.tipo === "I" && d.metodo_pago === "PPD" && DET.estado_sat === "Vigente" &&
+            !(Fiscontable.enRespaldo && Fiscontable.enRespaldo());
+        if (!toca) { b.hidden = true; return; }
+        Fiscontable.perfil().then(function (pf) {
+            var puede = !!(pf && !pf._error && !pf.solo_lectura && ((pf.modulos_permitidos || []).indexOf("facturacion") !== -1));
+            b.hidden = !(puede && !(Fiscontable.enRespaldo && Fiscontable.enRespaldo()));
+        });
+    }
+    window.addEventListener("fiscontable:respaldo", botonComplemento);
 
     /* 26-nov-2026 (el dueño: «le puse descargar XML desde la ventanita cuando presionas una línea y me sale [el ícono de documento
        roto]; ya cuando voy a abrir factura ya me deja»): «Descargar XML» era un enlace directo al servidor. En su pestaña el
@@ -208,7 +235,9 @@
             else html += '<p class="det-enlace__estado">Vigente' + (c.es_cancelable ? " · " + esc(c.es_cancelable) : "") + (c.estatus_cancelacion ? " · " + esc(c.estatus_cancelacion) : "") + ".</p>";
             if (c.historial.length) {
                 html += '<ul class="det-enlace__hist">' + c.historial.slice(0, 4).map(function (h) {
-                    var que = h.accion === "cancelar" ? "Solicitud de cancelación (motivo " + esc(h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste la cancelación" : "Rechazaste la cancelación";
+                    // 4-dic-2026 (pase 49 Y1): «en_sat» = la solicitud del emisor se atendió fuera de Fiscontable (con su forma)
+                    var que = h.accion === "cancelar" ? "Solicitud de cancelación (motivo " + esc(h.motivo || "") + ")" : h.accion === "aceptar" ? "Aceptaste la cancelación" :
+                        h.accion === "en_sat" ? "Solicitud del emisor" + (h.motivo ? " (motivo " + esc(h.motivo) + ")" : "") + (h.texto ? " · " + esc(h.texto) : "") : "Rechazaste la cancelación";
                     return "<li>" + esc(f(h.en).slice(0, 10)) + " · " + que + " → <b>" + esc(h.estado_texto) + "</b>" + (h.pruebas ? " (pruebas)" : "") + "</li>";
                 }).join("") + "</ul>";
             }
@@ -268,6 +297,7 @@
             if (!resp.ok) throw new Error(await Fiscontable.leerError(resp));
             var r = await resp.json();
             $("sello-sat").innerHTML = selloSAT({ estado_sat: r.estado, estado_sat_en: r.validado_en });
+            if (DET) { DET.estado_sat = r.estado; botonComplemento(); }        // 8-dic-2026: cancelada ya no ofrece el complemento
             b.textContent = "Validar de nuevo";
         } catch (e) {
             b.textContent = "Validar ante el SAT";

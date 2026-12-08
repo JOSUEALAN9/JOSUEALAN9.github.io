@@ -83,7 +83,11 @@
         opinion:       { nombre: "Opinión 32-D",          permiso: "opinion" },
         voucheo:       { nombre: "Voucheo",               permiso: "voucheo" },
         isn:           { nombre: "Impuestos estatales",   permiso: "isn" },
-        declaraciones: { nombre: "Declaraciones",         permiso: "declaraciones" },
+        // 3-dic-2026 (pase 48 K, el dueño): «Declaraciones presentadas» (con «Declarar» a un lado se confundían). Declarar (clave
+        // «presentar») abre con el mismo permiso; su primera función es la DIOT en ceros
+        declaraciones: { nombre: "Declaraciones presentadas", permiso: "declaraciones" },
+        // 4-dic-2026 (pase 49 D3, el dueño): «Declarar» se llama «Presentar declaraciones» (la dirección sigue igual)
+        presentar:     { nombre: "Presentar declaraciones", permiso: "declaraciones" },
         descarga_xml:  { nombre: "Descarga masiva de XML", permiso: "descarga_xml" },
         retenciones:   { nombre: "CFDI de Retenciones",   permiso: "descarga_xml" },
         facturar:      { nombre: "Facturar",              permiso: "facturacion" },
@@ -104,15 +108,20 @@
         constancias: ["Arriba eliges Una empresa o Todos los clientes.",
                       "Una empresa: toma la empresa activa (o «Cambiar empresa»), su e.firma o la guardada, y Generar. Si ya tienes la del mes, puedes verla, bajarla, mandarla por correo o pedir una nueva.",
                       "Todos los clientes: ya vienen marcados los que tienen e.firma guardada; quita los que no quieras y Generar. Para quien no la tiene guardada, abre «Con una carpeta» y arrastra la plantilla con sus .cer y .key.",
-                      "Programar una vez la deja para la noche; lo que se repite cada mes se cambia con «Cambiar» (Configuración › Lo automático). Todo queda en Mis descargas."],
+                      "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado». Todo queda en Mis descargas."],
         opinion: ["Arriba eliges Una empresa o Todos los clientes.",
                   "Una empresa: toma la empresa activa (o «Cambiar empresa»), su e.firma o la guardada, y Generar. Si ya tienes la del mes, puedes verla, bajarla, mandarla por correo o pedir una nueva.",
                   "Todos los clientes: ya vienen marcados los que tienen e.firma guardada; quita los que no quieras y Generar. Para quien no la tiene guardada, abre «Con una carpeta» y arrastra la plantilla con sus .cer y .key.",
-                  "Programar una vez la deja para la noche; lo que se repite se cambia con «Cambiar» (Configuración › Lo automático). Todo queda en Mis descargas."],
+                  "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado». Todo queda en Mis descargas."],
         declaraciones: ["Toma la empresa activa (o «Cambiar empresa»). Solo empresas dadas de alta.",
                         "Si no tiene e.firma guardada, súbela. Elige persona moral o física, el año y los portales (nuevo o anterior).",
-                        "Buscar y descargar baja solo lo que aún no tienes. Todo queda en «Declaraciones guardadas»: ahí ves cada una o las bajas en ZIP.",
-                        "Programar una vez la deja para la noche."],
+                        "Buscar y descargar baja solo lo que aún no tienes. Todo queda en «Declaraciones guardadas»: ahí filtras por mes y documento y bajas en ZIP lo que ves.",
+                        "Programar una vez la deja para la noche. Lo que corre solo y lo programado está abajo, en «Automático y programado»."],
+        // 3-dic-2026 (pase 48 K): Declarar, con la DIOT en ceros (antes en Declaraciones)
+        // 4-dic-2026 (pase 49 D3): con el acomodo de Impuestos estatales (pestañas de arriba, «Una empresa | Todas mis empresas»)
+        presentar: ["Arriba eliges la declaración (hoy, la DIOT en ceros) y si trabajas con una empresa o con todas.",
+                    "Una empresa: los meses del año; clic en un mes para presentarlo o ver su acuse. Todas mis empresas: marca hasta 20 de un mes y «Presentar marcadas».",
+                    "La ventana te enseña lo que bloquea y lo que avisa (facturas con IVA pagadas en el mes). Confirmas con «Revisé la vista previa» y tu PIN; cada acuse queda en Declaraciones presentadas."],
         facturar: ["Elige arriba la empresa que factura. La primera vez sigue «Activar facturación» o entra a Configurar: régimen, C.P., series, CSD y timbres.",
                    "Nueva factura va en 4 pasos: datos y receptor, relacionados, conceptos (también desde Excel o XML) y revisar y timbrar.",
                    "Antes de timbrar se revisa todo sin gastar timbre; al confirmar se manda al SAT.",
@@ -252,14 +261,16 @@
         { clave: "conciliacion", grupo: "Cierre del mes", nombre: "Conciliación de pagos", alias: "conciliacion ppd complementos de pago cobranza", num: 1, desc: "Facturas a crédito contra sus complementos de pago", url: "/herramientas/conciliacion/", permiso: "conciliacion", icono: I.cruce, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "iva", grupo: "Cierre del mes", nombre: "Papel de trabajo IVA", num: 2, alias: "papel de trabajo de iva", desc: "IVA cobrado y pagado del mes", url: "/herramientas/iva/", permiso: "iva", icono: I.porciento, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 3, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "presentar", grupo: "Cierre del mes", pronto: true, num: 4, nombre: "Declarar", alias: "presentar declaraciones", desc: "En preparación", url: null, permiso: null, icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        // 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto»; su primera función es la DIOT en ceros (mismo permiso que
+        // Declaraciones presentadas). 4-dic-2026 (pase 49 D3, el dueño): se llama «Presentar declaraciones» («declarar» sigue en el alias)
+        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 5, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         { clave: "opinion", grupo: "Cumplimiento", nombre: "Opinión 32-D", alias: "opinion de cumplimiento", desc: "De una empresa o de varias a la vez", url: "/herramientas/opinion/", permiso: "opinion", icono: I.escudo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "constancias", grupo: "Cumplimiento", nombre: "Constancia fiscal", alias: "constancia de situacion fiscal csf", desc: "De una empresa o de varias a la vez", url: "/herramientas/constancias/", permiso: "constancias", icono: I.medalla, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "buzon", grupo: "Cumplimiento", nombre: "Buzón Tributario", desc: "Comunicados, cancelaciones y notificaciones", url: "/herramientas/buzon/", permiso: "buzon", icono: I.buzon, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "listas", grupo: "Cumplimiento", nombre: "Listas del SAT", desc: "69, 69-B y demás listas negras", url: "/herramientas/listas-sat/", permiso: "validador", icono: I.alerta, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "declaraciones", grupo: "Cumplimiento", nombre: "Declaraciones", alias: "declaraciones presentadas acuses", desc: "Acuses, pagos y recibos", url: "/herramientas/declaraciones/", permiso: "declaraciones", icono: I.archivo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "declaraciones", grupo: "Cumplimiento", nombre: "Declaraciones presentadas", alias: "declaraciones presentadas acuses guardadas", desc: "Acuses, pagos y recibos", url: "/herramientas/declaraciones/", permiso: "declaraciones", icono: I.archivo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         // Nómina en laboratorio: solo el administrador la ve (soloAdmin) y el servidor solo a él le entrega la página
         { clave: "nomina", grupo: "Nómina", soloAdmin: true, nombre: "Nómina", alias: "nomina motor prueba recibos imss isr", desc: "Prueba del motor de cálculo (solo administrador)", url: "/herramientas/nomina/", permiso: null, icono: "M9 7a3 3 0 106 0 3 3 0 00-6 0zM5 21v-1a5 5 0 015-5h4a5 5 0 015 5v1M17 4.5a3 3 0 010 5.5M19.5 15.5A4.5 4.5 0 0122 19.5V21", tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
@@ -646,8 +657,9 @@
             { g: "Tu cuenta", i: D.calendario, n: "Lo programado", d: "Constancias, opiniones y declaraciones que tocan", u: cfg + "automatico&sub=programado", a: "programaciones constancia opinion declaraciones calendario" },
             { g: "Tu cuenta", i: D.pc, n: "Conectar esta PC", d: "Fiscontable Agente para Windows", u: "/agente/", a: "agente windows instalar descargar computadora pcs conectadas" },
             { g: "Ajustes de módulos", i: D.engrane, n: "Ajustes de Facturar", d: "Emisor, series, sello, logo y correo", u: cfg + "facturacion", a: "csd timbres folio serie smtp", si: con("facturacion") },
-            // 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): abre Declaraciones con la ventana de la DIOT (diot.js, #diot)
-            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Declaraciones · presentar la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declaraciones/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
+            // 25-nov-2026 (el dueño: «DIOT en ceros: ¿dónde está eso?»): abre la ventana de la DIOT (diot.js, #diot). 3-dic-2026 (pase 48 K):
+            // ahora en Declarar
+            { g: "Herramientas", i: D.documento, n: "DIOT en ceros", d: "Presentar declaraciones · la DIOT sin operaciones de una o varias empresas", u: "/herramientas/declarar/#diot", a: "diot ceros sin operaciones presentar declaracion informativa terceros proveedores", si: con("declaraciones") },
             { g: "Ajustes de módulos", i: D.engrane, n: "Impuestos por empresa", d: "Flujo o devengado, estatales y reglas", u: cfg + "impuestos", a: "reglas fiscales isr iva diot", si: con("marcas") },
             // 26-nov-2026 (el dueño, k1: «no aparece en la búsqueda de Ctrl+K»)
             { g: "Ajustes de módulos", i: D.candado, n: "Cierre de meses", d: "Configuración › Cierre de meses: cerrar o abrir meses por empresa, con PIN", u: cfg + "cierres", a: "cierre cerrar mes meses cerrados abrir candado bloquear congelar marcas fiscales pin", si: con("marcas") },
@@ -1999,7 +2011,8 @@
        hasta abajo. */
     var actividad = { datos: null, abierta: false, version: 0, abiertos: {}, vista: "inicio", grupo: null, detalle: null,
                       modo: null, empresas: null, buscar: "", eligiendo: false, todos: false, elegidos: {},
-                      atendiendo: false, desplegoAtender: false };      // (26-nov) el modo de selección de «Atender…»
+                      atendiendo: false, desplegoAtender: false,       // (26-nov) el modo de selección de «Atender…»
+                      desplegados: {} };          // (2-dic-2026, pase 48 C2) los renglones juntados de la franja que están abiertos
     var ICONO_AVISO = { programacion: "calendario", validacion: "alerta", listas: "alerta", buzon: "documento", descarga: "descarga", aviso: "campana" };
     // Los seis círculos: su ícono (mismo grosor que el resto de la barra)
     // 26-nov-2026: se llamaba ICONO_GRUPO, igual que los íconos de grupo del riel de módulos (arriba, mismo ámbito): este «var»
@@ -2205,7 +2218,7 @@
     // lista: los renglones de la franja (lo mismo en 3 empresas o más viene junto: «Declaración de octubre sin presentar · 12
     // empresas»); total: cuántas cosas son (el número rojo)
     // 26-nov-2026: la llave de un renglón que se puede atender: el id del aviso o, de un proveedor o cliente en listas del SAT,
-    // su clave («listas:EMPRESA:RFC»; no es un aviso de la campana sino un estado vivo)
+    // su clave («listas:EMPRESA:RFC»; no es un aviso de la campana sino un estado vivo; 2-dic-2026: también «noencontrado:…»)
     function llaveAt(x) { return x && x.atender ? (x.aviso_id ? String(x.aviso_id) : String(x.atender.clave || "")) : ""; }
     /* 26-nov-2026 (el dueño: con la franja llena, los seis círculos quedaban tapados por «Marcar leídos · Limpiar» y no los
        encontró): la lista con tope de alto (~40 % del panel, se desliza adentro con «Ver las N»).
@@ -2216,13 +2229,50 @@
        las casillas de los que se pueden dar por atendidos; los estados vivos no llevan) y el encabezado cambia a
        «Ya los atendí (n)» · «Todos» · «Cancelar». Las reglas son las de antes: un solo PIN si alguno es de un mes cerrado o
        declarado, vale para todo el despacho, queda en la bitácora. */
-    function atendiblesDe(lista) { return (lista || []).filter(function (x) { return !!llaveAt(x); }); }
+    /* 2-dic-2026 (pase 48 C2, el dueño: «me gusta más uno general; dándole se despliega o se ve el detalle»): «XML que el SAT no
+       encuentra» en 3 empresas o más llega en UN renglón con «partes» (core/avisos_reglas.franja). Al picarlo se despliega (como
+       las corridas de un círculo: fc-plegar y una lista con raya a la izquierda) y enseña cada empresa con su detalle, su enlace y
+       su propio «Ya lo atendí»; en «Atender…» sale desplegado y cada empresa lleva su casilla («Todos» las marca también). */
+    function atendiblesDe(lista) {
+        var salida = [];
+        (lista || []).forEach(function (x) { (x.partes || [x]).forEach(function (y) { if (llaveAt(y)) salida.push(y); }); });
+        return salida;
+    }
     function htmlUrgentes(lista, total, empresa) {
         if (!lista || !lista.length) return "";
         var todos = atendiblesDe(lista), modo = actividad.atendiendo && todos.length > 0;
         if (!modo) actividad.atendiendo = false;                        // ya no queda nada que atender: se sale del modo
         var vis = actividad.todos ? lista : lista.slice(0, 4);
         var elegidos = todos.filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
+        var abierto = function (x) { return !!(x.partes && (modo || actividad.desplegados[x.clave])); };
+        // un renglón (o una empresa de un renglón desplegado: «parte», con su «Ya lo atendí» a la derecha)
+        function renglon(x, parte) {
+            // con «Una empresa…» el nombre de la empresa ya está arriba: no se repite en cada renglón
+            var titulo = empresa && x.alias ? String(x.titulo).replace(" · " + x.alias, "") : x.titulo;
+            var completo = titulo + (x.detalle ? " — " + x.detalle : "");
+            var uno = x.quien || titulo, dos = x.quien ? (x.que || "") : (x.detalle || "");
+            if (empresa && x.alias && uno === x.alias) { uno = titulo; dos = x.detalle || ""; }
+            var dentro = '<span class="fc-av-urg__txt"><b>' + esc(uno) + "</b>" + (dos ? "<span>" + esc(dos) + "</span>" : "") + "</span>";
+            var llave = llaveAt(x);
+            if (x.partes) {
+                var ab = abierto(x);
+                var cabeza = modo ? '<div class="fc-av-urg fc-av-urg--fijo" title="' + esc(completo) + '">' + dentro + "</div>"
+                    : '<button type="button" class="fc-av-urg" data-av-desplegar="' + esc(x.clave) + '" aria-expanded="' + ab + '" title="' + esc(completo) + '">' +
+                      dentro + '<i class="fc-plegar">' + ico(D.abajo) + "</i></button>";
+                return cabeza + (ab ? '<div class="fc-bloque__filas fc-av-urg-partes">' + x.partes.map(function (y) { return renglon(y, true); }).join("") + "</div>" : "");
+            }
+            // modo de selección: el renglón que se puede atender es su casilla (no abre el aviso); los demás, como siempre
+            if (modo && llave) return '<label class="fc-av-urg fc-av-urg--elegir" title="' + esc(completo) + '"><input type="checkbox" data-av-elegir="' + esc(llave) + '"' +
+                (actividad.elegidos[llave] ? " checked" : "") + (x.atender.pin ? ' data-pin="1"' : "") + ">" + dentro + "</label>";
+            // 25-nov-2026 (el dueño, avi-2): abrir un aviso no es atenderlo. Lo urgente que es un hecho (CFDI cancelado de un mes
+            // cerrado o declarado, envío que falló, algo por aprobar) sigue aquí hasta que se resuelve o alguien lo da por atendido
+            var marca = x.aviso_id ? ' data-ids="' + esc(x.aviso_id) + '"' : "";
+            var clase = "fc-av-urg" + (modo ? " fc-av-urg--fijo" : "");
+            var r = x.enlace && x.enlace.charAt(0) === "/" ? '<a class="' + clase + '"' + marca + ' href="' + esc(x.enlace) + '" title="' + esc(completo) + '">' + dentro + ico(D.flecha, 2) + "</a>"
+                : '<div class="' + clase + '"' + marca + ' title="' + esc(completo) + '">' + dentro + "</div>";
+            return parte && llave ? '<div class="fc-av-urg-parte">' + r + '<button type="button" class="fc-av-urgente__mas" data-av-atender-uno="' + esc(llave) +
+                '" title="Se quita de aquí para todo el despacho">Ya lo atendí</button></div>' : r;
+        }
         var cabeza = modo
             ? '<div class="fc-av-urgente__titulo fc-av-urgente__titulo--elegir"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-av-atender-varios' +
               (elegidos.length ? "" : " disabled") + ">Ya los atendí (" + elegidos.length + ')</button><button type="button" class="fc-av-urgente__mas" data-av-elegir-todos>' +
@@ -2230,24 +2280,9 @@
             : '<div class="fc-av-urgente__titulo">' + ico(D.alerta, 2) + "<span>Requiere atención</span><b>" + (total || lista.length) + "</b>" +
               (todos.length ? '<button type="button" class="fc-av-urgente__mas fc-av-urgente__atender" data-av-atendiendo="1" title="Elegir los que ya atendiste: se quitan de aquí para todo el despacho">Atender…</button>' : "") + "</div>";
         return '<section class="fc-av-urgente' + (modo ? " fc-av-urgente--elegir" : "") + '" aria-label="Requiere atención">' + cabeza +
-            '<div class="fc-av-urg-lista' + (actividad.todos ? " fc-av-urg-lista--todas" : "") + '">' + vis.map(function (x) {
-                // con «Una empresa…» el nombre de la empresa ya está arriba: no se repite en cada renglón
-                var titulo = empresa && x.alias ? String(x.titulo).replace(" · " + x.alias, "") : x.titulo;
-                var completo = titulo + (x.detalle ? " — " + x.detalle : "");
-                var uno = x.quien || titulo, dos = x.quien ? (x.que || "") : (x.detalle || "");
-                if (empresa && x.alias && uno === x.alias) { uno = titulo; dos = x.detalle || ""; }
-                var dentro = '<span class="fc-av-urg__txt"><b>' + esc(uno) + "</b>" + (dos ? "<span>" + esc(dos) + "</span>" : "") + "</span>";
-                var llave = llaveAt(x);
-                // modo de selección: el renglón que se puede atender es su casilla (no abre el aviso); los demás, como siempre
-                if (modo && llave) return '<label class="fc-av-urg fc-av-urg--elegir" title="' + esc(completo) + '"><input type="checkbox" data-av-elegir="' + esc(llave) + '"' +
-                    (actividad.elegidos[llave] ? " checked" : "") + (x.atender.pin ? ' data-pin="1"' : "") + ">" + dentro + "</label>";
-                // 25-nov-2026 (el dueño, avi-2): abrir un aviso no es atenderlo. Lo urgente que es un hecho (CFDI cancelado de un mes
-                // cerrado o declarado, envío que falló, algo por aprobar) sigue aquí hasta que se resuelve o alguien lo da por atendido
-                var marca = x.aviso_id ? ' data-ids="' + esc(x.aviso_id) + '"' : "";
-                var clase = "fc-av-urg" + (modo ? " fc-av-urg--fijo" : "");
-                return x.enlace && x.enlace.charAt(0) === "/" ? '<a class="' + clase + '"' + marca + ' href="' + esc(x.enlace) + '" title="' + esc(completo) + '">' + dentro + ico(D.flecha, 2) + "</a>"
-                    : '<div class="' + clase + '"' + marca + ' title="' + esc(completo) + '">' + dentro + "</div>";
-            }).join("") + "</div>" +
+            // (2-dic-2026) con un renglón desplegado la lista también lleva tope de alto y se desliza adentro (con 30 empresas)
+            '<div class="fc-av-urg-lista' + (actividad.todos || vis.some(abierto) ? " fc-av-urg-lista--todas" : "") + '">' +
+            vis.map(function (x) { return renglon(x, false); }).join("") + "</div>" +
             (lista.length > 4 ? '<div class="fc-av-urgente__pie"><button type="button" class="fc-av-urgente__mas" data-av-todos>' + (actividad.todos ? "Ver menos" : "Ver las " + lista.length) + "</button></div>" : "") +
             "</section>";
     }
@@ -2398,7 +2433,7 @@
         }
         if (rfcPedido && tieneFicha()) { irAvisosEmpresa(rfcPedido); return; }
         actividad.vista = "inicio"; actividad.grupo = null; actividad.detalle = null; actividad.todos = false; actividad.eligiendo = false;
-        actividad.atendiendo = false; actividad.desplegoAtender = false; actividad.elegidos = {};
+        actividad.atendiendo = false; actividad.desplegoAtender = false; actividad.elegidos = {}; actividad.desplegados = {};
         if (rfcPedido) { actividad.modo = rfcPedido; actividad.version++; if (actividad.datos) { actividad.datos.modo = rfcPedido; actividad.datos.empresa = { rfc: rfcPedido, alias: aliasDe(rfcPedido) }; } }
         velo.hidden = false; panel.hidden = false;
         requestAnimationFrame(function () { velo.classList.add("abierto"); panel.classList.add("abierto"); });
@@ -2451,7 +2486,9 @@
        con quién y cuándo. Solo marca (no cancela, no reenvía, no aprueba): sin PIN, salvo el CFDI cancelado de un mes cerrado o
        declarado, que pide tu PIN (como cerrar o abrir un mes). El servidor revisa que la empresa sea tuya. */
     // Fiscontable.atenderAviso(id, {pin, titulo, boton}) → la respuesta del servidor, o null si se canceló (también la ficha).
-    // 26-nov-2026: id puede ser la clave de un proveedor o cliente en listas del SAT («listas:EMPRESA:RFC»)
+    // 26-nov-2026: id puede ser la clave de un proveedor o cliente en listas del SAT («listas:EMPRESA:RFC») y, desde el 2-dic-2026,
+    // la de los XML que el SAT no encuentra («noencontrado:EMPRESA:huella»)
+    var CLAVE_AT = /^[a-z]+:/;
     async function atenderAvisoId(id, o) {
         return atenderAvisosIds([id], { pin: (o || {}).pin, titulos: [(o || {}).titulo] });
     }
@@ -2461,9 +2498,10 @@
        confirmar: «Atender todos» pregunta antes (sin PIN); con PIN, la ventana del PIN ya lo dice. */
     async function atenderAvisosIds(ids, o) {
         o = o || {};
-        // 26-nov-2026: los números son avisos de la campana; «listas:…», proveedores o clientes en listas del SAT
-        var claves = (ids || []).filter(function (i) { return /^listas:/.test(String(i)); }).map(String);
-        ids = (ids || []).filter(function (i) { return !/^listas:/.test(String(i)); }).map(Number).filter(Boolean);
+        // 26-nov-2026: los números son avisos de la campana; «listas:…», proveedores o clientes en listas del SAT; 2-dic-2026
+        // (pase 48): «noencontrado:…», los XML que el SAT no encuentra (CLAVE_AT: cualquier «prefijo:» es la clave de un estado vivo)
+        var claves = (ids || []).filter(function (i) { return CLAVE_AT.test(String(i)); }).map(String);
+        ids = (ids || []).filter(function (i) { return !CLAVE_AT.test(String(i)); }).map(Number).filter(Boolean);
         var total = ids.length + claves.length;
         if (!total) return null;
         async function hacer(conf) {
@@ -2499,13 +2537,23 @@
         if (!d) return;
         var antes = (d.urgentes || []).length;
         d.urgentes = (d.urgentes || []).filter(function (u) { return ids.indexOf(llaveAt(u)) < 0; });
-        d.franja = (d.franja || []).filter(function (u) { return ids.indexOf(llaveAt(u)) < 0; });
+        d.franja = (d.franja || []).filter(function (u) {
+            if (!u.partes) return ids.indexOf(llaveAt(u)) < 0;
+            // (2-dic-2026, pase 48 C2) un renglón desplegado: se quitan sus empresas atendidas (el sondeo lo vuelve a juntar o no)
+            u.partes = u.partes.filter(function (y) { return ids.indexOf(llaveAt(y)) < 0; });
+            // (revisión) cuántas EMPRESAS quedan: una empresa puede traer dos avisos («IVA de un mes cerrado cambió» de dos meses)
+            var emp = {}; u.partes.forEach(function (y) { emp[y.rfc || llaveAt(y)] = 1; });
+            u.n = u.partes.length; var ne = Object.keys(emp).length; u.quien = ne + (ne === 1 ? " empresa" : " empresas");
+            u.titulo = String(u.titulo || "").replace(/ · \d+ empresas?$/, " · " + u.quien);
+            return u.n > 0;
+        });
         d.rojo = Math.max(0, (d.rojo || 0) - (antes - d.urgentes.length));
     }
     // «Ya los atendí (n)»: los elegidos en el modo de selección («Atender…»). Un solo PIN si alguno es de un mes cerrado o declarado.
-    async function atenderVarios(b) {
+    // (2-dic-2026, pase 48 C2) cuales: los renglones a atender (el «Ya lo atendí» de una empresa de un renglón desplegado)
+    async function atenderVarios(b, cuales) {
         var d = actividad.datos;
-        var cuales = atendiblesDe(d ? (d.franja || d.urgentes || []) : []).filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
+        cuales = cuales || atendiblesDe(d ? (d.franja || d.urgentes || []) : []).filter(function (x) { return actividad.elegidos[llaveAt(x)]; });
         if (!cuales.length) return;
         var ids = cuales.map(llaveAt);
         var respuesta = null;
@@ -2580,6 +2628,23 @@
         }
         var varios = e.target.closest("[data-av-atender-varios]");
         if (varios) { e.preventDefault(); e.stopPropagation(); if (!varios.disabled) atenderVarios(varios); return; }
+        // 2-dic-2026 (pase 48 C2): un renglón juntado se despliega; adentro, cada empresa con su «Ya lo atendí»
+        var desplegar = e.target.closest("[data-av-desplegar]");
+        if (desplegar) {
+            e.preventDefault(); e.stopPropagation();
+            var cl = desplegar.dataset.avDesplegar;
+            if (actividad.desplegados[cl]) delete actividad.desplegados[cl]; else actividad.desplegados[cl] = true;
+            pintarActividad();
+            var mismo = document.querySelector('[data-av-desplegar="' + CSS.escape(cl) + '"]'); if (mismo) mismo.focus({ preventScroll: true });
+            return;
+        }
+        var uno = e.target.closest("[data-av-atender-uno]");
+        if (uno) {
+            e.preventDefault(); e.stopPropagation();
+            var dd1 = actividad.datos, cual = atendiblesDe(dd1 ? (dd1.franja || dd1.urgentes || []) : []).filter(function (x) { return llaveAt(x) === uno.dataset.avAtenderUno; });
+            if (cual.length && !uno.disabled) atenderVarios(uno, cual);
+            return;
+        }
         var grupo = e.target.closest("[data-av-grupo]");
         if (grupo) { cargarGrupo(grupo.dataset.avGrupo); return; }
         if (e.target.closest("[data-av-volver]")) { volverAvisos(); return; }
@@ -3847,6 +3912,7 @@
         pintarLateral();
         prepararBloqueo(p);
         vigilarChipEmpresa();
+        nombreCelular();
         pintarVerComo(p);
         vigilarSoloConsulta();
         pintarAmbiente(p);
@@ -4045,9 +4111,49 @@
     }
 
     /* ------------------------------------------------- enviar por correo (G-14)
-       Fiscontable.enviarCorreo({ titulo: "Enviar constancia", ruta: "/api/documentos/enviar", datos: {rfc, tipo}, para: "" })
-       Pide a quién y un mensaje opcional; el servidor manda el archivo por el canal de la cuenta. */
+       Fiscontable.enviarCorreo({ titulo: "Enviar constancia", ruta: "/api/documentos/enviar", datos: {rfc, tipo}, para: "",
+                                  enlaces: "/api/declaraciones/enlaces" })
+       Pide a quién y un mensaje opcional; el servidor manda el archivo por el canal de la cuenta.
+       4-dic-2026 (pase 49 CE, el dueño: «Agregar Cortar enlace»): con `enlaces` (la ruta de los enlaces vivos de ese módulo), el
+       aviso de «va un enlace» trae «Cortar enlace» y, abajo del formulario, la lista corta de los que siguen funcionando, cada uno
+       con «Cortar enlace» (pregunta antes; el enlace deja de servir y el ZIP se borra, como «Revocar» en Envíos). */
     var dlgCorreo = null;
+    function fechaEnlace(iso) {
+        // el servidor da UTC sin zona y con microsegundos (isoformat); Safari no siempre lee más de 3 decimales (revisión 4-dic-2026)
+        var s = String(iso || "").replace(/(\.\d{3})\d+/, "$1");
+        var d = new Date(s + (s && !/(Z|[+-]\d\d:?\d\d)$/.test(s) ? "Z" : ""));
+        return isNaN(d) ? "" : d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }).replace(/\.$/, "");
+    }
+    function pintarEnlaces(lista) {
+        var caja = dlgCorreo.querySelector(".fc-correo-enlaces"), antes = caja.querySelector("details");
+        lista = lista || [];
+        if (!lista.length) { caja.hidden = true; caja.innerHTML = ""; return; }
+        caja.innerHTML = '<details' + (antes && antes.open ? " open" : "") + "><summary>Enlaces enviados que siguen funcionando (" + lista.length + ")</summary><ul>" +
+            lista.map(function (x) {
+                var datos = [(x.para || []).join(", "), x.peso, "vence el " + fechaEnlace(x.vence),
+                             x.descargas === 1 ? "1 descarga" : (x.descargas || 0) + " descargas", x.quien ? "lo mandó " + x.quien : ""];
+                return '<li><div class="fc-correo-enlace__texto"><b>' + esc(x.titulo) + "</b><span>" + esc(datos.filter(Boolean).join(" · ")) + "</span></div>" +
+                    '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-cortar="' + esc(x.id) + '">Cortar enlace</button></li>';
+            }).join("") + "</ul></details>";
+        caja.hidden = false;
+    }
+    async function cargarEnlaces(op) {
+        if (!op.enlaces) { pintarEnlaces([]); return; }
+        try {
+            var r = await fetch(API + op.enlaces, { credentials: "include" });
+            if (!r.ok) return;
+            var d = await r.json();
+            if (dlgCorreo._op === op) pintarEnlaces(d.enlaces);
+        } catch (e) { /* sin la lista: el envío sigue igual */ }
+    }
+    async function cortarEnlace(op, id) {
+        var si = await confirmar({ titulo: "¿Cortar el enlace?", si: "Cortar enlace", peligro: true,
+                                   texto: "El enlace deja de funcionar para quien lo recibió y el ZIP se borra. Lo que ya bajó no cambia." });
+        if (!si) return null;
+        var r = await fetch(API + op.enlaces + "/" + encodeURIComponent(id) + "/cortar", { method: "POST", credentials: "include" });
+        if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
+        return r.json();
+    }
     function enviarCorreo(o) {
         if (!dlgCorreo) {
             dlgCorreo = document.createElement("dialog");
@@ -4055,13 +4161,34 @@
             dlgCorreo.innerHTML = '<form method="dialog" class="ui-modal__cuerpo"><h3></h3>' +
                 '<label class="fc-correo-campo">Para<input type="text" class="ui-input" name="para" placeholder="cliente@empresa.com, otro@empresa.com" required autocomplete="email"></label>' +
                 '<label class="fc-correo-campo">Mensaje (opcional)<textarea class="ui-input" name="mensaje" rows="3" maxlength="1000"></textarea></label>' +
-                '<p class="fc-correo-error" hidden></p></form><div class="ui-modal__pie">' +
+                '<p class="fc-correo-error" hidden></p><div class="fc-correo-enlaces" hidden></div></form>' +
+                '<div class="ui-modal__cuerpo fc-correo-listo" role="status" hidden></div><div class="ui-modal__pie">' +
                 '<button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-correo="no">Cancelar</button>' +
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-correo="si">Enviar</button></div>';
             document.body.appendChild(dlgCorreo);
             dlgCorreo.addEventListener("click", async function (e) {
+                var c = e.target.closest("[data-cortar]");
+                if (c) {
+                    var opC = dlgCorreo._op, enAviso = !!c.closest(".fc-correo-listo");
+                    c.disabled = true;
+                    try {
+                        var hecho = await cortarEnlace(opC, c.dataset.cortar);
+                        if (!hecho) return;
+                        if (enAviso) {
+                            dlgCorreo.querySelector(".fc-correo-listo").innerHTML = bloqueEstado({ icono: "sobre", titulo: "Enlace cortado",
+                                detalle: "Ya no funciona para quien lo recibió y el ZIP se borró." });
+                        } else brindis("Enlace cortado: ya no funciona para quien lo recibió.");
+                        if (dlgCorreo._op === opC) pintarEnlaces(hecho.enlaces);
+                    } catch (x) {
+                        // revisión (4-dic-2026): el brindis queda detrás de la ventana abierta; el error va dentro de ella
+                        var er = enAviso ? c.closest(".fc-correo-listo").querySelector(".fc-correo-error") : dlgCorreo.querySelector("form .fc-correo-error");
+                        if (!er) { er = document.createElement("p"); er.className = "fc-correo-error"; c.closest(".fc-correo-listo").appendChild(er); }
+                        er.textContent = x.message; er.hidden = false;
+                    } finally { if (c.isConnected) c.disabled = false; }
+                    return;
+                }
                 var b = e.target.closest("[data-correo]"); if (!b) return;
-                if (b.dataset.correo === "no") { dlgCorreo.close(); return; }
+                if (b.dataset.correo === "no" || b.dataset.correo === "listo") { dlgCorreo.close(); return; }
                 var f = dlgCorreo.querySelector("form"), err = dlgCorreo.querySelector(".fc-correo-error"), op = dlgCorreo._op;
                 // 22-nov-2026 (barrido de botones): con «Para» vacío solo movía el cursor, sin decir nada; ahora lo dice
                 if (!f.para.value.trim()) { err.textContent = "Escribe al menos un correo en «Para»."; err.hidden = false; f.para.focus(); return; }
@@ -4070,6 +4197,20 @@
                     var r = await fetch(API + op.ruta, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(Object.assign({}, op.datos, { para: f.para.value.trim(), mensaje: f.mensaje.value })) });
                     if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
+                    var d = {}; try { d = await r.json(); } catch (x2) { /* sin cuerpo */ }
+                    // 4-dic-2026 (pase 49 W, el dueño: «si son más megas solo un link»): si el ZIP no cupo adjunto, el correo llevó
+                    // un enlace; la ventana se queda con el aviso del servidor («El archivo pesa 23 MB: en el correo va un enlace…»)
+                    if (d && d.aviso) {
+                        var listo = dlgCorreo.querySelector(".fc-correo-listo");
+                        listo.innerHTML = bloqueEstado({ icono: "sobre", tono: "ok", titulo: "Enviado a " + f.para.value.trim(), detalle: d.aviso,
+                            acciones: d.enlace_id && op.enlaces ? [{ id: "fc-correo-cortar", texto: "Cortar enlace" }] : [] });
+                        var bc = listo.querySelector("#fc-correo-cortar");
+                        if (bc) { bc.dataset.cortar = d.enlace_id; bc.className = "ui-btn ui-btn--terciario ui-btn--32"; }
+                        listo.hidden = false; f.hidden = true;
+                        dlgCorreo.querySelector('[data-correo="no"]').hidden = true;
+                        b.textContent = "Listo"; b.dataset.correo = "listo";
+                        return;
+                    }
                     dlgCorreo.close();
                     brindis("Enviado a " + esc(f.para.value.trim()) + ".");
                 } catch (x) { err.textContent = x.message; err.hidden = false; }
@@ -4081,6 +4222,13 @@
         var f = dlgCorreo.querySelector("form");
         f.para.value = o.para || ""; f.mensaje.value = "";
         dlgCorreo.querySelector(".fc-correo-error").hidden = true;
+        // 4-dic-2026 (pase 49 W): de vuelta al formulario si la vez anterior se quedó con el aviso del enlace
+        var si = dlgCorreo.querySelector('[data-correo="si"], [data-correo="listo"]');
+        si.textContent = "Enviar"; si.dataset.correo = "si";
+        f.hidden = false; dlgCorreo.querySelector(".fc-correo-listo").hidden = true;
+        dlgCorreo.querySelector('[data-correo="no"]').hidden = false;
+        pintarEnlaces([]);
+        cargarEnlaces(o);
         dlgCorreo.showModal();
         f.para.focus();
     }
@@ -4285,32 +4433,146 @@
         });
     }
 
-    /* ------------------------------------------------- selector de empresa repetido en los módulos (G-02)
-       Varios módulos traen su recuadro «Empresa · RFC». Si muestra la misma empresa que la barra, se vuelve un enlace
-       discreto «Otro contribuyente ▾» (el menú del módulo sigue igual); si el módulo trabaja con otra, se queda visible. */
-    var chipVigilado = false, chipCambiando = false;
-    function revisarChipEmpresa() {
+    /* ------------------------------------------------- «Cambiar empresa ▾» de los módulos (G-02; pase 49 D1)
+       4-dic-2026 (el dueño eligió la opción A del tema 1): una sola forma en todos los módulos. El selector propio de cada
+       módulo (su recuadro «Empresa · RFC», o el de comun/cambiar-empresa.js donde no tenía uno) se vuelve SIEMPRE el enlace
+       verde «Cambiar empresa ▾» al final de la fila del título; en el celular lleva el nombre de la empresa con la que trabaja
+       (la barra ahí solo enseña el edificio). Si el módulo trabaja con otra que no es la de la barra, debajo del título sale la
+       franja fija «Trabajando con <b>Nombre</b> · RFC. No es tu empresa activa. Volver a <activa>». «Volver» usa el propio
+       menú del módulo (el renglón de la empresa activa), así cada módulo regresa con su lógica de siempre. Al abrir el menú se
+       le pone arriba un buscador (nombre o RFC). Antes (G-02) el enlace solo salía con la misma empresa; con otra se veía el
+       recuadro, que repetía la empresa como un segundo selector. */
+    var chipVigilado = null, chipCambiando = false;
+    function partesChip() {
         var et = document.getElementById("empresa-etiqueta"), ti = document.getElementById("empresa-titulo");
-        if (!et || !ti || chipCambiando) return;
-        var boton = et.closest(".ctx-campo"); if (!boton) return;
-        var activa = perfilActual && perfilActual.empresa_activa && perfilActual.empresa_activa.rfc;
-        var m = /Empresa · ([A-ZÑ&0-9]{12,13})/.exec(et.textContent || "");
-        if (!m) return;                                           // vacío o ya convertido por el propio módulo
+        var boton = et && et.closest(".ctx-campo");
+        if (!boton || !ti) return null;
+        var caja = boton.parentElement, lista = caja ? caja.querySelector(".xml-menu__lista") : null;
+        return { et: et, ti: ti, boton: boton, caja: caja, lista: lista };
+    }
+    function franjaOtra(c, rfc, nombre, activa) {
+        var cabeza = c.caja.closest(".fc-cabeza, .mod-cabeza, .xml-cabeza, .vi-cabeza") || c.caja.parentElement;
+        var f = document.getElementById("fc-otra");
+        var oculto = c.caja.hidden || !!c.caja.closest("[hidden]") || getComputedStyle(c.caja).visibility === "hidden";
+        if (!rfc || oculto) { if (f) f.hidden = true; return; }       // en «Todas mis empresas» no sale
+        if (!f) {
+            f = document.createElement("div");
+            f.id = "fc-otra"; f.className = "fc-otra"; f.setAttribute("role", "status");
+        }
+        if (f.previousElementSibling !== cabeza && cabeza && cabeza.parentNode) cabeza.parentNode.insertBefore(f, cabeza.nextSibling);
+        var nomActiva = activa.alias || activa.nombre || activa.rfc;
+        f.innerHTML = "<span>Trabajando con <b>" + esc(nombre || rfc) + "</b>" + (nombre && nombre !== rfc ? " · " + esc(rfc) : "") +
+            ". No es tu empresa activa.</span>" +
+            '<button type="button" class="fc-otra__volver" data-volver="' + esc(activa.rfc) + '">Volver a ' + esc(nomActiva) + "</button>";
+        f.hidden = false;
+    }
+    function volverActiva(rfc) {
+        var c = partesChip();
+        if (!c) return;
+        if (typeof c.caja.fcVolver === "function") { c.caja.fcVolver(rfc); return; }
+        var lista = c.lista;
+        if (lista && lista.hidden) c.boton.click();          // el módulo pinta su menú al abrirlo
+        var intentos = 0;
+        (function buscar() {
+            var b = lista && lista.querySelector('[data-rfc="' + rfc + '"], [data-empresa="' + rfc + '"]');
+            if (b) { b.classList.remove("xml-activa"); b.click(); if (lista) lista.hidden = true; return; }
+            if (++intentos < 30) { setTimeout(buscar, 80); return; }
+            if (lista) lista.hidden = true;
+            elegirEmpresa(rfc);                              // sin renglón en su menú: la barra avisa y el módulo se mueve solo
+        })();
+    }
+    function buscadorChip(lista) {
+        if (!lista || lista.querySelector(".fc-ce__buscar")) return;
+        var items = lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]");
+        if (items.length < 2) return;
+        var q = document.createElement("input");
+        q.type = "search"; q.className = "fc-ce__buscar"; q.placeholder = "Buscar por nombre o RFC…"; q.setAttribute("autocomplete", "off");
+        q.setAttribute("aria-label", "Buscar empresa");
+        lista.insertBefore(q, lista.firstChild);
+        var nada = document.createElement("p"); nada.className = "fc-ce__nada"; nada.textContent = "Ninguna empresa coincide."; nada.hidden = true;   // (pase 49) el mismo texto que el buscador común
+        q.insertAdjacentElement("afterend", nada);
+        var limpio = function (t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+        q.addEventListener("click", function (e) { e.stopPropagation(); });
+        q.addEventListener("input", function () {
+            var t = limpio(q.value.trim()), hay = 0;
+            lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]").forEach(function (b) {
+                var fila = b.closest(".xml-otra__fila") || b, si = !t || limpio(b.textContent).indexOf(t) !== -1;
+                fila.classList.toggle("fc-ce__oculto", !si);
+                if (si) hay++;
+            });
+            nada.hidden = !!hay;
+        });
+        if (window.innerWidth > 700) setTimeout(function () { try { q.focus(); } catch (e) { /* nada */ } }, 0);
+    }
+    function revisarChipEmpresa() {
+        var c = partesChip();
+        if (!c || chipCambiando) return;
+        var m = /Empresa · ([A-ZÑ&0-9]{12,13})/.exec(c.et.textContent || "");
+        var activa = perfilActual && perfilActual.empresa_activa;
+        if (!m) {                                                  // ya convertido, o el módulo todavía no tiene empresa
+            // (revisión D1) el módulo escribió algo sin RFC («Empresa», «Elegir empresa»): ya no trabaja con la de antes; la franja
+            // no puede seguir diciendo esa empresa
+            if ((c.et.textContent || "").trim()) {
+                delete c.boton.dataset.fcRfc; delete c.boton.dataset.fcNombre;
+                var f0 = document.getElementById("fc-otra"); if (f0) f0.hidden = true;
+                return;
+            }
+            if (c.boton.dataset.fcRfc && activa) {
+                var otro = c.boton.dataset.fcRfc !== activa.rfc;
+                franjaOtra(c, otro ? c.boton.dataset.fcRfc : null, c.boton.dataset.fcNombre, activa);
+            }
+            return;
+        }
         chipCambiando = true;
-        var mismo = !!activa && m[1] === activa;
-        boton.classList.toggle("ctx-campo--discreto", mismo);
-        if (mismo) { et.textContent = ""; ti.textContent = "Cambiar empresa"; }
+        var rfc = m[1];
+        var marca = c.ti.querySelector(".ctx-marca");
+        var nombre = (c.ti.textContent.replace(marca ? marca.textContent : "", "") || "").trim() || rfc;
+        c.boton.classList.add("ctx-campo--discreto");
+        c.boton.classList.remove("ctx-campo--vacio");
+        if (c.caja) c.caja.classList.add("fc-ce");
+        c.boton.dataset.fcRfc = rfc; c.boton.dataset.fcNombre = nombre;
+        c.boton.title = "Cambiar empresa (ahora: " + nombre + " · " + rfc + ")";
+        c.et.textContent = "";
+        c.ti.innerHTML = '<span class="fc-ce__txt">Cambiar empresa</span><span class="fc-ce__nombre">' + esc(nombre) + "</span>";
+        franjaOtra(c, activa && rfc !== activa.rfc ? rfc : null, nombre, activa || {});
         chipCambiando = false;
     }
     function vigilarChipEmpresa() {
         revisarChipEmpresa();
-        if (chipVigilado) return;
-        var et = document.getElementById("empresa-etiqueta");
-        if (!et) return;
-        chipVigilado = true;
-        new MutationObserver(function () { setTimeout(revisarChipEmpresa, 0); }).observe(et, { childList: true, characterData: true, subtree: true });
-        window.addEventListener("fiscontable:empresa", function () { setTimeout(revisarChipEmpresa, 50); });
+        var c = partesChip();
+        if (!c || chipVigilado === c.et) return;
+        chipVigilado = c.et;
+        new MutationObserver(function () { setTimeout(revisarChipEmpresa, 0); }).observe(c.et, { childList: true, characterData: true, subtree: true });
+        if (c.lista) new MutationObserver(function () { if (!c.lista.hidden) buscadorChip(c.lista); }).observe(c.lista, { childList: true, attributes: true, attributeFilter: ["hidden"] });
     }
+    window.addEventListener("fiscontable:empresa", function () { setTimeout(revisarChipEmpresa, 50); setTimeout(nombreCelular, 50); });
+    document.addEventListener("click", function (e) {
+        var v = e.target.closest && e.target.closest(".fc-otra__volver");
+        if (v) volverActiva(v.dataset.volver);
+    });
+    /* (pase 49 D1, regla 4 del tema 1) Los módulos que solo usan la empresa de la barra (Visores, Validador) en computadora siguen
+       igual; en el celular, donde la barra solo enseña el edificio, llevan el nombre debajo del título («Beta Servicios ▾»), que
+       abre el selector de la barra. */
+    var NOMBRE_EN_CELULAR = { visores: 1, validador: 1 };
+    function nombreCelular() {
+        if (!NOMBRE_EN_CELULAR[clave] || document.getElementById("empresa-etiqueta")) return;
+        var h1 = document.querySelector("main .mod-cabeza h1, main .fc-cabeza h1");
+        if (!h1) return;
+        var e = perfilActual && perfilActual.empresa_activa, caja = document.getElementById("fc-ce-barra");
+        if (!e) { if (caja) caja.hidden = true; return; }
+        if (!caja) {
+            caja = document.createElement("span");
+            caja.id = "fc-ce-barra"; caja.className = "fc-ce fc-ce--barra";
+            caja.innerHTML = '<button type="button" class="ctx-campo ctx-campo--discreto" aria-haspopup="menu"><span class="ctx-campo__texto"><strong></strong></span>' +
+                '<span class="ctx-campo__flecha" aria-hidden="true">▾</span></button>';
+            caja.firstChild.addEventListener("click", function (ev) { ev.stopPropagation(); abrirEmpresas(); });
+            h1.insertAdjacentElement("afterend", caja);
+        }
+        caja.hidden = false;
+        caja.querySelector("strong").textContent = e.alias || e.rfc;
+        caja.firstChild.title = "Cambiar empresa (" + (e.alias || e.rfc) + " · " + e.rfc + ")";
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { if (perfilActual) nombreCelular(); });
 
     /* ------------------------------------------------- acciones del módulo (G-06)
        La columna de acciones de la derecha (.mod-acciones: SAT, Reportes, Compartir, Con este periodo) se vuelve una
@@ -5624,6 +5886,8 @@
         ["#fc-btn-periodo", "Periodo general", "El mes con el que abren los módulos que trabajan por periodo."],
         [".mod-acciones--barra", "Acciones del módulo", "Lo que puedes hacer con lo que ves. «Ir a ▾» abre otro módulo con el mismo periodo."],
         ["#linea-programa .fpu", "Programación", "Lo que se ejecuta de forma programada y con qué frecuencia. «Cambiar» para ajustarlo."],
+        // 3-dic-2026 (pase 48 K): en Declaraciones presentadas, Constancia y Opinión la línea va plegada en «Automático y programado»
+        ["#automatico-programado > summary", "Automático y programado", "Lo que corre solo y lo que programaste. Ábrelo para verlo o cambiarlo."],
         [".fct-barra, .xml-toolbar", "La tabla", "Busca, filtra (los filtros quedan como etiquetas), elige columnas, guarda vistas y exporta a Excel."],
         ["#fc-btn-actividad", "Avisos", "Arriba, lo que requiere atención (el número rojo); abajo, lo nuevo de cada grupo: Buzón, CFDI, Automáticos, Cumplimiento, Envíos y Despacho."],
         ["#fc-btn-descargas", "Descargas", "Los archivos que pediste: constancias, opiniones, XML y reportes."],
@@ -5996,6 +6260,8 @@
         abrirConfiguracion: abrirConfiguracion,
         verPdf: verPdf,
         pdfEn: pdfEn,
+        // 4-dic-2026 (pase 49 D1): comun/cambiar-empresa.js avisa que ya puso su enlace (llega después de leer el perfil)
+        vigilarEmpresaModulo: function () { vigilarChipEmpresa(); },
         empresaActiva: function () {
             return perfil().then(function (p) { return p && !p._error ? (p.empresa_activa || null) : null; });
         },

@@ -4,6 +4,8 @@
  *   código de las dos máquinas, la corriente de la Vostro, la llave del relevo y los dos interruptores (solo de lectura, con
  *   enlace a Tareas automáticas, donde se cambian). Un solo botón: «Copiar ahora a la VPS» (con tu PIN).
  *   Se carga aparte de las demás tarjetas (/api/admin/sistema/servidores, sin ssh): si tarda o falla, no detiene la pantalla.
+ * 7-dic-2026 (pase 49 E2, docs/prd/dos_servidores.md etapa 2): arriba de «Última copia a la VPS», la línea «Copia casi al
+ *   momento» (copia.copia_viva: estado, etiqueta y detalle que arma el backend; herramientas/servidores/copia_viva.py).
  */
 (function () {
     "use strict";
@@ -32,6 +34,12 @@
             : c.copiando ? chip("Copiando ahora…", "azul")
             : c.ultima_ok ? esc(horaCentro(c.ultima_ok)) + " " + (c.fallos ? chip("La última falló", "mal") : chip("Salió bien", "ok"))
             : chip("Todavía sin copias", "aviso");
+        // 7-dic-2026 (pase 49 E2): la copia casi al momento (cada 10 s); si no está instalada, lo dice en gris. En la VPS (o con
+        // un backend de antes) no viene: no se pinta el renglón
+        var cv = c.copia_viva || {};
+        var TONO_VIVA = { al_dia: "ok", atrasada: "mal", detenida: "mal", pausada: "azul", apagada: "gris", sin_instalar: "gris" };
+        var viva = cv.etiqueta ? chip(cv.etiqueta, TONO_VIVA[cv.estado] || "gris") : chip("No se pudo leer", "mal");
+        var notaViva = esc(cv.detalle || cv.texto || "");
         var notaCopia = c.fallos ? esc(c.fallos + " intento(s) fallido(s): " + (c.ultimo_error || "")) : (c.nota ? esc(c.nota) : "Hora del centro");
         var version = (v.vostro ? 'Vostro <code>' + esc(v.vostro) + "</code>" : "Vostro: sin revisar") + " · " +
             (v.vps ? 'VPS <code>' + esc(v.vps) + "</code>" : "VPS: sin revisar") + " " +
@@ -50,6 +58,7 @@
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
             fila("Quién atiende ahora", chip(a.texto || "—", tonoAtiende)) +
+            (c.copia_viva ? fila("Copia casi al momento", viva, notaViva) : "") +
             fila("Última copia a la VPS", copia, notaCopia) +
             fila("Versión del código", version, notaVersion) +
             fila("Corriente de la Vostro", corriente, esc(luz.texto || "")) +
@@ -76,7 +85,8 @@
                     m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
                     return d;
                 }, { titulo: "Copiar ahora a la VPS", boton: "Copiar ahora",
-                     resumen: "<p>Manda ya a la VPS la copia de la base, los documentos y el código (la misma de cada 5 a 10 minutos).</p>" });
+                     resumen: "<p>Manda ya a la VPS la copia de la base, los documentos y el código (la misma de cada 5 a 10 minutos)" +
+                         (cv.instalada ? ", y una pasada de la copia casi al momento" : "") + ".</p>" });
                 if (hecho) setTimeout(cargar, 5000);
             } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
             b.disabled = false;

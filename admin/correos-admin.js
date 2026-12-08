@@ -10,10 +10,11 @@
     var caja = document.getElementById("correos-admin");
     if (!caja) return;
     var soloFallas = null;                    // null: lo decide la primera carga (si hay fallas, empieza por ellas)
+    // 3-dic-2026 (pase 48 K): «declaraciones» = el módulo «Declaraciones presentadas»
     var NOMBRES = { cuenta: "Cuenta y acceso", despacho: "Despacho", licencia: "Licencias", demo: "Demos", soporte: "Soporte", resumen: "Resumen",
                     informe_empresa: "Informe por empresa", aviso_admin: "Aviso al administrador", traspasos: "Entrega de empresas", entregas: "Envíos",
                     facturacion: "Facturar", directo: "Facturas, envíos y enlaces", prueba: "Correo de prueba", cotizacion: "Cotización",
-                    declaraciones: "Declaraciones", isn: "Acuses", xml_cliente: "XML al cliente", csf: "Constancia", opinion: "Opinión" };
+                    declaraciones: "Declaraciones presentadas", isn: "Acuses", xml_cliente: "XML al cliente", csf: "Constancia", opinion: "Opinión" };
 
     function parte(modulo) {
         var m = String(modulo || "");

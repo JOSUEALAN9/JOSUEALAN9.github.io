@@ -6,13 +6,19 @@
  * "Por empresa": comunicados (contenido completo, categoría, estado en el SAT y en Fiscontable),
  * solicitudes de cancelación (con el CFDI de tu biblioteca), notificaciones (pendientes sin abrir y
  * notificadas con sus PDF), archivados y el historial de revisiones.
+ * 3-dic-2026 (pase 48 I, el dueño: «así, como en Descarga masiva»): en «Por empresa», el selector «Contraseña | e.firma»
+ * (assets/js/comun/acceso-sat.js) en la cabecera de la empresa y «Revisar ahora» usa lo elegido (antes, un botón aparte
+ * «Con contraseña»). Se recuerda por persona (acceso_buzon). «Todas mis empresas» sigue solo con e.firma.
  */
 (function () {
     "use strict";
     var API = Fiscontable.API;
     var esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null };
+    var E = { panel: null, vista: "todas", rfc: null, detalle: null, seccion: "comunicados", abierto: null, reloj: null, trabajo: null, ciecJob: null, elegidas: {}, bus: null };
+    // 3-dic-2026 (pase 48 I): cómo entrar al SAT en «Revisar ahora» de una empresa
+    E.acceso = window.FcAcceso ? FcAcceso.crear({ clave: "acceso_buzon", alCambiar: function () { pintarRevisarUna(); respaldoBuzon(); } }) : null;
+    function conCiec() { return !!(E.acceso && E.acceso.valor() === "ciec"); }
     var URL_BUZON_SAT = "https://wwwmat.sat.gob.mx/personas/iniciar-sesion";
     var URL_CANCELACION_SAT = "https://portalcfdi.facturaelectronica.sat.gob.mx/";
     var PRIORIDAD = { 1: "alta", 2: "media", 3: "baja" };
@@ -54,7 +60,13 @@
         var con = E.panel.empresas.filter(function (e) { return e.efirma; });
         E.rfc = (activa && E.panel.empresas.some(function (e) { return e.rfc === activa.rfc; })) ? activa.rfc : (con[0] || E.panel.empresas[0] || {}).rfc || null;
         var h = location.hash.replace("#", "");
-        if (h.indexOf("empresa=") === 0) { E.rfc = decodeURIComponent(h.slice(8)); verVista("empresa"); }
+        // 4-dic-2026 (revisión del pase 49 D1): #empresa=… solo si es una de las empresas que esta persona ve en el Buzón (si no, la
+        // franja «Trabajando con…» diría un RFC ajeno); si no, la de siempre
+        if (h.indexOf("empresa=") === 0) {
+            var deHash = decodeURIComponent(h.slice(8)).toUpperCase();
+            if (E.panel.empresas.some(function (e) { return e.rfc === deHash; })) E.rfc = deHash;
+            verVista("empresa");
+        }
         else if (h === "todas" || !activa || E.rfc !== activa.rfc) verVista("todas");
         else verVista("empresa");                 // M-07: entra directo en la empresa de la barra de arriba
         if (E.panel.trabajo && E.panel.trabajo.estado === "procesando") vigilarTrabajo(E.panel.trabajo.job_id);
@@ -75,11 +87,21 @@
         if (E.panel.es_admin) cargarDiagnosticos();
     }
 
+    // 4-dic-2026 (pase 49 D1): en «Todas mis empresas» no salen «Cambiar empresa» ni «Contraseña | e.firma» (la tabla trae sus
+    // casillas); el botón verde es el mismo sitio en las dos vistas: «Revisar ahora» o «Revisar ahora (3)» con las marcadas
+    function cabezaVista(v) {
+        if (E.sel) E.sel.mostrar(v === "empresa");
+        if (E.acceso) E.acceso.el.hidden = v !== "empresa";
+        $("btn-revisar-una").hidden = v !== "empresa";
+        $("btn-revisar").hidden = v !== "todas";
+    }
+
     function verVista(v) {
         E.vista = v;
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.vista === v ? "true" : "false"); });
         $("vista-todas").hidden = v !== "todas";
         $("vista-empresa").hidden = v !== "empresa";
+        cabezaVista(v);
         try { history.replaceState(null, "", v === "empresa" && E.rfc ? "#empresa=" + encodeURIComponent(E.rfc) : location.pathname); } catch (e) { /* */ }
         if (v === "empresa") cargarEmpresa();
     }
@@ -104,11 +126,13 @@
         }).join("");
     }
 
+    // 4-dic-2026 (pase 49, el dueño: el buscador común por nombre o RFC en toda lista de empresas): el texto lo filtra
+    // assets/js/comun/buscar-empresas.js sobre lo pintado (sin acentos, «N de M»); aquí solo «Solo lo que hay que atender». Lo
+    // elegido se guarda aparte (E.elegidas): antes, al buscar, las marcadas que dejaban de verse se desmarcaban
     function filtradas() {
-        var q = $("buscar").value.trim().toLowerCase(), solo = $("solo-atender").checked;
+        var solo = $("solo-atender").checked;
         return E.panel.empresas.filter(function (e) {
-            if (solo && !(e.nuevos || e.pendientes || e.cancelaciones || e.estado === "error" || e.por_confirmar)) return false;
-            return !q || (e.alias + " " + e.rfc).toLowerCase().indexOf(q) !== -1;
+            return !solo || !!(e.nuevos || e.pendientes || e.cancelaciones || e.estado === "error" || e.por_confirmar);
         });
     }
 
@@ -134,7 +158,7 @@
         $("empresas").innerHTML = filas.length ? filas.map(function (e) {
             var canc = e.cancelaciones ? '<b class="bz-ambar">' + e.cancelaciones + "</b> · vence " + esc(diaSemana(e.limite_cancelacion)) : '<span class="bz-tenue">—</span>';
             return '<tr data-rfc="' + esc(e.rfc) + '"' + (e.efirma ? "" : ' class="bz-sin-efirma"') + ">" +
-                '<td class="bz-check"><input type="checkbox" class="bz-elegir" value="' + esc(e.rfc) + '"' + (e.efirma ? "" : " disabled") + ' aria-label="Elegir ' + esc(e.rfc) + '"></td>' +
+                '<td class="bz-check"><input type="checkbox" class="bz-elegir" value="' + esc(e.rfc) + '"' + (e.efirma ? (E.elegidas[e.rfc] ? " checked" : "") : " disabled") + ' aria-label="Elegir ' + esc(e.rfc) + '"></td>' +
                 '<td><button type="button" class="bz-empresa-btn" data-abrir="' + esc(e.rfc) + '"><b>' + esc(e.alias || e.rfc) + "</b><small>" + esc(e.rfc) + "</small></button></td>" +
                 '<td class="num">' + (e.nuevos ? '<span class="bz-cuenta">' + e.nuevos + "</span>" : '<span class="bz-tenue">0</span>') + "</td>" +
                 "<td>" + canc + "</td>" +
@@ -149,10 +173,13 @@
                 ' aria-label="Revisión automática de ' + esc(e.alias || e.rfc) + '"><span></span></label></td>' +
                 '<td><button type="button" class="bz-btn" data-abrir="' + esc(e.rfc) + '">Abrir</button></td></tr>';
         }).join("") : '<tr><td colspan="8" class="bz-vacio">' + (E.panel.empresas.length ? "Nada coincide con el filtro." : "Aún no tienes empresas en Mis clientes.") + "</td></tr>";
+        if (E.bus) E.bus.aplicar();
         actualizarBotonRevisar();
     }
 
-    function elegidas() { return Array.prototype.map.call(document.querySelectorAll(".bz-elegir:checked"), function (c) { return c.value; }); }
+    function elegidas() {
+        return ((E.panel && E.panel.empresas) || []).filter(function (e) { return e.efirma && E.elegidas[e.rfc]; }).map(function (e) { return e.rfc; });
+    }
     function actualizarBotonRevisar() {
         var n = elegidas().length, b = $("btn-revisar");
         b.disabled = !n || !!E.trabajo;
@@ -200,7 +227,7 @@
     function vigilarTrabajo(jobId, inicial) {
         E.trabajo = jobId;
         actualizarBotonRevisar();
-        $("btn-revisar-una").disabled = true;
+        pintarRevisarUna();
         if (inicial) pintarTrabajo(inicial);
         clearInterval(E.reloj);
         E.reloj = setInterval(async function () {
@@ -211,7 +238,8 @@
             if (t.estado !== "procesando") {
                 clearInterval(E.reloj);
                 E.trabajo = null;
-                $("btn-revisar-una").disabled = false;
+                E.elegidas = {};                         // como antes: al terminar la revisión, la lista sale sin marcas
+                pintarRevisarUna();
                 await cargarPanel();
                 if (E.vista === "empresa") cargarEmpresa();
             }
@@ -219,24 +247,114 @@
     }
 
     // ------------------------------------------------------------------ por empresa
+    // 4-dic-2026 (pase 49 D1): ya no hay lista propia (repetía la empresa de la barra): «Cambiar empresa ▾» en la fila del título
+    // (comun/cambiar-empresa.js), solo para este trabajo; si no es la de la barra, barra.js pone la franja «Trabajando con…»
     function pintarSelectorEmpresa() {
-        $("empresa").innerHTML = E.panel.empresas.map(function (e) {
-            var marcas = (e.pendientes ? " · " + e.pendientes + " pendiente(s)" : "") + (e.nuevos ? " · " + e.nuevos + " nuevo(s)" : "");
-            return '<option value="' + esc(e.rfc) + '"' + (e.rfc === E.rfc ? " selected" : "") + ">" + esc((e.alias || e.rfc) + " — " + e.rfc + marcas) + "</option>";
-        }).join("");
+        if (!E.sel || !E.rfc) return;
+        var e = E.panel.empresas.filter(function (x) { return x.rfc === E.rfc; })[0] || {};
+        E.sel.poner(E.rfc, e.alias || E.rfc);
     }
 
     async function cargarEmpresa() {
         if (!E.rfc) { $("contenido").innerHTML = '<p class="bz-vacio">Agrega empresas en Mis clientes.</p>'; return; }
-        $("empresa").value = E.rfc;
-        try { E.detalle = await api("/api/buzon/empresas/" + encodeURIComponent(E.rfc)); } catch (e) { aviso(esc(e.message), "error"); return; }
+        pintarSelectorEmpresa();
+        // (revisión del pase 49 D1) si mientras contesta se cambió de empresa, lo que llegue tarde no pinta otra empresa debajo de
+        // la franja (ni deja sus folios para la que está a la vista)
+        var pedida = E.rfc, detalle;
+        // 7-dic-2026 (revisión de Fable, pase 49 D1): mientras contesta (o si falla), lo de la empresa anterior no se queda a la
+        // vista debajo del nombre de la nueva (sus comunicados y notificaciones, con sus botones)
+        if (E.detalle && E.detalle.empresa && E.detalle.empresa.rfc !== pedida) {
+            $("pestanas").innerHTML = ""; $("tabla-bz").hidden = true; $("empresa-estado").innerHTML = "";
+            $("contenido").innerHTML = '<p class="bz-vacio">Cargando…</p>';
+        }
+        try { detalle = await api("/api/buzon/empresas/" + encodeURIComponent(pedida)); }
+        catch (e) { if (pedida === E.rfc) { aviso(esc(e.message), "error"); if ($("contenido").textContent === "Cargando…") $("contenido").innerHTML = '<p class="bz-vacio">No se pudo cargar esta empresa.</p>'; } return; }
+        if (pedida !== E.rfc || E.vista !== "empresa") return;
+        E.detalle = detalle;
         var e = E.detalle.empresa || {};
         $("empresa-estado").innerHTML = estadoRevision(e);
-        $("btn-revisar-una").disabled = !e.efirma || !!E.trabajo;
-        // 22-nov-2026 (barrido de botones): deshabilitado, dice por qué
-        $("btn-revisar-una").title = !e.efirma ? "Primero guarda la e.firma de esta empresa en Clientes" : (E.trabajo ? "Ya hay una revisión en curso" : "");
+        // 3-dic-2026 (pase 48 I): sin e.firma guardada, Contraseña (sin error); todas las del Buzón están dadas de alta. Solo al
+        // cambiar de empresa: al terminar una revisión no se le cambia lo que escogió
+        if (E.acceso && E.accesoRfc !== E.rfc) { E.accesoRfc = E.rfc; E.acceso.empresa({ rfc: E.rfc, efirma: !!e.efirma, alta: true }); }   // (M2) por empresa
+        pintarRevisarUna();
         pintarPestanas();
         pintarSeccion();
+        respaldoBuzon();
+    }
+
+    // «Revisar ahora» de la empresa: con la e.firma guardada o con la contraseña (pide captcha), según el selector
+    function pintarRevisarUna() {
+        var b = $("btn-revisar-una"), e = (E.detalle && E.detalle.empresa) || {};
+        if (conCiec()) {
+            b.disabled = !!E.ciecJob;
+            b.title = E.ciecJob ? "Ya hay una revisión con contraseña en curso" : "Con la contraseña del SAT: pide captcha. Solo se lee; nada se abre.";
+            return;
+        }
+        b.disabled = !e.efirma || !!E.trabajo;
+        // 22-nov-2026 (barrido de botones): deshabilitado, dice por qué
+        b.title = !e.efirma ? "Primero guarda la e.firma de esta empresa en Clientes" : (E.trabajo ? "Ya hay una revisión en curso" : "");
+    }
+
+    // 2-dic-2026 (pase 48 D): CIEC de respaldo si la e.firma falla (el backend dice si se ofrece). 3-dic-2026 (pase 48 I): solo
+    // con e.firma elegida; «Usar contraseña» cambia el selector a Contraseña y abre la misma ventana que «Revisar ahora»
+    function respaldoBuzon() {
+        var caja = $("buzon-respaldo");
+        if (!window.FcConContrasena || !E.rfc || E.vista !== "empresa" || conCiec()) { caja.hidden = true; return; }
+        var e = (E.detalle && E.detalle.empresa) || {};
+        FcConContrasena.respaldo(caja, { rfc: E.rfc, tramite: "buzon", texto: e.estado === "error" ? e.mensaje : "",
+            abrir: function (info) { if (E.acceso) E.acceso.poner("ciec"); revisarCiec(info); } }).then(function () { if (conCiec()) caja.hidden = true; });
+    }
+
+    // ------------------------------------------------------------------ 2-dic-2026 (pase 48 D): con contraseña
+    async function ciecGuardada(rfc) {
+        try {
+            var r = await fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/efirma-estado", { credentials: "include" });
+            return r.ok ? !!(await r.json()).ciec_guardada : false;
+        } catch (e) { return false; }
+    }
+
+    async function revisarCiec(info) {
+        if (!E.rfc || !window.FcConContrasena) return;
+        var rfc = E.rfc, emp = (E.panel.empresas.filter(function (x) { return x.rfc === rfc; })[0]) || {};
+        var guardada = info ? !!info.ciec_guardada : await ciecGuardada(rfc);
+        FcConContrasena.abrir({
+            rfc: rfc, nombre: emp.alias || rfc, que: "Buzón: solo leer", guardada: guardada,
+            nota: "El SAT pide un captcha. Se lee el Buzón y se bajan los PDF de las ya notificadas; ninguna se abre.",
+            enviar: async function (ciec) {
+                var r = await FcConContrasena.pedir("/api/buzon/revisar-ciec", { rfcs: [rfc], ciec: ciec });
+                return (r.trabajos || []).map(function (t) { return t.job_id; });
+            },
+            alEmpezar: function (jobs) {
+                aviso("Revisando el Buzón de " + esc(emp.alias || rfc) + " con la contraseña. Escribe el captcha cuando aparezca.", "ok");
+                E.ciecJob = jobs[0] || null;
+                pintarRevisarUna();
+                vigilarCiec(jobs[0], rfc, emp.alias || rfc);
+            }
+        });
+    }
+
+    // 7-dic-2026 (revisión de Fable del pase 48): el resultado dice de qué empresa es (nombre): si la persona cambió de empresa
+    // mientras corría, «Con contraseña. Sin notificaciones…» o «El SAT marcó contraseña incorrecta…» salían sin decir de cuál
+    function vigilarCiec(jobId, rfc, nombre) {
+        if (!jobId) return;
+        var dicho = "", de = esc(nombre || rfc) + ": ";
+        var reloj = setInterval(async function () {
+            try {
+                var t = await api("/api/trabajos/" + encodeURIComponent(jobId));
+                if (t.estado === "procesando") {
+                    // 2-dic-2026 (pase 48 H, el dueño: «no se rechazan, se ponen en fila»): si espera a otro trámite con
+                    // contraseña de la misma persona, se dice (el texto del backend: core/fila.EN_FILA)
+                    if (/^En fila/.test(t.progreso || "") && dicho !== t.progreso) { dicho = t.progreso; aviso(esc(t.progreso), "ok"); }
+                    return;
+                }
+                clearInterval(reloj);
+                E.ciecJob = null; pintarRevisarUna();
+                if (t.estado === "completado") aviso(de + esc(t.progreso || "Listo."), "ok");
+                else if (t.estado !== "cancelado") { E.avisoCiec = true; aviso(de + esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error"); }
+                await cargarPanel();
+                if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
+            } catch (e) { clearInterval(reloj); E.ciecJob = null; pintarRevisarUna(); }
+        }, 3000);
     }
 
     // El SAT a veces manda dos comunicados iguales de la misma solicitud: se juntan por folio(s) y plazo
@@ -255,7 +373,8 @@
         var c = E.detalle.comunicados, n = E.detalle.notificaciones, h = E.detalle.hoy;
         return {
             comunicados: c.filter(function (x) { return !x.archivado && !x.visto; }).length,
-            cancelaciones: solicitudes().filter(function (x) { return (x.datos.limite || "") >= h; }).length,
+            // 4-dic-2026 (pase 49 Y1): la ya cancelada en el SAT no cuenta como por responder
+            cancelaciones: solicitudes().filter(function (x) { return (x.datos.limite || "") >= h && !x.datos.cancelada; }).length,
             notificaciones: n.filter(function (x) { return x.estado === "pendiente"; }).length,
             notificaciones_nuevas: n.filter(function (x) { return x.estado === "notificado" && !x.visto; }).length,
             archivados: c.filter(function (x) { return x.archivado; }).length
@@ -427,32 +546,47 @@
         return "";
     }
 
+    // 4-dic-2026 (pase 49 Y1, el dueño): si el CFDI ya está cancelado en el SAT (se atendió fuera de Fiscontable o venció el
+    // plazo), la solicitud sale «Cancelado» con la forma y el motivo (si el comunicado lo trae), no como pendiente. «Quedó en la
+    // bitácora» y su botón solo si de verdad tiene su renglón (datos.en_bitacora; no la de hace más de 30 días)
+    function textoCancelada(d) {
+        return (d.forma || "Cancelada en el SAT") + (d.motivo ? " · motivo " + d.motivo : "");
+    }
+
     function tarjetaCancelacion(c, dentro) {
-        var d = c.datos || {}, h = E.detalle.hoy, vencida = d.limite && d.limite < h;
-        var urg = !vencida && d.limite && (new Date(d.limite) - new Date(h)) / 864e5 <= 1;
+        var d = c.datos || {}, h = E.detalle.hoy, cancelada = !!d.cancelada, vencida = !cancelada && d.limite && d.limite < h;
+        var urg = !cancelada && !vencida && d.limite && (new Date(d.limite) - new Date(h)) / 864e5 <= 1;
         var cfdis = (d.cfdi || (d.uuids || []).map(function (u) { return { uuid: u }; })).map(function (x) {
             var info = x.en_biblioteca ? "En tu biblioteca: <b>$" + m(x.total) + "</b>" + (x.moneda && x.moneda !== "MXN" ? " " + esc(x.moneda) : "") + " · " + esc(fechaLocal(x.fecha)) +
+                (x.estado_sat === "Cancelado" && !cancelada ? " · <b>Cancelado</b>" : "") +
                 ' · <a class="bz-liga" target="_blank" rel="noopener" href="/herramientas/xml/detalle/?rfc=' + encodeURIComponent(E.rfc) + "&uuid=" + encodeURIComponent(x.uuid) + '">Ver CFDI</a>'
                 : '<span class="bz-tenue">No está en tu biblioteca de XML</span>';
             return '<li><code>' + esc(x.uuid) + "</code><br><small>" + info + "</small></li>";
         }).join("");
-        return '<div class="bz-cancel' + (vencida ? " bz-cancel--vencida" : urg ? " bz-cancel--urgente" : "") + (dentro ? " bz-cancel--dentro" : "") + '">' +
+        var plazo = cancelada ? '<span class="bz-sello bz-sello--gris">Cancelado</span>' :
+            d.limite ? (vencida ? "Plazo vencido el " + esc(diaSemana(d.limite)) : "Responde a más tardar el <b>" + esc(diaSemana(d.limite)) + "</b>") : "";
+        var pie = cancelada ? (historialCancel({ despues: d.despues }) || '<p class="bz-historial bz-historial--ok">✓ Ya está cancelada en el SAT: ' + esc(textoCancelada(d)) + "." + (d.en_bitacora ? " Quedó en la bitácora de Cancelaciones." : "") + "</p>") :
+            historialCancel(d) + '<p class="bz-nota">Acepta o rechaza en el <a class="bz-liga" target="_blank" rel="noopener" href="' + URL_CANCELACION_SAT + '">portal de facturas del SAT</a> (Cancelación → solicitudes recibidas). Plazo: 3 días hábiles desde que la recibiste.</p>';
+        return '<div class="bz-cancel' + (cancelada ? " bz-cancel--cancelada" : vencida ? " bz-cancel--vencida" : urg ? " bz-cancel--urgente" : "") + (dentro ? " bz-cancel--dentro" : "") + '">' +
             '<div class="bz-cancel__cabeza"><div><b>' + esc(d.emisor || "Emisor sin nombre") + "</b> pide cancelar " + ((d.uuids || []).length === 1 ? "una factura" : (d.uuids || []).length + " facturas") +
             '<br><small>Recibida el ' + esc(fechaLocal(c.fecha)) + (c.avisos > 1 ? " · el SAT te avisó " + c.avisos + " veces (es la misma solicitud)" : "") + "</small></div>" +
-            '<div class="bz-cancel__plazo">' + (d.limite ? (vencida ? "Plazo vencido el " + esc(diaSemana(d.limite)) : "Responde a más tardar el <b>" + esc(diaSemana(d.limite)) + "</b>") : "") + "</div></div>" +
-            (cfdis ? '<ul class="bz-uuids">' + cfdis + "</ul>" : "") + historialCancel(d) +
-            '<p class="bz-nota">Acepta o rechaza en el <a class="bz-liga" target="_blank" rel="noopener" href="' + URL_CANCELACION_SAT + '">portal de facturas del SAT</a> (Cancelación → solicitudes recibidas). Plazo: 3 días hábiles desde que la recibiste.</p></div>';
+            '<div class="bz-cancel__plazo">' + plazo + "</div></div>" +
+            (cfdis ? '<ul class="bz-uuids">' + cfdis + "</ul>" : "") + pie + "</div>";
     }
 
     function cancelaciones() {
         var lista = solicitudes();
         if (!lista.length) return '<p class="bz-vacio">No hay solicitudes de cancelación.</p>';
-        var h = E.detalle.hoy;
-        lista.sort(function (a, b) { var va = (a.datos.limite || "") < h, vb = (b.datos.limite || "") < h; return va - vb || (a.datos.limite || "").localeCompare(b.datos.limite || ""); });
+        var h = E.detalle.hoy, base = "/herramientas/xml/cancelaciones.html?rfc=" + encodeURIComponent(E.rfc || "");
+        // las por responder primero; luego las de plazo vencido y al final las ya canceladas en el SAT
+        var orden = function (x) { return x.datos.cancelada ? 2 : (x.datos.limite || "") < h ? 1 : 0; };
+        lista.sort(function (a, b) { return orden(a) - orden(b) || (a.datos.limite || "").localeCompare(b.datos.limite || ""); });
         return lista.map(function (c) {
-            return tarjetaCancelacion(c, false).replace("</div></div>", "</div></div>") +
-                '<div class="bz-acciones bz-acciones--cancel">' + (E.puedeCancelar ? '<a class="bz-btn bz-btn--si" href="/herramientas/xml/cancelaciones.html?rfc=' + encodeURIComponent(E.rfc || "") + '&vista=recibidas">Aceptar o rechazar en Cancelaciones →</a>' : "") +
-                '<button type="button" class="bz-btn" data-archivar="' + c.ids.join(",") + '" data-valor="1">Ya la respondí · archivar</button></div>';
+            var cancelada = !!c.datos.cancelada;
+            return tarjetaCancelacion(c, false) +
+                '<div class="bz-acciones bz-acciones--cancel">' + (E.puedeCancelar ? (cancelada ? (c.datos.en_bitacora ? '<a class="bz-btn" href="' + base + '&vista=historial">Ver en la bitácora →</a>' : "")
+                    : '<a class="bz-btn bz-btn--si" href="' + base + '&vista=recibidas">Aceptar o rechazar en Cancelaciones →</a>') : "") +
+                '<button type="button" class="bz-btn" data-archivar="' + c.ids.join(",") + '" data-valor="1">' + (cancelada ? "Archivar" : "Ya la respondí · archivar") + "</button></div>";
         }).join("");
     }
 
@@ -551,6 +685,8 @@
 
     // ------------------------------------------------------------------ abrir una notificación pendiente
     function pedirApertura(id) {
+        // 7-dic-2026 (revisión de Fable): solo una notificación de la empresa que está a la vista
+        if (!E.detalle || (E.detalle.empresa || {}).rfc !== E.rfc) return;
         var x = E.detalle.notificaciones.filter(function (n) { return n.id === id; })[0];
         if (!x) return;
         E.porAbrir = x;
@@ -592,11 +728,14 @@
     // ------------------------------------------------------------------ eventos
     document.addEventListener("DOMContentLoaded", function () {
         document.querySelectorAll("[data-vista]").forEach(function (b) { b.addEventListener("click", function () { verVista(b.dataset.vista); }); });
-        $("buscar").addEventListener("input", pintarEmpresas);
+        if (window.FcBuscarEmpresas) E.bus = FcBuscarEmpresas.poner($("empresas"), { entrada: $("buscar"), filas: "tr[data-rfc]", casillas: ".bz-elegir", todas: $("todas") });
         $("solo-atender").addEventListener("change", pintarEmpresas);
-        $("todas").addEventListener("change", function () {
+        $("todas").addEventListener("change", function () {              // (pase 49) solo las que se ven con la búsqueda
             var v = this.checked;
-            document.querySelectorAll(".bz-elegir:not(:disabled)").forEach(function (c) { c.checked = v; });
+            document.querySelectorAll(".bz-elegir:not(:disabled)").forEach(function (c) {
+                if (window.FcBuscarEmpresas && FcBuscarEmpresas.fuera(c)) return;
+                c.checked = v; if (v) E.elegidas[c.value] = 1; else delete E.elegidas[c.value];
+            });
             actualizarBotonRevisar();
         });
         $("frecuencia").addEventListener("change", async function () {
@@ -604,7 +743,7 @@
             catch (e) { aviso(esc(e.message), "error"); }
         });
         $("tabla-empresas").addEventListener("change", async function (e) {
-            if (e.target.classList.contains("bz-elegir")) { actualizarBotonRevisar(); return; }
+            if (e.target.classList.contains("bz-elegir")) { if (e.target.checked) E.elegidas[e.target.value] = 1; else delete E.elegidas[e.target.value]; actualizarBotonRevisar(); return; }
             var rfc = e.target.dataset.activo, sw = e.target;
             if (!rfc) return;
             if (!sw.checked) {
@@ -642,19 +781,43 @@
             var bloqueado = e.target.closest(".bz-switch[title]");
             if (bloqueado && bloqueado.querySelector("input:disabled") && Fiscontable.avisar) { Fiscontable.avisar(bloqueado.title); return; }
             var b = e.target.closest("[data-abrir]");
-            if (b) { E.rfc = b.dataset.abrir; E.seccion = "comunicados"; E.abierto = null; verVista("empresa"); }
+            if (b) { if (b.dataset.abrir !== E.rfc) soltarProgreso(); E.rfc = b.dataset.abrir; E.seccion = "comunicados"; E.abierto = null; verVista("empresa"); }
         });
         $("btn-revisar").addEventListener("click", function () { revisar(elegidas()); });
-        $("btn-revisar-una").addEventListener("click", function () { if (E.rfc) revisar([E.rfc]); });
+        // 3-dic-2026 (pase 48 I): con lo elegido en «Contraseña | e.firma»
+        if (E.acceso) $("buzon-acceso").replaceWith(E.acceso.el);
+        $("btn-revisar-una").addEventListener("click", function () {
+            if (!E.rfc) return;
+            if (E.acceso) E.acceso.usado();             // 3-dic-2026 (pase 48 M2): esa empresa recuerda con qué se revisó
+            if (conCiec()) revisarCiec(null); else revisar([E.rfc]);
+        });
         $("progreso").addEventListener("click", function (e) { if (e.target.id === "ver-descargas" && Fiscontable.abrirDescargas) Fiscontable.abrirDescargas(); });
         $("diagnosticos").addEventListener("click", function (e) { var b = e.target.closest("[data-diag]"); if (b) bajarDiagnostico(b.dataset.diag); });
-        $("empresa").addEventListener("change", function () {
-            E.rfc = this.value; E.abierto = null;
-            try { Fiscontable.elegirEmpresa(E.rfc); } catch (e) { /* */ }
-            verVista("empresa");
+        // 3-dic-2026 (el dueño, en pruebas: cambió de empresa y seguía «Revisión terminada… Port And Destinations Listo»): el
+        // resultado de una revisión YA TERMINADA se quita al cambiar de empresa (selector de aquí, barra de arriba y «Abrir» de la
+        // tabla); mientras una sigue en curso, se queda a la vista
+        // 7-dic-2026 (revisión de Fable): igual el motivo en rojo de una revisión CON CONTRASEÑA que ya terminó mal (E.avisoCiec)
+        function soltarProgreso() {
+            if (!E.trabajo) $("progreso").hidden = true;
+            if (E.avisoCiec) { E.avisoCiec = false; aviso(""); }
+        }
+        if (window.FcEmpresa) E.sel = FcEmpresa.enlace({
+            lugar: $("buzon-empresa"),
+            // (revisión D1) con lo pendiente y lo nuevo de cada una, como decía la lista de antes
+            lista: async function () { return ((E.panel && E.panel.empresas) || []).map(function (x) {
+                return { rfc: x.rfc, alias: x.alias || x.rfc, nota: [x.pendientes ? x.pendientes + " pendiente(s)" : "", x.nuevos ? x.nuevos + " nuevo(s)" : ""].filter(Boolean).join(" · ") };
+            }); },
+            alElegir: function (c) {
+                if (!c || !c.rfc || c.rfc === E.rfc) return;
+                soltarProgreso();
+                E.rfc = c.rfc; E.abierto = null; E.seccion = "comunicados";
+                verVista("empresa");
+            }
         });
+        cabezaVista(E.vista);            // (sin verVista: no se toca el #empresa=… de la dirección antes de arrancar)
         window.addEventListener("fiscontable:empresa", function (ev) {
             if (ev.detail && ev.detail.rfc && ev.detail.rfc !== E.rfc && E.panel && E.panel.empresas.some(function (x) { return x.rfc === ev.detail.rfc; })) {
+                soltarProgreso();
                 E.rfc = ev.detail.rfc; if (E.vista === "empresa") cargarEmpresa();
             }
         });

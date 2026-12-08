@@ -507,7 +507,9 @@
             return b || '<span class="cf-texto">' + esc(contacto.texto || "Contacta al administrador.") + "</span>";
         };
         var html = '<div class="cf-tarjeta"><dl class="cf-datos"><dt>Plan</dt><dd>' + esc(pc ? pc.nombre : (perfil.plan_nombre || perfil.rol || "—")) + "</dd>" +
-            (pc ? "<dt>Empresas</dt><dd>" + pc.empresas_usadas + " de " + pc.empresas + (pc.ambito === "despacho" ? " <small>(entre todo el despacho)</small>" : "") + "</dd>" +
+            // 2-dic-2026 (pase 48): con RFC extra del despacho, «50 de 63» y abajo de dónde sale («50 del plan + 13 extra»)
+            (pc ? "<dt>Empresas</dt><dd>" + pc.empresas_usadas + " de " + pc.empresas + (pc.ambito === "despacho" ? " <small>(entre todo el despacho)</small>" : "") +
+                (Number(pc.rfc_extra) > 0 ? "<br><small>" + esc(String(pc.empresas_plan)) + " del plan + " + esc(String(pc.rfc_extra)) + " extra</small>" : "") + "</dd>" +
                 (Number(pc.timbres) > 0 ? "<dt>" + (pc.timbres_periodo === "anio" ? "Timbres incluidos al año" : "Timbres al mes") + "</dt><dd>" + pc.timbres + "</dd>" : "") : "") +
             "<dt>Vigencia</dt><dd>" + esc(vence) + "</dd><dt>Módulos</dt><dd>" + esc(String((perfil.modulos_permitidos || []).length)) + " activos</dd></dl>" +
             // 24-nov-2026 (auditoría contradicciones-7): los créditos solo sirven para Documentos. A quien no lo tiene (Pro,
@@ -1016,6 +1018,7 @@
                 (filas.length ? filas.join("") : '<tr><td colspan="5">Guarda la e.firma de tus empresas en Clientes y aquí salen programadas.</td></tr>') + "</tbody></table></div>" +
                 '<p class="cf-msj"></p>';
             var chk = c.querySelector("#cf-prog-nuevas");
+            buscadorTabla(c, "cf-programado", { filas: "tr[data-rfc]" });
             if (soloConsulta()) soloTitular(c.querySelectorAll(":scope > .cf-tarjeta"), soloConsulta());
             else if (chk && nv && nv.puede_cambiar === false) soloTitular([chk.closest(".cf-tarjeta")], nv.motivo);
             if (chk) chk.addEventListener("change", async function () {
@@ -1037,6 +1040,15 @@
                 finally { el.disabled = false; }
             };
         } catch (e) { c.innerHTML = '<div class="cf-tarjeta"><p class="cf-msj cf-msj--mal">' + esc(e.message) + "</p></div>"; }
+    }
+
+    /* 4-dic-2026 (pase 49, el dueño: «cuando haya una lista de empresas… un buscador por nombre o RFC»): el buscador común
+       (assets/js/comun/buscar-empresas.js) sobre una tabla de empresas de esta página; «clave» recuerda lo escrito si la tabla se
+       vuelve a pintar (al encender o apagar una empresa) */
+    function buscadorTabla(c, clave, extra) {
+        var t = c.querySelector(".cf-tarjeta--tabla");
+        if (!window.FcBuscarEmpresas || !t) return null;
+        return FcBuscarEmpresas.poner(t.querySelector("tbody"), Object.assign({ filas: "tr", antes: t, clave: clave }, extra || {}));
     }
 
     /* ---------- Lo automático (15-nov): XML y retenciones, Buzón y lo programado en una sola sección ---------- */
@@ -1125,6 +1137,7 @@
                         "<td>" + (x.aprendidas || "—") + "</td>" +
                         '<td><a class="cf-btn cf-btn--chico" href="/herramientas/xml/fiscal.html?rfc=' + encodeURIComponent(x.rfc) + '&config=1">Ver y cambiar</a></td></tr>';
                 }).join("") : '<tr><td colspan="6">Registra tus empresas en Clientes.</td></tr>') + "</tbody></table></div>";
+            buscadorTabla(c, "cf-impuestos");
         } catch (e) { c.innerHTML = '<div class="cf-tarjeta"><p class="cf-msj cf-msj--mal">' + esc(e.message) + "</p></div>"; }
     }
 
@@ -1220,6 +1233,8 @@
                     '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-sel-ahora title="Pedir ahora al SAT el periodo programado de cada una">Descargar ahora</button>' +
                     '<button type="button" class="cf-auto__sel-quitar" data-sel-quitar aria-label="Quitar las marcas" title="Quitar las marcas">✕</button></div>' : "") + "</div>";
             var tabla = c.querySelector(".cf-auto__tabla"), fb = c.querySelector("#cf-buzon-frec");
+            // (pase 49) el buscador común; «Marcar todas» (encabezado) marca solo las que se ven; las marcadas ocultas siguen
+            var bus = buscadorTabla(c, "cf-xml", { filas: "tr[data-rfc]", casillas: "[data-marcar]", todas: c.querySelector("[data-marcar-todas]") });
             // RFC → {fila, guardado: lo último que aceptó el servidor, reloj: la espera, enVuelo: la promesa del guardado en camino,
             //        enviado: lo que lleva, otra: hay que mandar otro al terminar, ultimo: el control que se movió, fallo: no se guardó}
             var deFila = {};
@@ -1317,7 +1332,7 @@
             pintarXmlAuto._vaciar = vaciar;
             tabla.addEventListener("change", function (ev) {
                 var el = ev.target, fila = el.closest("tr[data-rfc]");
-                if (!fila) { if (el.matches("[data-marcar-todas]")) marcarTodas(el.checked); return; }
+                if (!fila) { if (el.matches("[data-marcar-todas]")) marcarTodas(el.checked, true); return; }
                 if (el.matches("[data-marcar]")) { pintarMarcadas(); return; }
                 if (!el.matches("[data-c]")) return;
                 var st = deFila[fila.dataset.rfc];
@@ -1374,14 +1389,18 @@
             var sel = c.querySelector(".cf-auto__sel"), todas = c.querySelector("[data-marcar-todas]"), pidiendo = false;
             var casillas = function () { return [].slice.call(tabla.querySelectorAll("[data-marcar]:not(:disabled)")); };
             var marcadas = function () { return casillas().filter(function (x) { return x.checked; }); };
+            var seVe = function (x) { return !window.FcBuscarEmpresas || !FcBuscarEmpresas.fuera(x); };
             function pintarMarcadas() {
                 if (!sel) return;
-                var n = marcadas().length, total = casillas().length;
+                var n = marcadas().length, vis = casillas().filter(seVe), nv = vis.filter(function (x) { return x.checked; }).length;
                 sel.hidden = !n;
                 sel.querySelector("[data-sel-texto]").textContent = n === 1 ? "1 empresa" : n + " empresas";
-                if (todas) { todas.checked = n > 0 && n === total; todas.indeterminate = n > 0 && n < total; }
+                // la del encabezado habla de las que se ven (con la búsqueda, solo esas); con el buscador común, la pinta él
+                if (bus) bus.aplicar();
+                else if (todas) { todas.checked = nv > 0 && nv === vis.length; todas.indeterminate = nv > 0 && nv < vis.length; }
             }
-            function marcarTodas(si) { if (pidiendo) return; casillas().forEach(function (x) { x.checked = si; }); pintarMarcadas(); }
+            // soloVistas: la del encabezado (con la búsqueda, solo las que se ven); «✕» quita todas las marcas
+            function marcarTodas(si, soloVistas) { if (pidiendo) return; casillas().forEach(function (x) { if (!soloVistas || seVe(x)) x.checked = si; }); pintarMarcadas(); }
             if (sel) {
                 sel.querySelector("[data-sel-quitar]").addEventListener("click", function () { marcarTodas(false); });
                 sel.querySelector("[data-sel-ahora]").addEventListener("click", async function (ev) {

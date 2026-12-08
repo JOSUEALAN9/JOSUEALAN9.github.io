@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Voucheo | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612082000">
     <style>
         .vo-rejilla { display: grid; gap: var(--e-4); grid-template-columns: minmax(0, 1fr); margin-bottom: var(--e-5); }
         @media (min-width: 980px) { .vo-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
@@ -27,11 +27,13 @@
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="app-header" data-modulo="voucheo" data-titulo="Voucheo" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
 <main class="flex-grow mod-pagina">
-    <div class="mod-cabeza"><h1>Voucheo</h1></div>
+    <!-- 4-dic-2026 (pase 49 D1, opción A del tema 1): la empresa es la de la barra; «Cambiar empresa ▾» en la fila del título (antes,
+         una lista propia dentro de la caja de abajo, que repetía la empresa de la barra). El año se queda en su caja. -->
+    <div class="mod-cabeza fc-cabeza"><h1>Voucheo</h1><span id="vo-cambiar"></span></div>
 
     <div id="vo-cuerpo" hidden>
         <!-- Cada empresa tiene su papel de trabajo por año: se guarda aquí y cada acuse nuevo se carga encima -->
@@ -45,7 +47,7 @@
                 <h2 id="vo-t2">Con lo guardado en Impuestos estatales</h2>
                 <p data-globo-en="#vo-t2" data-globo-nombre="Qué carga">Carga en el papel los acuses que ya están guardados en Impuestos estatales para esa empresa y año.</p>
                 <div class="vo-fila">
-                    <select id="vo-empresa" class="ui-select" aria-label="Empresa"></select>
+                    <input type="hidden" id="vo-empresa">
                     <select id="vo-anio" class="ui-select" aria-label="Año"></select>
                     <button type="button" id="vo-estatales" class="ui-btn ui-btn--secundario">Actualizar</button>
                 </div>
@@ -65,8 +67,9 @@
     </div>
 </main>
 
-<script src="/assets/js/comun/tabla.js?v=202612012104"></script>
-<script src="/assets/js/comun/zona-archivos.js?v=202612012104"></script>
-<script src="/herramientas/voucheo/voucheo.js?v=202612012104"></script>
+<script src="/assets/js/comun/tabla.js?v=202612082000"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612082000"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612082000"></script>
+<script src="/herramientas/voucheo/voucheo.js?v=202612082000"></script>
 </body>
 </html>

@@ -8,6 +8,11 @@
  *
  * Son pocos CFDI: se piden todos una vez y el periodo, las pestañas y la
  * búsqueda se aplican aquí.
+ *
+ * 2-dic-2026 (pase 48 G, el dueño: «que me las agrupe por proveedor, y su total por cada proveedor»): abre en «Por
+ * proveedor» (un renglón por proveedor o cliente con Subtotal, IVA y Total en pesos; al picarlo se despliegan sus CFDI) y
+ * se cambia a «Por CFDI» (la tabla de antes, con Subtotal e IVA). Los importes en pesos y si un CFDI suma los manda el
+ * servidor con la regla de la hoja «Hallazgos» del Excel (modulos/listas_sat/excel.py); aquí solo se suman.
  */
 (function () {
     "use strict";
@@ -22,7 +27,8 @@
         empresa: null, periodoGeneral: null, contribuyentes: [], rfc: null, datos: null,
         P: null, porDia: {}, cargado: null,
         pestana: "", rol: "", informativos: false,
-        filas: [], seleccion: new Set()
+        filas: [], seleccion: new Set(),
+        vista: "proveedor", abiertos: new Set()         // (pase 48 G) siempre abre «Por proveedor»; abiertos: los proveedores desplegados
     };
 
     async function api(ruta, opciones) {
@@ -126,7 +132,7 @@
 
     async function abrirEmpresa(rfc) {
         E.rfc = rfc || null;
-        E.datos = vacio(); E.cargado = null; limpiarSel(); E.pestana = ""; if (t) t.limpiar();
+        E.datos = vacio(); E.cargado = null; limpiarSel(); E.pestana = ""; E.abiertos.clear(); if (t) { t.limpiar(); tp.limpiar(); }
         pintarEncabezado();
         var c = rfc && E.contribuyentes.find(function (x) { return x.rfc === rfc; });
         if (!c) { mostrarVacio(); return; }
@@ -206,12 +212,17 @@
     function pintarTodo() { pintarPestanas(); aplicar(); }
 
     // ------------------------------------------------------------ pestañas
+    // (pase 48 G) en «Por proveedor» los números cuentan proveedores o clientes; en «Por CFDI», CFDI
+    function cuantos(lista) {
+        if (E.vista !== "proveedor") return lista.length;
+        return new Set(lista.map(function (f) { return f.rol + "|" + f.rfc; })).size;
+    }
     function pintarPestanas() {
         var enP = E.datos.cfdi.filter(function (f) { return enPeriodo(f) && base(f); });
         var grupos = E.datos.grupos;
-        var lista = [["", "General", enP.length]];
+        var lista = [["", "General", cuantos(enP)]];
         Object.keys(grupos).forEach(function (g) {
-            var n = enP.filter(function (f) { return dePestana(f, g); }).length;
+            var n = cuantos(enP.filter(function (f) { return dePestana(f, g); }));
             if (n) lista.push([g, grupos[g], n]);                 // si no hay, la pestaña no aparece
         });
         if (!lista.some(function (p) { return p[0] === E.pestana; })) E.pestana = "";
@@ -219,9 +230,14 @@
             return '<button type="button" role="tab" class="pestana' + (E.pestana === p[0] ? " pestana--activa" : "") + (p[0] ? " ls-pestana--lista" : "") +
                 '" data-pestana="' + p[0] + '" aria-selected="' + (E.pestana === p[0]) + '">' + esc(p[1]) + '<span class="xml-cuenta">' + p[2] + "</span></button>";
         }).join("");
-        var nR = enP.filter(function (f) { return f.rol === "recibido"; }).length;
-        $("roles").innerHTML = '<div class="ctx-segmento" role="group" aria-label="Proveedores o clientes">' +
-            [["", "Todos", enP.length], ["recibido", "Recibidos · proveedores", nR], ["emitido", "Emitidos · clientes", enP.length - nR]].map(function (r) {
+        var nR = cuantos(enP.filter(function (f) { return f.rol === "recibido"; })), nE = cuantos(enP.filter(function (f) { return f.rol === "emitido"; }));
+        // (pase 48 G) cómo se ve: por proveedor o por CFDI (el mismo control que Emitidos/Recibidos, en la misma fila)
+        $("roles").innerHTML = '<div class="ctx-segmento" role="group" aria-label="Cómo se ve">' +
+            [["proveedor", "Por proveedor"], ["cfdi", "Por CFDI"]].map(function (v) {
+                return '<button type="button" aria-pressed="' + (E.vista === v[0]) + '" data-vista="' + v[0] + '">' + v[1] + "</button>";
+            }).join("") + "</div>" +
+            '<div class="ctx-segmento" role="group" aria-label="Proveedores o clientes">' +
+            [["", "Todos", nR + nE], ["recibido", "Recibidos · proveedores", nR], ["emitido", "Emitidos · clientes", nE]].map(function (r) {
             return '<button type="button" aria-pressed="' + (E.rol === r[0]) + '" data-rol="' + r[0] + '">' + r[1] + ' <span class="xml-cuenta">' + r[2] + "</span></button>";
         }).join("") + '</div><label class="ls-informativos" title="69-B desvirtuados y sentencias favorables: no son riesgo, pero puedes verlos">' +
             '<input type="checkbox" id="chk-informativos"' + (E.informativos ? " checked" : "") + "> Incluir desvirtuados</label>";
@@ -235,6 +251,8 @@
         { clave: "serie_folio", etiqueta: "Serie-Folio", tipo: "texto" },
         { clave: "rfc", etiqueta: "RFC contraparte", tipo: "texto" },
         { clave: "nombre", etiqueta: "Nombre", tipo: "texto" },
+        { clave: "subtotal", etiqueta: "Subtotal", tipo: "moneda" },          // (pase 48 G)
+        { clave: "iva", etiqueta: "IVA", tipo: "moneda" },
         { clave: "total", etiqueta: "Total", tipo: "moneda" },
         { clave: "moneda", etiqueta: "Moneda", tipo: "texto" },
         { clave: "estado_sat_txt", etiqueta: "Estado SAT", tipo: "texto" },
@@ -242,12 +260,30 @@
         { clave: "publicacion", etiqueta: "Publicación", tipo: "texto" },
         { clave: "uuid", etiqueta: "UUID", tipo: "uuid" }
     ];
-    var t = null;
+    // (pase 48 G) «Por proveedor»: un renglón por proveedor o cliente (y rol); al picarlo, abajo sus CFDI (filas hijas)
+    var CATALOGO_PROV = [
+        { clave: "nombre", etiqueta: "Proveedor o cliente", tipo: "texto" },
+        { clave: "rfc", etiqueta: "RFC", tipo: "texto" },
+        { clave: "er", etiqueta: "E/R", tipo: "texto" },
+        { clave: "encontrado", etiqueta: "Listas y situación", tipo: "texto" },
+        { clave: "n", etiqueta: "CFDI", tipo: "numero" },
+        { clave: "subtotal", etiqueta: "Subtotal", tipo: "moneda" },
+        { clave: "iva", etiqueta: "IVA", tipo: "moneda" },
+        { clave: "total", etiqueta: "Total", tipo: "moneda" },
+        { clave: "primera", etiqueta: "Primera", tipo: "fecha" },
+        { clave: "ultima", etiqueta: "Última", tipo: "fecha" },
+        { clave: "publicacion", etiqueta: "Publicación", tipo: "texto" }
+    ];
+    var IMPORTES = { subtotal: 1, iva: 1, total: 1 };
+    var ORDEN_GRAVEDAD = { grave: 0, alerta: 1 };          // (revisión, 2-dic-2026) = el «_orden» de excel.hallazgos
+    var t = null, tp = null;
+    function activa() { return E.vista === "proveedor" ? tp : t; }
     function crearTabla() {
+        crearTablaProveedor();
         t = FCTabla.estandar({
             contenedor: $("tabla-ls"), id: "listas", claveFila: "uuid",
             catalogo: CATALOGO,
-            predeterminadas: ["fecha", "er", "tipo_txt", "serie_folio", "rfc", "nombre", "total", "estado_sat_txt", "encontrado"],
+            predeterminadas: ["fecha", "er", "tipo_txt", "serie_folio", "rfc", "nombre", "subtotal", "iva", "total", "estado_sat_txt", "encontrado"],
             anchoClave: { er: 86, tipo_txt: 86, serie_folio: 110, rfc: 132, nombre: 240, estado_sat_txt: 104, encontrado: 300, publicacion: 180 },
             sellos: { estado_sat_txt: { "Cancelado": "rojo", "Vigente": "verde" } },
             celda: function (c, f) {
@@ -260,18 +296,116 @@
             buscar: { texto: "Buscar RFC, nombre, folio o UUID…", campos: ["rfc", "nombre", "serie_folio", "uuid"] },
             filtros: [{ clave: "tipo_txt", etiqueta: "Tipo" }, { clave: "estado_sat_txt", etiqueta: "Estado SAT" }, { clave: "nombre", etiqueta: "Nombre" }],
             vacio: { titulo: "Sin CFDI", texto: "" },
-            alFiltrar: function (vis) { E.filas = vis; pintarPie(); pintarSeleccion(); },
-            alSeleccionar: function (sel) { E.seleccion = sel; pintarSeleccion(); },
+            // (pase 48 G) el pie suma en pesos con la regla del Excel (sin cancelados ni pagos; la nota de crédito resta)
+            totalDe: function (f, clave) { return IMPORTES[clave] ? aporte(f, clave) : f[clave]; },
+            alFiltrar: function (vis) { if (E.vista !== "cfdi") return; E.filas = vis; pintarPie(); pintarSeleccion(); },
+            alSeleccionar: function (sel) { if (E.vista !== "cfdi") return; E.seleccion = sel; pintarSeleccion(); },
             alClic: function (f, lista, ev) {
                 // Clic en los sellos = dónde aparece ese RFC; en el resto de la fila, el CFDI
                 if (ev && ev.target.closest(".ls-sellos")) { verDetalleRfc(f.rfc); return; }
                 Fiscontable.verCfdi(E.rfc, f.uuid, lista.map(function (x) { return x.uuid; }));
             }
         });
-        E.seleccion = t.tabla.seleccion;
+        E.seleccion = activa().tabla.seleccion;
     }
 
-    function limpiarSel() { if (t) t.quitarSeleccion(); else E.seleccion.clear(); }
+    // Lo que suma un CFDI en pesos (0 si no suma o si es moneda extranjera sin T.C.)
+    function aporte(f, clave) { return f.suma && f.mxn ? (f.mxn[clave] || 0) : 0; }
+    function centavos(v) { return Number((v || 0).toFixed(2)); }
+
+    function crearTablaProveedor() {
+        tp = FCTabla.estandar({
+            contenedor: $("tabla-prov"), id: "listas_proveedor", claveFila: "uuid",
+            catalogo: CATALOGO_PROV,
+            // los importes antes de las listas: a 1280 se ven sin deslizar la tabla
+            predeterminadas: ["nombre", "rfc", "er", "n", "subtotal", "iva", "total", "encontrado", "primera", "ultima"],
+            anchoClave: { nombre: 230, rfc: 120, er: 86, encontrado: 260, n: 64, subtotal: 116, iva: 108, total: 116, publicacion: 180 },
+            celda: celdaProveedor,
+            claseFila: function (f) {
+                if (!f._padre) return "ls-grupo" + (E.abiertos.has(f._clave) ? " ls-grupo--abierto" : "");
+                return "ls-fila--hija" + (f.suma ? "" : " ls-fila--cancelada");
+            },
+            // el buscador y los filtros van sobre los CFDI; luego se juntan por proveedor
+            buscar: { texto: "Buscar RFC, nombre, folio o UUID…", campos: ["rfc", "nombre", "serie_folio", "uuid"] },
+            filtros: [{ clave: "tipo_txt", etiqueta: "Tipo" }, { clave: "estado_sat_txt", etiqueta: "Estado SAT" }, { clave: "nombre", etiqueta: "Nombre" }],
+            armar: agrupar,
+            vacio: { titulo: "Sin CFDI", texto: "" },
+            alFiltrar: function (vis) { if (E.vista !== "proveedor") return; E.filas = vis; pintarPie(); pintarSeleccion(); },
+            alSeleccionar: function (sel) { if (E.vista !== "proveedor") return; E.seleccion = sel; pintarSeleccion(); },
+            alClic: function (f, lista, ev) {
+                if (ev && ev.target.closest(".ls-sellos")) { if (!f._padre) verDetalleRfc(f.rfc); return; }
+                if (f._padre) {                     // un CFDI desplegado: se abre, con sus hermanos para ir de uno a otro
+                    Fiscontable.verCfdi(E.rfc, f.uuid, lista.filter(function (x) { return x._padre === f._padre; }).map(function (x) { return x.uuid; }));
+                    return;
+                }
+                if (E.abiertos.has(f._clave)) E.abiertos.delete(f._clave); else E.abiertos.add(f._clave);
+                tp.ponerDatos(tp.datos());
+            }
+        });
+    }
+
+    // Un renglón por proveedor o cliente (RFC y rol) con lo que suma en pesos lo filtrado; si está desplegado, abajo sus CFDI
+    function agrupar(vis) {
+        var por = {}, grupos = [];
+        vis.forEach(function (f) {
+            var k = f.rol + "|" + f.rfc, g = por[k];
+            if (!g) {
+                g = por[k] = { uuid: "g:" + k, _clave: k, rfc: f.rfc, nombre: f.nombre, rol: f.rol, er: f.er, cfdi: [], _hits: [],
+                               n: 0, subtotal: 0, iva: 0, total: 0, primera: "", ultima: "", _orden: 2 };
+                grupos.push(g);
+            }
+            if (!g.nombre && f.nombre) g.nombre = f.nombre;
+            // (2-dic-2026, el dueño) la columna «CFDI» cuenta solo los que suman, como el Excel: ni cancelados ni complementos
+            g.cfdi.push(f); if (f.suma) g.n++;
+            hitsDe(f).forEach(function (h) {
+                if (!g._hits.some(function (x) { return x.lista === h.lista && x.situacion === h.situacion; })) g._hits.push(h);
+                g._orden = Math.min(g._orden, ORDEN_GRAVEDAD[h.gravedad] === undefined ? 2 : ORDEN_GRAVEDAD[h.gravedad]);
+            });
+            if (f.suma) {
+                ["subtotal", "iva", "total"].forEach(function (c) { g[c] += aporte(f, c); });
+                if (f.fecha && (!g.primera || f.fecha < g.primera)) g.primera = f.fecha;
+                if (f.fecha && f.fecha > g.ultima) g.ultima = f.fecha;
+            }
+        });
+        grupos.forEach(function (g) {
+            g.subtotal = centavos(g.subtotal); g.iva = centavos(g.iva); g.total = centavos(g.total);
+            g.encontrado = g._hits.map(function (h) { return h.nombre_lista + ": " + (h.situacion || ""); }).join(" · ");
+            g.publicacion = g._hits.filter(function (h) { return h.fecha; }).map(function (h) { return (h.fecha_tipo || "") + " " + dmy(h.fecha); }).join(" · ");
+        });
+        // como la hoja «Hallazgos» (excel.hallazgos): primero lo grave, luego «Revisar», luego el importe más grande
+        grupos.sort(function (a, b) { return (a._orden - b._orden) || (Math.abs(b.total) - Math.abs(a.total)) || (a.rfc < b.rfc ? -1 : 1); });
+        var filas = [];
+        grupos.forEach(function (g) {
+            filas.push(g);
+            if (!E.abiertos.has(g._clave)) return;
+            g.cfdi.slice().sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; }).forEach(function (f) {
+                var m = f.mxn || {};
+                filas.push(Object.assign({}, f, { _padre: g.uuid, _cfdi: f, nombre: "", rfc: "", encontrado: "", publicacion: "", n: null,
+                    primera: "", ultima: "", subtotal: f.mxn ? m.subtotal : null, iva: f.mxn ? m.iva : null, total: f.mxn ? m.total : null }));
+            });
+        });
+        return filas;
+    }
+
+    function celdaProveedor(c, f) {
+        if (f._padre) {
+            if (c.clave === "nombre") {
+                var x = f._cfdi, folio = esc(x.serie_folio || "Sin folio");
+                var url = Fiscontable.urlFactura ? Fiscontable.urlFactura(E.rfc, x.uuid) : "";
+                if (url && Fiscontable.ligaFactura) folio = Fiscontable.ligaFactura(url, folio);
+                return '<span class="ls-hija" title="' + esc((x.suma ? "" : "No suma: ") + x.tipo_txt + " · " + x.estado_sat_txt) + '">' + esc(dmy(x.fecha)) + " · " + folio +
+                    " · " + esc(x.estado_sat === "Cancelado" ? "Cancelado" : x.tipo_txt) + "</span>";       // (cancelado: lo que importa, sin cortarse)
+            }
+            if (IMPORTES[c.clave] && f._cfdi.sin_tc) return !f._cfdi.suma ? "" : '<span class="ls-sin-tc" title="Sin tipo de cambio en el XML: no se sumó">Sin T.C.</span>';
+            return null;
+        }
+        if (c.clave === "nombre") return '<span class="ls-grupo__nombre" title="' + esc(f.nombre || f.rfc) + '"><span class="fc-docs-grupo__flecha" aria-hidden="true"></span><b>' + esc(f.nombre || f.rfc) + "</b></span>";
+        if (c.clave === "encontrado") return '<span class="ls-sellos ls-sellos--fila" title="Clic para ver el detalle del SAT">' + f._hits.map(function (h) { return sello(h, false); }).join("") + "</span>";
+        if (c.clave === "rfc") return '<span class="ls-rfc">' + esc(f.rfc) + "</span>";
+        return null;
+    }
+
+    function limpiarSel() { if (t) { t.quitarSeleccion(); tp.quitarSeleccion(); } else E.seleccion.clear(); }
 
     function hitsDe(f) { return E.pestana ? f.listas.filter(function (h) { return h.grupo === E.pestana; }) : f.listas; }
 
@@ -291,15 +425,20 @@
         filas.sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
         pintarResumen();
         if (!t) crearTabla();
+        $("tabla-prov").hidden = E.vista !== "proveedor";
+        $("tabla-ls").hidden = E.vista === "proveedor";
+        pintarAyuda();
+        var ta = activa();
+        E.seleccion = ta.tabla.seleccion;
         if (!filas.length) {
-            t.ponerDatos([]);
-            t.mensaje(!hayEleccion() ? "Elige el periodo" : !xmlEnPeriodo() ? "Sin XML de " + textoPeriodo() : "Sin coincidencias",
+            ta.ponerDatos([]);
+            ta.mensaje(!hayEleccion() ? "Elige el periodo" : !xmlEnPeriodo() ? "Sin XML de " + textoPeriodo() : "Sin coincidencias",
                       !hayEleccion() ? "Elige un año y al menos un mes (o un rango de fechas) para revisar sus CFDI."
                       : !xmlEnPeriodo() ? "Agrégalos en Administración de XML."
                       : "Ningún CFDI de " + textoPeriodo() + " es con proveedores o clientes en las listas.");
             return;
         }
-        t.ponerDatos(filas);
+        ta.ponerDatos(filas);
     }
 
     // Cuántos XML hay (de cualquier tipo, sin nómina) en el periodo elegido, estén o no en listas
@@ -324,22 +463,59 @@
             : '<span class="ls-limpio">✓ En ' + esc(textoPeriodo()) + " ningún proveedor o cliente aparece en las listas del SAT.</span>";
     }
 
+    // (pase 48 G) abajo, lo que suma lo que está a la vista (filtros y buscador): Subtotal, IVA y Total en pesos, con la nota
+    // del Excel; si algún CFDI que suma es de moneda extranjera sin T.C., el aviso corto del Excel
     function pintarPie() {
-        var suma = E.filas.reduce(function (s, f) { return s + (f.estado_sat === "Cancelado" || f.tipo === "P" ? 0 : (f.tipo === "E" ? -1 : 1) * (f.total || 0)); }, 0);
-        $("conteo-filas").textContent = E.filas.length.toLocaleString("es-MX") + " CFDI · Total vigente " + dinero(suma);
+        var s = { subtotal: 0, iva: 0, total: 0 }, sinTc = false, por = {};
+        E.filas.forEach(function (f) {
+            // (revisión, 2-dic-2026) en «Por proveedor», la suma de cada proveedor ya redondeada a centavos, como el pie de la
+            // tabla y la hoja «Hallazgos»: así no difieren por un centavo con dólares
+            var d = E.vista === "proveedor" ? (por[f.rol + "|" + f.rfc] = por[f.rol + "|" + f.rfc] || { subtotal: 0, iva: 0, total: 0 }) : s;
+            Object.keys(s).forEach(function (c) { d[c] += aporte(f, c); });
+            if (f.suma && f.sin_tc) sinTc = true;
+        });
+        Object.keys(por).forEach(function (k) { Object.keys(s).forEach(function (c) { s[c] += centavos(por[k][c]); }); });
+        var notas = (E.datos && E.datos.notas) || {};
+        var n = E.filas.length.toLocaleString("es-MX") + " CFDI";
+        if (E.vista === "proveedor") {
+            // (el dueño, 2-dic) aquí los CFDI son los que suman, como la columna «CFDI»
+            var p = cuantos(E.filas);
+            n = E.filas.filter(function (f) { return f.suma; }).length.toLocaleString("es-MX") + " CFDI";
+            n = p.toLocaleString("es-MX") + (p === 1 ? " proveedor o cliente · " : " proveedores o clientes · ") + n;
+        }
+        $("conteo-filas").textContent = n + " · Subtotal " + dinero(centavos(s.subtotal)) + " · IVA " + dinero(centavos(s.iva)) +
+            " · Total " + dinero(centavos(s.total));
+        $("nota-pesos").textContent = notas.pesos || "";
+        if (sinTc && notas.sin_tc) {                    // (revisión) solo el aviso va en ámbar, no toda la línea
+            var av = document.createElement("span");
+            av.className = "ls-nota-pesos--aviso"; av.textContent = " " + notas.sin_tc;
+            $("nota-pesos").appendChild(av);
+        }
+    }
+
+    function pintarAyuda() {
+        $("pie-ayuda").textContent = E.vista === "proveedor"
+            ? "Clic en un proveedor para ver sus CFDI; en sus sellos, el detalle del SAT."
+            : "Clic en los sellos de una fila para ver dónde aparece y el detalle del SAT; en el resto de la fila, para abrir el CFDI.";
     }
 
     function pintarSeleccion() {
-        var n = E.seleccion.size;
+        var n = E.seleccion.size, prov = E.vista === "proveedor";
         $("barra-seleccion").hidden = !n;
-        $("texto-seleccion").textContent = n + (n === 1 ? " CFDI seleccionado" : " CFDI seleccionados");
+        $("texto-seleccion").textContent = n + (prov ? (n === 1 ? " proveedor o cliente seleccionado" : " proveedores o clientes seleccionados")
+                                                     : (n === 1 ? " CFDI seleccionado" : " CFDI seleccionados"));
         var m = uuidsParaAcciones().length;
-        $("acciones-alcance").textContent = n ? "Las acciones usan los " + n + " seleccionados." : m ? "Las acciones usan los " + m + " CFDI que ves." : "No hay CFDI en esta vista.";
+        $("acciones-alcance").textContent = n ? "Las acciones usan " + (prov ? "los " + m + " CFDI de lo seleccionado." : "los " + n + " seleccionados.")
+            : m ? "Las acciones usan los " + m + " CFDI que ves." : "No hay CFDI en esta vista.";
         $("btn-excel").disabled = $("btn-acuse").disabled = !m;
         $("btn-excel-todas").disabled = !(hayEleccion() && xmlEnPeriodo());     // aunque no haya hallazgos: es la constancia
     }
 
     function uuidsParaAcciones() {
+        if (E.vista === "proveedor") {         // (pase 48 G) los CFDI (filtrados) de los proveedores elegidos, o todos los que ves
+            var sel = E.seleccion;
+            return E.filas.filter(function (f) { return !sel.size || sel.has("g:" + f.rol + "|" + f.rfc); }).map(function (f) { return f.uuid; });
+        }
         return E.seleccion.size ? Array.from(E.seleccion) : (t ? t.visibles() : E.filas).map(function (f) { return f.uuid; });
     }
 
@@ -526,16 +702,25 @@
 
         $("pestanas").addEventListener("click", function (e) {
             var b = e.target.closest("[data-pestana]"); if (!b) return;
-            E.pestana = b.dataset.pestana; if (t) t.quitarSeleccion(); pintarTodo();
+            E.pestana = b.dataset.pestana; if (t) activa().quitarSeleccion(); pintarTodo();
         });
         $("roles").addEventListener("click", function (e) {
+            var v = e.target.closest("[data-vista]");
+            if (v) {                                 // (pase 48 G) Por proveedor / Por CFDI: lo filtrado se queda igual
+                if (v.dataset.vista === E.vista) return;
+                var antes = t ? activa().estadoFiltros() : null;
+                if (t) activa().quitarSeleccion();
+                E.vista = v.dataset.vista;
+                if (antes) activa().ponerFiltros(antes);
+                pintarTodo(); return;
+            }
             var b = e.target.closest("[data-rol]"); if (!b) return;
-            E.rol = b.dataset.rol; if (t) t.quitarSeleccion(); pintarTodo();
+            E.rol = b.dataset.rol; if (t) activa().quitarSeleccion(); pintarTodo();
         });
         $("roles").addEventListener("change", function (e) {
             if (e.target.id === "chk-informativos") { E.informativos = e.target.checked; pintarTodo(); }
         });
-        $("btn-limpiar-sel").addEventListener("click", function () { if (t) t.quitarSeleccion(); });
+        $("btn-limpiar-sel").addEventListener("click", function () { if (t) activa().quitarSeleccion(); });
 
         $("btn-excel").addEventListener("click", function () { exportarExcel(false); });
         $("btn-excel-todas").addEventListener("click", function () { exportarExcel(true); });

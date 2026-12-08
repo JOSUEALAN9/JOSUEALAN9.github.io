@@ -591,17 +591,14 @@
         $("empresa-titulo").innerHTML = E.otra ? esc(nombreDe(E.otra)) + (reg ? "" : '<span class="ctx-marca">sin registrar</span>')
             : E.empresa ? esc(E.empresa.alias || E.empresa.rfc) : "Elegir empresa";
         boton.classList.toggle("ctx-campo--vacio", !rfc);
-        // G-02: la empresa activa ya está en la barra de arriba; aquí solo queda «Otro contribuyente ▾»
-        var soloOtro = !!(rfc && !E.otra);
-        boton.classList.toggle("ctx-campo--discreto", soloOtro);
-        if (soloOtro) { $("empresa-etiqueta").textContent = ""; $("empresa-titulo").textContent = "Cambiar empresa"; }
+        // 4-dic-2026 (pase 49 D1): el enlace «Cambiar empresa ▾» y la franja «Trabajando con… Volver a…» los pone barra.js, igual en
+        // todos los módulos (antes aquí se volvía enlace solo con la empresa activa y la otra salía en un recuadro). Aquí solo
+        // queda la nota de la que no está en el directorio.
         var aviso = $("aviso-otra");
-        aviso.hidden = !E.otra;
-        if (E.otra) {
-            aviso.innerHTML = (reg ? "Estás viendo <strong>" + esc(nombreDe(E.otra)) + "</strong>, que no es tu empresa activa."
-                : "<strong>" + esc(nombreDe(E.otra)) + "</strong> no está en tu directorio: sus XML se borran automáticamente " + Fiscontable.textoPlazo("xml_sin_registrar") + " después de la última carga." +
-                  ' <a class="xml-enlace" href="/clientes/">Registrarla como cliente</a>') +
-                (E.empresa ? ' <button type="button" class="xml-enlace" id="volver-empresa">Volver a ' + esc(E.empresa.alias || E.empresa.rfc) + "</button>" : "");
+        aviso.hidden = !(E.otra && !reg);
+        if (E.otra && !reg) {
+            aviso.innerHTML = "<strong>" + esc(nombreDe(E.otra)) + "</strong> no está en tu directorio: sus XML se borran automáticamente " + Fiscontable.textoPlazo("xml_sin_registrar") + " después de la última carga." +
+                ' <a class="xml-enlace" href="/clientes/">Registrarla como cliente</a>';
         }
     }
 

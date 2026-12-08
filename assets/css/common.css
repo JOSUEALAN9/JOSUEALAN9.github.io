@@ -887,6 +887,7 @@ body.fc-sin-scroll { overflow: hidden; }
 
 .marca { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
 .marca input { width: 16px; height: 16px; accent-color: var(--acento); }
+.marca[hidden] { display: none; }        /* 3-dic-2026 (pase 48 M2): «Guardarla para esta empresa» se esconde sin campo */
 
 .interruptor {
     display: flex; align-items: flex-start; gap: 11px;
@@ -1362,6 +1363,19 @@ html:has(dialog.fc-modal[open]) body { overflow: hidden; }
     dialog.fc-modal, .fc-modal--chica, .fc-modal--grande { width: 100vw !important; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
 }
 
+/* ---------- la ventana del captcha del SAT (assets/js/comun/captcha.js; 2-dic-2026, pase 48 B) ----------
+   Antes en descarga-xml.css (.dm-modal__caja img / input): las mismas medidas, ahora para todo lo que entra con contraseña. */
+.fc-captcha__img { display: block; width: 100%; max-height: 110px; object-fit: contain; background: rgb(var(--g-0));
+    border: 1px solid var(--linea); border-radius: var(--radio-chico); image-rendering: auto; }
+.fc-captcha .fc-captcha__texto { text-transform: none; letter-spacing: .08em; font-size: 16px; }
+.fc-captcha__error { font-size: 12.5px; line-height: 1.45; color: rgb(var(--er-600)); margin-top: -8px; }
+/* ---------- CIEC de respaldo: «Usar contraseña» (assets/js/comun/con-contrasena.js; 2-dic-2026, pase 48 D; texto del 3-dic, 48 I).
+   La ventana «Con contraseña» no tiene estilos propios: fc-modal, campo, ficha__nota, fc-enlace-chico y fc-captcha__error. ---------- */
+.fc-ciec-respaldo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 13px;
+    line-height: 1.45; color: rgb(var(--av-600)); }
+.fc-ciec-respaldo[hidden] { display: none !important; }
+.fc-ciec-respaldo__texto { flex: 1 1 220px; min-width: 0; }
+
 /* ---------- importar clientes desde XML (componente común) ---------- */
 .fc-ic-fuentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .fc-ic-fuente { display: flex; gap: 12px; align-items: center; text-align: left; border: 1.5px dashed rgb(var(--g-300)); border-radius: 14px; padding: 16px; background: rgb(var(--g-0)); cursor: pointer; font: inherit; color: var(--texto); }
@@ -1419,6 +1433,10 @@ html:has(dialog.fc-modal[open]) body { overflow: hidden; }
 .fc-docs-btn:disabled { opacity: .5; cursor: default; }
 .fc-docs-vacio { text-align: center; color: var(--texto-tenue); padding: 40px 16px !important; white-space: normal !important; }
 .fc-docs-cuenta { font-size: 13.5px; color: var(--texto-tenue); }
+/* 3-dic-2026 (pase 49 S2): «Enviar por correo» de las guardadas (solo donde el módulo lo ofrece) */
+.fc-docs-correo[hidden] { display: none; }
+/* en el celular solo el sobre (su texto va en title y aria-label): el pie no crece un renglón */
+@media (max-width: 640px) { .fc-docs-correo { padding-left: 13px !important; padding-right: 13px !important; } .fc-docs-correo [data-d="correo-texto"] { display: none; } }
 .fc-modal--fija .fc-modal__cuerpo { min-height: 0; }
 
 /* ---------- progreso dentro de la misma tarjeta (sin tarjeta aparte) ---------- */
@@ -1490,6 +1508,8 @@ a.fc-docs-btn { text-decoration: none; }
 .fc-docs-grupo__n { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--texto-tenue); background: rgb(var(--g-100)); border-radius: 999px; padding: 2px 10px; }
 .fc-docs-pastilla { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; background: rgb(var(--g-100)); color: rgb(var(--g-700)); white-space: nowrap; }
 .fc-docs-pastilla--nuevo { background: rgb(var(--ac-50)); color: rgb(var(--ac-700)); }
+/* 3-dic-2026 (pase 48 K): la pastilla «DIOT» de «Declaraciones guardadas» (antes en diot.css, que se fue con la DIOT en ceros a Declarar) */
+.fc-docs-pastilla--diot { background: rgb(var(--av-50)); color: rgb(var(--av-700, 147 55 13)); box-shadow: inset 0 0 0 1px rgb(var(--av-200)); }
 @media (max-width: 640px) {
     .fc-docs-tabla tr.fc-docs-grupo { display: block; padding: 0; }
     .fc-docs-tabla tr.fc-docs-grupo td { display: block; }
@@ -2094,6 +2114,13 @@ html.fc-amplia .fc-reportar { display: none; }
 .fpu-fila { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); }
 .fpu-nota { font-size: var(--t-12); margin: 0; }
 .fpu-error { color: rgb(var(--er-700)); font-size: var(--t-13); margin: 0; }
+/* 3-dic-2026 (pase 48 K, el dueño: «ocupa media pantalla y crecerá»): un bloque plegado, cerrado de fábrica. Es el mismo estilo
+   de los plegables de Visores (.vn-mas), ahora común. Lo usan Declaraciones presentadas, Constancia y Opinión para
+   «Automático y programado» (la línea de lo automático y la lista de programar.js adentro, sin su propio marco). */
+.fc-plegable { border: 1px solid var(--linea); border-radius: var(--r-tarjeta); background: rgb(var(--g-0)); padding: 0 var(--e-4); margin: 0 0 var(--e-4); min-width: 0; }
+.fc-plegable > summary { cursor: pointer; padding: var(--e-3) 0; font-size: var(--t-13); font-weight: 700; color: rgb(var(--g-700)); }
+.fc-plegable[open] > summary { border-bottom: 1px solid var(--linea); margin-bottom: var(--e-3); }
+.fc-plegable .fp-tarjeta { border: 0; border-radius: 0; background: none; padding: 0 0 var(--e-3); margin: 0; }
 
 /* --- Centro de actividad (G-13) --- */
 .fc-act-grupo { margin: var(--e-3) 0 var(--e-1); font-size: var(--t-12); font-weight: 700; color: rgb(var(--g-600)); text-transform: uppercase; letter-spacing: .04em; }
@@ -2180,6 +2207,14 @@ a.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-av-urg--elegir:hover { background: rgb(var(--g-0)); }
 .fc-av-urg--elegir input { width: 16px; height: 16px; margin: 0; accent-color: rgb(var(--er-600)); cursor: pointer; }
 .fc-av-urg--fijo { padding-left: calc(var(--e-2) + 16px + var(--e-2)); opacity: .6; }
+/* 2-dic-2026 (pase 48 C2, el dueño: «me gusta más uno general; dándole se despliega»): el renglón juntado de «XML que el SAT no
+   encuentra» es un botón que se despliega (fc-plegar gira) y debajo van sus empresas con la raya de fc-bloque__filas; cada una con
+   su enlace y, a la derecha, su «Ya lo atendí» (el botón de texto de la franja). */
+button.fc-av-urg { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+button.fc-av-urg:hover { background: rgb(var(--g-0)); }
+.fc-av-urg-partes { display: grid; gap: 2px; min-width: 0; margin-top: 2px; }
+.fc-av-urg-parte { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--e-1); min-width: 0; }
+.fc-av-urg-parte .fc-av-urgente__mas { white-space: nowrap; }
 .fc-av-lista-atender { margin: 0 0 var(--e-2); padding-left: 18px; display: grid; gap: 4px; font-size: var(--t-13); font-weight: 600; overflow-wrap: anywhere; }
 .fc-av-tranquilo { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--e-3); font-size: var(--t-13); color: rgb(var(--g-600)); }
 .fc-av-tranquilo svg { width: 16px; height: 16px; flex: none; color: rgb(var(--ok-600)); }
@@ -2264,6 +2299,16 @@ a.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-correo-campo { display: grid; gap: 4px; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-700)); }
 .fc-correo-campo textarea { resize: vertical; min-height: 72px; padding-top: 8px; }
 .fc-correo-error { color: rgb(var(--er-700)); font-size: var(--t-13); margin: 0; }
+/* 4-dic-2026 (pase 49 CE): los enlaces de «Enviar por correo» que siguen funcionando, plegados, con «Cortar enlace» */
+.fc-correo-enlaces { border-top: 1px solid var(--linea); padding-top: var(--e-3); min-width: 0; }
+.fc-correo-enlaces[hidden] { display: none; }
+.fc-correo-enlaces summary { cursor: pointer; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-700)); }
+.fc-correo-enlaces ul { list-style: none; margin: var(--e-3) 0 0; padding: 0; display: grid; gap: var(--e-2); max-height: 240px; overflow-y: auto; }
+.fc-correo-enlaces li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); padding: var(--e-2) var(--e-3);
+                        border: 1px solid var(--linea); border-radius: 10px; min-width: 0; }
+.fc-correo-enlace__texto { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.fc-correo-enlace__texto b { font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-900)); overflow-wrap: anywhere; }
+.fc-correo-enlace__texto span { font-size: var(--t-12); color: rgb(var(--g-600)); overflow-wrap: anywhere; }
 .dm-avanzado { margin: 0 0 12px; }
 .dm-avanzado > summary { cursor: pointer; font-size: var(--t-13); color: rgb(var(--g-600)); padding: 4px 0; list-style-position: inside; }
 .dm-avanzado > summary b { color: rgb(var(--g-900)); font-weight: 600; }
@@ -2334,6 +2379,11 @@ html.fc-ambiente-pruebas .fc-barra, html.fc-ambiente-pruebas #app-header > heade
 .msat-cli__item small { font-size: var(--t-12); color: rgb(var(--g-500)); font-family: ui-monospace, monospace; }
 .msat-cli__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .msat-cli__aviso { margin: 10px 0 0; font-size: var(--t-13); color: rgb(var(--av-600)); }
+/* 2-dic-2026 (pase 48 B): la que solo tiene contraseña lo dice junto a su RFC (pide captcha) */
+.msat-cli__item small .msat-cli__ciec { font-family: var(--fuente); color: rgb(var(--av-600)); white-space: nowrap; }
+/* 2-dic-2026 (pase 48 E): con contraseña es de una en una: la de solo contraseña sale, pero no se marca en lote */
+.msat-cli__item--off { cursor: default; }
+.msat-cli__item--off b { color: rgb(var(--g-500)); }
 .msat-cli__o { margin: 4px 0 10px; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-600)); }
 .msat-carpeta { margin: 4px 0 14px; }
 .msat-carpeta > summary { cursor: pointer; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-600)); padding: 6px 0; }
@@ -2446,6 +2496,13 @@ tr[tabindex="0"]:focus-visible, [tabindex="0"]:focus-visible { outline: 2px soli
 .ctx-segmento button[aria-pressed="true"] { background: rgb(var(--g-0)); color: rgb(var(--g-900)); box-shadow: 0 1px 3px rgba(15,23,42,.15); }
 .ctx-segmento button:focus-visible { outline: 2px solid rgb(var(--ac-500)); outline-offset: 1px; }
 .ctx-segmento button:disabled { opacity: .6; cursor: default; }
+/* 3-dic-2026 (pase 48 I): «Contraseña | e.firma» junto al título del paso (assets/js/comun/acceso-sat.js), con la medida del
+   de Descarga masiva (dm-fila-titulo y dm-segmento viven en su hoja): Constancia, Opinión, Buzón, Declaraciones, Visores… */
+.fc-fila-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.fc-fila-titulo .ficha__titulo { margin: 0; }
+.fc-acceso.ctx-segmento { flex: none; }
+.fc-acceso.ctx-segmento button { padding: 6px 12px; font-size: 12.5px; }
+.fc-acceso[hidden] { display: none; }
 
 /* Aviso discreto mientras se reintenta un corte breve (nucleo.js) */
 .fc-reconecta { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 8px;
@@ -2521,3 +2578,99 @@ html.fc-incrustado .fc-reportar { display: none; }
 /* En el celular la tabla queda abajo del periodo: la etiqueta se pega a la pantalla para que se vea desde donde eliges */
 @media (max-width: 700px) { .fc-carga { position: fixed; top: auto; bottom: 84px; z-index: 60; } }
 @media (prefers-reduced-motion: reduce) { .fc-carga-barra span, .fc-carga__giro { animation: none; } .fc-carga-barra span { width: 100%; } .fc-carga--listo { animation: none; } }
+
+/* --- 4-dic-2026 (pase 49 D1, el dueño eligió la opción A de los temas 1, 1b y 2): una sola cabecera en todos los módulos ---
+   · «Cambiar empresa ▾» (.fc-ce): el mismo enlace verde, al final de la fila del título (después de las pestañas). Abre el
+     selector con buscador. La empresa vive en la barra: en computadora el módulo no repite su nombre; en el celular (la barra
+     solo enseña el edificio) el enlace lleva el nombre, debajo del título. Lo arma barra.js (empresaDelModulo) sobre el selector
+     propio de cada módulo, o comun/cambiar-empresa.js (FcEmpresa.enlace) donde el módulo no tenía uno.
+   · Con otra empresa, debajo del título, la franja fija .fc-otra: «Trabajando con … No es tu empresa activa. Volver a …».
+   · .fc-cabeza__accion: lo que va a la derecha de la fila del título; .fc-cabeza__verde junta «Contraseña | e.firma» y el
+     botón verde que lo usa: nunca se separan ni bajan de línea por su cuenta. En el celular van debajo del título, a lo ancho,
+     el selector a la izquierda y el botón ocupando el resto. */
+.fc-cabeza { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 10px 12px; }
+.fc-cabeza > .fc-titulo { min-width: 0; }
+.fc-cabeza__accion { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; flex-wrap: nowrap; max-width: 100%; }
+.fc-cabeza__accion[hidden], .fc-cabeza__verde[hidden], .fc-cabeza__accion [hidden] { display: none !important; }
+.fc-cabeza__verde { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; }
+.fc-cabeza__verde > .fc-acceso, .fc-cabeza__verde > .ui-btn { flex: none; white-space: nowrap; }
+.fc-cabeza__accion .ui-select { width: auto; min-width: 96px; }
+.fc-ce { position: relative; display: inline-flex; flex: none; }
+.fc-ce[hidden] { display: none !important; }
+.fc-ce > .ctx-campo, .fc-ce > .ctx-campo.ctx-campo--discreto { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; border: 1px solid transparent;
+    border-radius: var(--r-control, 8px); background: none; box-shadow: none; cursor: pointer; font: inherit; color: rgb(var(--ac-700)); text-align: left; }
+.fc-ce > .ctx-campo:hover { background: rgb(var(--g-100)); border-color: transparent; }
+.fc-ce .ctx-campo__texto { display: flex; min-width: 0; }
+.fc-ce .ctx-campo small { display: none; }
+.fc-ce .ctx-campo strong { font-size: var(--t-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; color: inherit; }
+.fc-ce .ctx-campo__flecha { color: rgb(var(--ac-700)); font-size: 11px; margin-left: 0; }
+.fc-ce__nombre { display: none; }
+.fc-ce .xml-menu__lista { position: absolute; left: 0; right: auto; top: calc(100% + 6px); z-index: 40; width: 340px; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto;
+    background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); border-radius: 12px; box-shadow: 0 12px 30px rgba(15,23,42,.14); padding: 6px; }
+.fc-ce .xml-menu__lista[hidden] { display: none; }
+.fc-ce .xml-menu__lista button { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 700; color: rgb(var(--g-900)); }
+.fc-ce .xml-menu__lista button span { display: block; font-weight: 500; font-size: 12px; color: rgb(var(--g-600)); }
+.fc-ce .xml-menu__lista button:hover, .fc-ce .xml-menu__lista .xml-activa { background: rgb(var(--g-100)); }
+.fc-ce .xml-menu__lista .xml-otra__grupo { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--g-600)); padding: 8px 10px 4px; }
+.fc-ce .xml-menu__lista .xml-otra__nota { font-size: 12px; color: rgb(var(--g-600)); padding: 4px 10px 8px; }
+.fc-ce .xml-menu__lista .xml-separador { height: 1px; background: rgb(var(--g-200)); margin: 6px 4px; }
+.fc-ce__buscar { display: block; width: 100%; box-sizing: border-box; height: 34px; margin: 2px 0 6px; padding: 0 10px; border: 1px solid rgb(var(--g-300)); border-radius: 8px;
+    background: rgb(var(--g-0)); font: inherit; font-size: 13px; color: rgb(var(--g-900)); }
+.fc-ce__buscar:focus { outline: 2px solid rgb(var(--ac-500)); outline-offset: 0; border-color: transparent; }
+.fc-ce__nada { font-size: 12px; color: rgb(var(--g-600)); padding: 4px 10px 8px; margin: 0; }
+.fc-ce .xml-menu__lista .fc-ce__oculto { display: none; }
+.fc-otra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; padding: 9px 14px; border: 1px solid rgb(var(--av-200)); border-radius: 12px;
+    background: rgb(var(--av-50)); color: rgb(var(--g-800)); font-size: var(--t-13); line-height: 1.45; }
+.fc-otra[hidden] { display: none !important; }
+.fc-otra b { color: rgb(var(--g-900)); }
+.fc-otra__volver { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: rgb(var(--ac-700)); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) {
+    .fc-cabeza > .fc-ce, .fc-cabeza > .ctx, .fc-titulo > .fc-ce { flex-basis: 100%; }
+    .fc-ce__txt { display: none; }
+    .fc-ce__nombre { display: inline; }
+    .fc-ce > .ctx-campo { padding-left: 0; max-width: 100%; }
+    .fc-ce .ctx-campo strong { max-width: calc(100vw - 80px); }
+    .fc-ce .xml-menu__lista { position: fixed; top: auto; left: 12px; right: 12px; width: auto; max-height: 60vh; }
+    .fc-cabeza__accion { margin-left: 0; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+    .fc-cabeza__verde { flex: 1 1 100%; min-width: 0; }
+    .fc-cabeza__verde > .ui-btn, .fc-cabeza__verde > .fc-cabeza__btn { flex: 1 1 auto; min-width: 0; }
+}
+/* (pase 49 D1) «¿Para quién?» con el enlace en la fila del título: la tarjeta de la empresa ya no se enseña (la franja .fc-otra
+   dice para quién es); solo queda lo que sí hay que hacer ahí (la autorización del titular, el alta de un RFC nuevo) */
+.pc--cabeza .pc-marco { border: 0; background: none; box-shadow: none; padding: 0; margin: 0; }
+.pc--cabeza .pc-cerrado { display: none !important; }
+@media (max-width: 640px) { .fc-cabeza__verde > .fc-cabeza__btn > .ui-btn { width: 100%; } }
+.fc-ce--barra { display: none; }
+@media (max-width: 640px) { .fc-cabeza > .fc-ce--barra:not([hidden]), .mod-cabeza > .fc-ce--barra:not([hidden]) { display: inline-flex; flex-basis: 100%; } }
+/* «Más» (⋯): las acciones secundarias de la cabecera en un menú de ícono, para que la fila del título quepa en una línea */
+.fc-mas__btn { width: 36px; padding: 0; font-size: 18px; font-weight: 800; letter-spacing: .04em; line-height: 1; }
+.fc-mas .mod-menu__lista { min-width: 220px; }
+/* (revisión del pase 49 D1) En el celular «⋯» (Constancia, Opinión) se quedaba solo en una fila entre el nombre y el verde: va a la
+   derecha del «Nombre ▾», en la misma fila; el selector y el verde siguen juntos a lo ancho debajo */
+@media (max-width: 640px) {
+    .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) { display: contents; }
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce { flex: 1 1 0; min-width: 0; }
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > .fc-ce .ctx-campo strong { max-width: calc(100vw - 130px); }
+    .fc-cabeza > .fc-cabeza__accion:has(> .fc-mas) > .fc-mas { flex: none; margin-left: auto; }
+    /* 8-dic-2026 (el dueño, la cabecera de Declaraciones presentadas y Descarga masiva): cuando el título va solo (sin las
+       vistas de .fc-titulo), ocupa su renglón; si no, «Nombre ▾» quedaba apretado junto al título y solo se veía «▾» */
+    .fc-cabeza:has(> .fc-cabeza__accion > .fc-mas) > h1 { flex-basis: 100%; min-width: 0; }
+}
+
+/* 4-dic-2026 (pase 49, el dueño: «cuando haya una lista de empresas… un buscador por nombre o RFC»): el buscador común de las
+   listas de empresas (assets/js/comun/buscar-empresas.js). Sale con más de 8; esconde sin volver a pintar (lo marcado sigue). */
+.fc-bus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); margin: 0 0 var(--e-3); min-width: 0; }
+.fc-bus[hidden], .fc-bus__cuenta[hidden] { display: none; }
+.fc-bus .fc-bus__entrada { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.fc-bus__cuenta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-1); font-size: var(--t-13); color: rgb(var(--g-600)); }
+.fc-bus__quitar { margin-left: var(--e-1); }
+.fc-bus--menu { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 6px 8px; background: rgb(var(--g-0)); }
+.fc-bus--menu .fc-bus__entrada { max-width: none; height: 34px; }
+.fc-bus-fuera { display: none !important; }
+@media (max-width: 640px) {
+    .fc-bus .fc-bus__entrada { max-width: none; flex-basis: 100%; }
+    /* un buscador que ya había (adoptado), con el contador junto: en el celular, a todo lo ancho y el contador abajo */
+    input:has(+ .fc-bus__cuenta) { flex: 1 1 100% !important; width: 100%; max-width: none; min-width: 0; }
+    .msat-cli__barra:has(.fc-bus__cuenta) { flex-wrap: wrap; }
+}

@@ -131,8 +131,9 @@
 
     function pintarAvisos() {
         var caja = $("avisos-cancel"), lista = (E.datos && E.datos.avisos) || [];
-        caja.hidden = !lista.length;
-        caja.innerHTML = lista.map(function (a) {
+        var iva = E.datos && !E.datos.candado ? ivaCambio() : "";          // (2-dic-2026) el del mes cerrado va en su franja
+        caja.hidden = !lista.length && !iva;
+        caja.innerHTML = iva + lista.map(function (a) {
             return "<div>⚠ Se cancelaron " + a.canceladas.length + " CFDI que se usaron en <b>" + esc(a.nombre) + " de " + MESES[a.mes - 1] + " " + a.anio + "</b>." +
                 (a.presentada ? " Esa declaración ya está presentada: revisa si toca una complementaria." :
                  '<button type="button" data-actualizar="' + a.impuesto + '" data-anio="' + a.anio + '" data-mes="' + a.mes + '">Actualizar el cálculo</button>') + "</div>";
@@ -178,7 +179,21 @@
                 }).join("") + (cambios.length > 50 ? "<li>… y " + (cambios.length - 50) + " más</li>" : "") + "</ul></details>";
         }
         if (g.nuevos) html += '<div class="fi-congelado">' + g.nuevos + " CFDI llegaron después de cerrar el mes: esos cuentan con las reglas de hoy.</div>";
+        html += ivaCambio();
         return html;
+    }
+
+    // 2-dic-2026 (pase 48 C2, el dueño: «sí afecta, solo que entra en notificación» y «también aunque no esté cerrado»): el IVA
+    // de un mes pasado no se congela; aquí llega el enlace del aviso «IVA de … cambió» y se dice en qué CFDI (el mismo
+    // desplegable de las marcas del mes cerrado). Mes cerrado: dentro de su franja; declarado o vencido: con los avisos.
+    function ivaCambio() {
+        var iva = (E.datos && E.datos.iva_cambio) || [];
+        if (!iva.length) return "";
+        return '<details class="fi-congelado"><summary>El IVA de ' + iva.length + " CFDI de este mes cambió.</summary><ul>" +
+            iva.slice(0, 50).map(function (x) {
+                return "<li><b>" + esc(x.folio || x.uuid.slice(0, 8)) + "</b>" + (x.contraparte ? " · " + esc(x.contraparte) : "") +
+                    ": " + m(x.antes[1]) + " → " + m(x.ahora[1]) + "</li>";
+            }).join("") + (iva.length > 50 ? "<li>… y " + (iva.length - 50) + " más</li>" : "") + "</ul></details>";
     }
 
     function uso(imp) {

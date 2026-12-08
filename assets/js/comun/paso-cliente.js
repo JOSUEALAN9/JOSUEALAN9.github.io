@@ -31,8 +31,15 @@
  *       alElegir: function (elegido) { ... },
  *           // {rfc, alias, esCliente, efirmaGuardada, ciecGuardada (contraseña del portal),
  *           //  cer (File, solo si llegó por e.firma), nombreCert, vigenteHasta}
- *       alLimpiar: function () { ... }
+ *       alLimpiar: function () { ... },
+ *       enlace: "id"     // (pase 49 D1) dónde va «Cambiar empresa ▾» en la fila del título
  *   });
+ *
+ * 4-dic-2026 (pase 49 D1, el dueño eligió la opción A del tema 1): con `enlace`, el botón «Cambiar empresa» de su propia línea
+ * sube a la fila del título como el enlace de todos los módulos (comun/cambiar-empresa.js): sus empresas con buscador y, al
+ * final, «Otra sin registrar (con su .cer)…», que abre este paso para subir su .cer. Elegir una es solo para este trabajo;
+ * si no es la de la barra, barra.js pone la franja «Trabajando con… Volver a…» (la tarjeta de aquí ya no se enseña). Solo
+ * el RFC que falta dar de alta sigue enseñando su tarjeta, con «Registrar».
  */
 (function () {
     "use strict";
@@ -59,6 +66,7 @@
 
         var clientes = [];
         var elegido = null;
+        var enlace = null;           // (pase 49 D1) «Cambiar empresa ▾» de la fila del título
 
         caja.innerHTML =
             '<div class="pc-marco">' +
@@ -168,6 +176,10 @@
 
             abierto.hidden = true;
             cerrado.hidden = false;
+            if (enlace) {
+                enlace.poner(datos.rfc, datos.alias || datos.nombreCert || datos.rfc);
+                caja.classList.toggle("pc--cabeza", !!datos.esCliente);       // la franja de barra.js dice para quién es
+            }
             // 20-nov-2026 (el dueño: «que no acepte… lo de otro contribuyente»): solo se trabaja con empresas dadas de alta. Si el
             // RFC no está en tu directorio, primero «Registrar» (cuenta en el tope de tu plan); al registrarlo, sigue solo.
             if (!datos.esCliente) {
@@ -208,6 +220,7 @@
             bloqueManual.style.display = "none";
             botonCer.textContent = "Subir su e.firma (.cer)";
             limpiarPista();
+            if (enlace) { enlace.poner(""); caja.classList.remove("pc--cabeza"); }
             if (opciones.alLimpiar) opciones.alLimpiar();
             select.focus();
         }
@@ -446,12 +459,36 @@
             else if (elegido) reabrir();
         });
 
+        if (opciones.enlace && window.FcEmpresa) {
+            var lugar = typeof opciones.enlace === "string" ? document.getElementById(opciones.enlace) : opciones.enlace;
+            var deCliente = function (c) {
+                return { rfc: c.rfc, alias: c.alias, esCliente: true, efirmaGuardada: !!c.efirma_guardada, ciecGuardada: !!c.ciec_guardada };
+            };
+            if (lugar) enlace = FcEmpresa.enlace({
+                lugar: lugar,
+                lista: async function () { return clientes; },
+                extra: [{ texto: "Otra sin registrar (con su .cer)…", sub: "Solo para este trabajo", alClic: reabrir }],
+                alElegir: function (c) {
+                    var x = clientes.find(function (y) { return y.rfc === c.rfc; });
+                    if (!x) return;
+                    window.Fiscontable.empresaActiva().then(function (a) {
+                        var d = deCliente(x);
+                        d.deEmpresa = !!(a && a.rfc === x.rfc);
+                        colapsar(d);
+                    });
+                },
+                alVolver: function () { window.Fiscontable.empresaActiva().then(function (a) { var d = datosDeEmpresa(a); if (d) colapsar(d); }); }
+            });
+            caja.querySelector("#pc-cambiar").hidden = true;
+        }
+
         cargarClientes();
 
         return {
             elegido: function () { return elegido; },
             reabrir: reabrir,
-            fijar: colapsar
+            fijar: colapsar,
+            enlace: function () { return enlace; }
         };
     }
 

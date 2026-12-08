@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Constancia fiscal | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612012104">
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612012104">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612082000">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082000">
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -13,26 +13,42 @@
      data-modulo="constancias"
      data-titulo="Constancia fiscal"
      data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612012104"></script>
-<script src="/assets/js/barra.js?v=202612012104"></script>
+<script src="/assets/js/nucleo.js?v=202612082000"></script>
+<script src="/assets/js/barra.js?v=202612082000"></script>
 
-<main class="flex-grow w-full mod-pagina mod-pagina--angosta">
+<!-- 4-dic-2026 (pase 49 D1): a todo el ancho, como Buzón y Visores, para que la fila del título quepa en una línea (antes angosta) -->
+<main class="flex-grow w-full mod-pagina">
 
-    <div class="mod-cabeza">
+    <!-- 4-dic-2026 (pase 49 D1, opción A de los temas 1, 1b y 2): una sola fila del título. «Una empresa | Todas mis empresas»;
+         «Cambiar empresa ▾» (antes un botón en su propia línea); «⋯» (Más) junta Trámite de paso, Programar una vez y Exportar
+         guardadas (antes tres botones en otra fila); a la derecha «Contraseña | e.firma» (antes la fila «Acceso al SAT») pegado al
+         botón verde que lo usa. -->
+    <div class="mod-cabeza fc-cabeza">
         <div class="fc-titulo">
             <h1>Constancia fiscal</h1>
             <div class="fc-vista" role="tablist" aria-label="Forma de trabajar">
                 <button type="button" id="tab-individual" role="tab" aria-selected="true">Una empresa</button>
-                <button type="button" id="tab-masivo" role="tab" aria-selected="false">Todos los clientes</button>
+                <button type="button" id="tab-masivo" role="tab" aria-selected="false">Todas mis empresas</button>
             </div>
         </div>
-        <div class="mod-cabeza__acciones">
-            <button type="button" class="fc-btn" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+        <span id="pc-enlace"></span>
+        <div class="fc-cabeza__accion">
+            <div class="mod-menu fc-mas" id="cabeza-mas">
+                <button type="button" class="ui-btn ui-btn--secundario ui-btn--36 mod-menu__btn fc-mas__btn" aria-haspopup="menu" aria-expanded="false"
+                        aria-label="Más acciones" title="Más: Trámite de paso, Programar una vez, Exportar guardadas">⋯</button>
+                <div class="mod-menu__lista" role="menu" hidden>
+                    <button type="button" class="mod-accion" role="menuitem" data-tramite-paso hidden title="Constancia y opinión de un RFC sin darlo de alta: no guarda la e.firma ni cuenta en tu tope">Trámite de paso</button>
+                    <button type="button" class="mod-accion" role="menuitem" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
+                    <!-- 3-dic-2026 (pase 49 S2, el dueño: «todos los clientes, ZIP de todas»): las ya guardadas, en ZIP o por correo -->
+                    <button type="button" class="mod-accion" role="menuitem" data-exportar hidden title="Bajar en un ZIP o mandar por correo las constancias ya guardadas, sin pedirlas al SAT">Exportar guardadas</button>
+                </div>
+            </div>
+            <div class="fc-cabeza__verde" id="cabeza-verde">
+                <span id="cabeza-acceso"></span>
+                <button type="button" class="ui-btn ui-btn--36 ui-btn--primario fc-cabeza__btn fc-cabeza__btn--una" id="btn-cabeza" hidden></button>
+            </div>
         </div>
     </div>
-
-    <div id="linea-programa"></div>
-    <div id="programar-madrugada"></div>
 
     <div id="alerta" class="fc-aviso" style="margin:0 0 16px" hidden></div>
 
@@ -89,19 +105,36 @@
         <p class="ficha__nota" style="margin-top:16px">Puedes cerrar esta pestaña: el proceso sigue y lo encuentras en Mis descargas.</p>
     </section>
 
+    <!-- 3-dic-2026 (pase 48 K, el dueño: «ocupa media pantalla y crecerá»): lo automático y lo programado, abajo, en un solo
+         bloque plegado (cerrado de fábrica). «Programar una vez» sigue arriba. -->
+    <details class="fc-plegable" id="automatico-programado">
+        <summary>Automático y programado</summary>
+        <div id="linea-programa"></div>
+        <div id="programar-madrugada"></div>
+    </details>
+
 </main>
 
-<script src="/assets/js/comun/paso-cliente.js?v=202612012104"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612012104"></script>
-<script src="/assets/js/comun/leer-cer.js?v=202612012104"></script>
-<script src="/herramientas/constancias/modulo.js?v=202612012104"></script>
-<script src="/assets/js/terceros/fflate.min.js?v=202612012104"></script>
-<script src="/assets/js/comun/leer-xlsx.js?v=202612012104"></script>
-<script src="/assets/js/comun/modulo-sat.js?v=202612012104"></script>
-<script src="/assets/js/comun/programar.js?v=202612012104"></script>
-<script src="/assets/js/comun/acciones.js?v=202612012104"></script>
-<script src="/assets/js/comun/programacion.js?v=202612012104"></script>
-<script src="/herramientas/constancias/programacion.js?v=202612012104"></script>
+<script src="/assets/js/comun/cambiar-empresa.js?v=202612082000"></script>
+<script src="/assets/js/comun/paso-cliente.js?v=202612082000"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612082000"></script>
+<script src="/assets/js/comun/leer-cer.js?v=202612082000"></script>
+<script src="/herramientas/constancias/modulo.js?v=202612082000"></script>
+<script src="/assets/js/terceros/fflate.min.js?v=202612082000"></script>
+<script src="/assets/js/comun/leer-xlsx.js?v=202612082000"></script>
+<script src="/assets/js/comun/captcha.js?v=202612082000"></script>
+<!-- 3-dic-2026 (pase 48 M2): lo común de la contraseña guardada («Guardarla para esta empresa» y el aviso de rechazo) -->
+<script src="/assets/js/comun/con-contrasena.js?v=202612082000"></script>
+<!-- 3-dic-2026 (pase 48 I): el selector «Contraseña | e.firma» (Una empresa y Trámite de paso) -->
+<script src="/assets/js/comun/acceso-sat.js?v=202612082000"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612082000"></script>
+<script src="/assets/js/comun/modulo-sat.js?v=202612082000"></script>
+<script src="/assets/js/comun/programar.js?v=202612082000"></script>
+<script src="/assets/js/comun/acciones.js?v=202612082000"></script>
+<script src="/assets/js/comun/programacion.js?v=202612082000"></script>
+<script src="/herramientas/constancias/programacion.js?v=202612082000"></script>
+<!-- 2-dic-2026 (pase 48): «Trámite de paso», solo si el despacho lo tiene prendido -->
+<script src="/assets/js/comun/tramite-paso.js?v=202612082000"></script>
 
 </body>
 </html>

@@ -4,19 +4,14 @@
 
 .dm-pagina { max-width: 1560px; margin: 0 auto; padding: 16px 20px 48px; }   /* el mismo ancho que la barra de arriba */
 .dm-formulario { max-width: none; margin: 0; }
-.dm-formulario *, .dm-filtro-res *, .dm-cajon *, .dm-modal * { box-sizing: border-box; }
+.dm-formulario *, .dm-filtro-res *, .dm-cajon * { box-sizing: border-box; }
 /* Las rejillas del portal (.dos, grid) le ganan a [hidden]: aquí siempre manda hidden */
 .dm-formulario [hidden], .dm-resultados [hidden] { display: none !important; }
 
 /* Cabecera compacta */
 .dm-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .dm-cabeza h1 { font-size: 21px; font-weight: 800; letter-spacing: -.01em; color: var(--texto); }
-.dm-btn-solicitudes {
-    display: inline-flex; align-items: center; gap: 7px;
-    border: 1px solid var(--linea); border-radius: 10px; background: rgb(var(--g-0));
-    padding: 8px 13px; font: inherit; font-size: 13px; font-weight: 700; color: var(--texto); cursor: pointer;
-}
-.dm-btn-solicitudes:hover { border-color: rgb(var(--g-500)); }
+/* 8-dic-2026: «Revisar contra el SAT» y «Descarga automática» ya no son botones en la fila del título: van en «⋯» (abajo) */
 .dm-insignia { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--acento); color: rgb(var(--g-0));
     font-size: 11.5px; font-weight: 800; display: inline-grid; place-items: center; }
 .dm-insignia[hidden] { display: none; }
@@ -107,16 +102,7 @@
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dm-giro .8s linear infinite; }
 @keyframes dm-giro { to { transform: rotate(360deg); } }
 
-/* Captcha */
-.dm-modal { position: fixed; inset: 0; z-index: 80; background: rgba(16, 27, 45, .45); display: grid; place-items: center; padding: 16px; }
-.dm-modal[hidden] { display: none; }
-.dm-modal__caja { width: min(var(--modal-chica), 100%); background: rgb(var(--g-0)); border-radius: 20px; box-shadow: var(--sombra-alta); padding: var(--modal-pad); }
-.dm-modal__caja h3 { font-size: 19px; font-weight: 800; }
-.dm-modal__caja p { font-size: 13.5px; color: var(--texto-tenue); margin: 6px 0 16px; line-height: 1.45; }
-.dm-modal__caja img { display: block; width: 100%; max-height: 110px; object-fit: contain; background: rgb(var(--g-0));
-    border: 1px solid var(--linea); border-radius: var(--radio-chico); margin-bottom: 10px; image-rendering: auto; }
-.dm-modal__caja input { text-transform: none; letter-spacing: .08em; font-size: 16px; }
-.dm-modal__acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+/* Captcha: la ventana es la común (assets/js/comun/captcha.js y .fc-captcha en common.css, 2-dic-2026) */
 
 .dm-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 90; background: var(--tinta); color: rgb(var(--g-0));
     padding: 10px 14px; border-radius: 10px; font-size: 13px; box-shadow: var(--sombra-alta); display: flex; gap: 12px; align-items: center; }
@@ -164,9 +150,6 @@
 .dm-f select.campo__control { min-width: 112px; }
 .dm-f--rfc { flex: 1 1 120px; max-width: 240px; }   /* un RFC son 13 caracteres: no se estira con la pantalla */
 .dm-f--rfc .campo__control { width: 100%; }
-.dm-f--boton { flex-direction: row; gap: 8px; margin-left: auto; }
-.dm-f--boton .ui-btn { height: 40px; white-space: nowrap; }
-.dm-f--boton [hidden] { display: none; }
 .dm-periodo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .dm-periodo__botones { display: flex; gap: 8px; }
 .dm-periodo .ctx-campo { min-width: 134px; height: 40px; }
@@ -178,8 +161,6 @@
     .dm-f, .dm-f--rfc, .dm-periodo { flex: 1 1 100%; }
     .dm-periodo__botones .ctx-campo { flex: 1; min-width: 0; }
     .dm-f select.campo__control { width: 100%; }
-    .dm-f--boton { margin-left: 0; }
-    .dm-f--boton .ui-btn { flex: 1; }
 }
 
 /* Solicitudes al SAT: tabla debajo del formulario */
@@ -212,10 +193,13 @@
 .dm-cuadre__estado--falta { color: rgb(var(--av-600, 180 83 9)); }
 @media (max-width: 520px) { .dm-cuadre__tarjetas { grid-template-columns: minmax(0, 1fr); } }
 /* «Revisar ahora contra el SAT» (24-nov-2026, a2xml): el cuadre de un mes al momento */
-/* «Revisar contra el SAT ▾» en la cabecera (25-nov-2026): botón con menú, como «Descargar Excel ▾» */
-.dm-cabeza__acciones { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-.dm-revisar-menu .mod-menu__btn span { font-size: 11px; color: var(--texto-tenue); }
+/* «Revisar contra el SAT ▾» en la cabecera (25-nov-2026): botón con menú, como «Descargar Excel ▾».
+   8-dic-2026 (cabecera común): el menú es «⋯» y junta «Buscar CFDI» (portal), la revisión del mes y «Descarga automática» */
 .dm-revisar-menu .mod-menu__btn:disabled { opacity: .6; cursor: wait; }
+.dm-revisar-grupo { display: grid; gap: 6px; min-width: 0; margin: 0 0 4px; padding: 0 0 8px; border-bottom: 1px solid var(--linea); }
+.dm-revisar-lista > #btn-buscar:not([hidden]) + .dm-revisar-grupo { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--linea); }
+.dm-revisar__titulo { margin: 0 2px; font-size: 10.5px; font-weight: 800; color: rgb(var(--ac-600)); text-transform: uppercase; letter-spacing: .05em; }
+.dm-revisar-lista .dm-accion-auto { justify-content: space-between; align-items: center; gap: 8px; }
 .dm-revisar-lista { width: 290px; padding: 12px; gap: 6px; }
 .dm-revisar__mes { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 4px; }
 .dm-revisar__mes select { width: 100%; }
@@ -226,7 +210,7 @@
 .dm-revisar__sin { margin: 2px; font-size: 13px; color: var(--texto); }
 .dm-revisar__sin a { color: var(--acento); font-weight: 600; white-space: nowrap; }
 .dm-revisar__error { color: rgb(var(--er-600, 220 38 38)); }
-@media (max-width: 640px) { .dm-revisar-lista { width: auto; } .dm-cabeza { flex-wrap: wrap; } .dm-cabeza__acciones { justify-content: flex-start; } }
+@media (max-width: 640px) { .dm-revisar-lista { width: auto; } .dm-cabeza { flex-wrap: wrap; } }
 /* El resultado: un aviso corto bajo la cabecera, que se cierra con ✕ */
 .dm-revisar-aviso { max-width: none; margin: 0 0 12px; padding: 10px 12px 10px 14px; font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .dm-revisar-aviso__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; color: var(--texto); }
