@@ -1175,7 +1175,7 @@ function pintarEfirmaFicha(cliente, conservarMensaje) {
     document.getElementById("editar-efirma-form").classList.toggle("hidden", guardada || !puedeGuardarEfirma);
     document.getElementById("btn-olvidar-efirma").classList.toggle("hidden", !guardada);
     document.getElementById("btn-guardar-efirma").textContent = guardada ? "Guardar la nueva e.firma" : "Guardar e.firma";
-    if (!conservarMensaje) ocultarMensajeEfirma();
+    if (!conservarMensaje) { ocultarMensajeEfirma(); document.getElementById("editar-efirma-ok").hidden = true; }
 }
 
 /* e.firma revocada según el SAT (core/efirma_bloqueo.py en el servidor): no se usa en ningún trámite hasta que suban otra
@@ -1500,6 +1500,7 @@ document.addEventListener("click", (e) => {
     if (ir) { ponerFicha(ir.dataset.irFicha); if (ir.dataset.enfocar) enfocarAcceso(ir.dataset.enfocar); return; }
     if (e.target.closest("#btn-reemplazar-efirma")) {
         document.getElementById("efirma-guardada").hidden = true;
+        document.getElementById("editar-efirma-ok").hidden = true;
         document.getElementById("editar-efirma-form").classList.remove("hidden");
         document.getElementById("editar-cer").focus();
         return;
@@ -2119,14 +2120,18 @@ async function guardarEfirma() {
             }
         }
         const datos = await resp.json();
-        let confirmacion = "e.firma guardada correctamente.";
-        if (!datos.rfc_verificado || !datos.password_verificada) {
-            confirmacion += " (No pudimos verificar todo por adelantado; se comprobará al usarla.)";
-        }
-        mostrarMensajeEfirma("exito", confirmacion);
+        // 8-dic-2026 (el dueño): al renovar, solo «e.firma renovada.», sin la ventana de lo automático (lo que ya tenía sigue igual).
+        // Si al renovar se encendió algo que no tenía (p. ej. estaba revocada y no entró al encendido), se dice en la misma línea.
+        const renovada = typeof datos.renovada === "boolean" ? datos.renovada : yaTenia;
+        const nuevo = Array.isArray(datos.nuevo) ? datos.nuevo : [];
+        let confirmacion = renovada ? "e.firma renovada." : "e.firma guardada correctamente.";
+        if (renovada && nuevo.length) confirmacion += " Además, Fiscontable ya se encarga de " + nuevo.join(", ").replace(/, ([^,]*)$/, " y $1") + ".";
+        if (datos.validado === false) confirmacion += " (No pudimos verificar todo por adelantado; se comprobará al usarla.)";
+        // 8-dic-2026: fuera del formulario (al guardar, el formulario se oculta y el aviso de adentro no se veía)
+        const okEf = document.getElementById("editar-efirma-ok"); okEf.textContent = confirmacion; okEf.hidden = false;
         document.getElementById("editar-password").value = "";
         ocultarContrasenas("modal-editar-cliente");
-        if (datos.automatico && datos.automatico.length) ofrecerDescargaAhora(rfcEnEdicion, (clientesCache.find(c => c.rfc === rfcEnEdicion) || {}).alias, datos.automatico);
+        if (!renovada && datos.automatico && datos.automatico.length) ofrecerDescargaAhora(rfcEnEdicion, (clientesCache.find(c => c.rfc === rfcEnEdicion) || {}).alias, datos.automatico);
         await cargarClientes();
         const actualizado = clientesCache.find(c => c.rfc === rfcEnEdicion);
         if (actualizado) abrirModalEditarSinLimpiarMensaje(actualizado);
@@ -2161,6 +2166,7 @@ async function olvidarEfirmaDesdeModal() {
             resumen: '<p class="fc-identidad__aviso">' + AVISO_EFIRMA + "</p>" },
             (c) => fetch(`${API_URL}/api/clientes/${encodeURIComponent(rfcEnEdicion)}/efirma`, { method: "DELETE", credentials: "include", headers: { "X-Confirmacion": c } }));
         if (!hecho) return;
+        document.getElementById("editar-efirma-ok").hidden = true;      // («e.firma renovada.» ya no aplica)
         mostrarMensajeEfirma("exito", "e.firma eliminada.");
         await cargarClientes();
         const c = clientesCache.find(x => x.rfc === rfcEnEdicion);
