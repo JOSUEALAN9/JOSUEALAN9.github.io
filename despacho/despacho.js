@@ -130,7 +130,7 @@
         partes.push(m.modulos === null ? "todos los módulos" : m.modulos.length + (m.modulos.length === 1 ? " módulo" : " módulos"));
         if (m.agregar_propio) partes.push("registra empresas");
         if (m.solo_lectura) partes.push("solo consulta");
-        if (m.sin_conexion) partes.push("su PC trabaja sin conexión");
+        if (m.sin_conexion) partes.push("puede usar el modo sin conexión");
         if (m.presentar_diot) partes.push("presenta la DIOT en ceros");          // 9-dic-2026 (pase 51)
         if (m.crear_envios) partes.push("crea envíos por correo");
         return partes.join(" · ");
