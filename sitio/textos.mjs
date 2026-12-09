@@ -49,7 +49,7 @@ export const T = {
             puntos: [
                 "Opera en segundo plano, con un ícono junto al reloj.",
                 "Conserva una copia organizada por RFC en Documentos\\Fiscontable.",
-                "Tu PC llama al servidor: no abre puertos ni recibe conexiones.",
+                "Tu PC llama al servidor: no abre puertos hacia internet ni recibe conexiones.",
                 "Tú autorizas cada equipo y puedes desconectarlo en cualquier momento."
             ],
             boton: "Cómo se instala", tienda: "Windows 10 y 11", tiendaLista: "Disponible en Microsoft Store",
@@ -99,7 +99,7 @@ export const T = {
             lista: [
                 ["¿Necesito instalar algo?", "No. Fiscontable se usa desde la web. Fiscontable Agente para Windows es opcional: con él conectado los trámites se hacen desde tu PC; sin él, desde nuestro servidor."],
                 ["¿Qué necesito de cada cliente?", "Su e.firma (archivos .cer y .key y su contraseña) o su contraseña del SAT, según el trámite."],
-                ["¿Dónde quedan las e.firmas?", "Cifradas en el servidor de Fiscontable. Llegan a tu PC cifradas solo para ella en cada trámite. Con el modo sin conexión, tu PC guarda además una copia cifrada con tu cuenta de Windows. Se utilizan únicamente para los trámites que solicitas. En la demo no se guardan."],
+                ["¿Dónde quedan las e.firmas?", "Cifradas en el servidor de Fiscontable. Llegan a tu PC cifradas solo para ella en cada trámite y se borran al terminar. Tu PC solo guarda una copia, cifrada con tu cuenta de Windows, si enciendes el modo sin conexión (viene apagado). Se utilizan únicamente para los trámites que solicitas. En la demo no se guardan."],
                 ["¿Puedo trabajar con mi equipo?", "Sí. Con Pro despacho, desde 5 licencias: cada persona entra con su cuenta y ve solo las empresas y los módulos que le asignas."],
                 ["¿Funciona en Mac o en el celular?", "La web sí, en cualquier navegador actual. El Agente es solo para Windows 10 y 11."],
                 ["¿Qué incluye la demo?", "Los módulos principales, para que conozcas el sistema con tus propias empresas durante 7 días. Al contratar Pro se activan todos los módulos de tu plan y conservas lo que registraste. Si contratas Pro despacho, te ayudamos a pasar tus empresas a la cuenta del despacho."],
@@ -164,7 +164,7 @@ export const T = {
             puntos: [
                 "Runs in the background, with an icon next to the clock.",
                 "Keeps a copy sorted by taxpayer ID in Documents\\Fiscontable.",
-                "Your PC calls the server: it opens no ports and accepts no connections.",
+                "Your PC calls the server: it opens no ports to the internet and accepts no connections.",
                 "You approve each PC and can disconnect it at any time."
             ],
             boton: "How to install it", tienda: "Windows 10 and 11", tiendaLista: "Available on Microsoft Store",
@@ -214,7 +214,7 @@ export const T = {
             lista: [
                 ["Do I need to install anything?", "No. Fiscontable runs on the web. Fiscontable Agent for Windows is optional: with it connected, procedures run on your PC; without it, on our server."],
                 ["What do I need from each client?", "Their e.firma (the .cer and .key files and their password) or their SAT password, depending on the procedure."],
-                ["Where are e.firmas kept?", "Encrypted on Fiscontable's server. They reach your PC encrypted for that PC only, for each procedure. With offline mode, your PC also keeps a copy encrypted with your Windows account. They are used only for the procedures you request. In the demo they are not stored."],
+                ["Where are e.firmas kept?", "Encrypted on Fiscontable's server. They reach your PC encrypted for that PC only, for each procedure, and are deleted when it ends. Your PC keeps a copy, encrypted with your Windows account, only if you turn on offline mode (it is off by default). They are used only for the procedures you request. In the demo they are not stored."],
                 ["Can I work with my team?", "Yes. With Pro for firms, from 5 licenses: each person signs in with their own account and sees only the companies and modules you assign."],
                 ["Does it work on Mac or on a phone?", "The web app does, in any current browser. The Agent is only for Windows 10 and 11."],
                 ["What does the demo include?", "The main modules, so you can get to know the system with your own companies for 7 days. With Pro, every module in your plan is activated and you keep what you already entered. With Pro for firms, we help you move your companies to the firm's account."],
@@ -229,6 +229,6 @@ export const T = {
             privacidad: "Privacy notice", terminos: "Terms and conditions", cookies: "Cookies", soporte: "Help and support", activar: "Activate a license",
             derechos: "© 2026 Fiscontable. Made in Mexico."
         },
-        rutas: { privacidad: "/en/privacy/", terminos: "/en/terms/", cookies: "/en/cookies/", soporte: "/en/support/" }
+        rutas: { privacidad: "/privacy/", terminos: "/en/terms/", cookies: "/en/cookies/", soporte: "/en/support/" }
     }
 };

@@ -100,11 +100,11 @@
         <details><summary>La PC está conectada pero no procesa solicitudes</summary>
             <p>Revisa en la web (Conectar esta PC) que la hayas aprobado, que no esté en pausa y que el horario y los trámites permitidos de esa PC incluyan lo que pides.</p></details>
         <details><summary>Windows o el antivirus de mi empresa muestran un aviso</summary>
-            <p>Con el instalador de la web, Windows puede mostrar «Editor desconocido»: es un aviso, no un error. El Agente solo se conecta a <code>api.fiscontable.app</code> por HTTPS y a los portales del SAT, y funciona en redes que revisan el tráfico seguro (por ejemplo, FortiClient).</p></details>
+            <p>Con el instalador de la web, Windows puede mostrar «Editor desconocido»: es un aviso, no un error. El Agente solo se conecta a <code>api.fiscontable.app</code> por HTTPS y a los portales del SAT.</p></details>
         <details><summary>¿Dónde quedan los documentos?</summary>
             <p>En la web, como siempre, y una copia en <code>Documentos\Fiscontable\RFC\…</code>, separada por tipo (Constancias, Opinión 32-D, Declaraciones, Buzón, XML). La copia se puede desactivar desde la web.</p></details>
         <details><summary>¿Es seguro? ¿Qué puede ver el Agente?</summary>
-            <p>Tu PC llama al servidor; nadie entra a tu PC y no se abre ningún puerto. La e.firma llega cifrada solo para tu PC en cada trámite y se borra al terminar, salvo que uses el modo sin conexión. Del Buzón solo lee: nunca abre una notificación pendiente. Más detalle en el <a href="/privacidad/#agente">Aviso de privacidad</a>.</p></details>
+            <p>Tu PC llama al servidor; nadie entra a tu PC y no se abre ningún puerto hacia internet. La e.firma llega cifrada solo para tu PC en cada trámite y se borra al terminar. Solo se guarda en tu PC, cifrada con tu cuenta de Windows, si enciendes el <b>modo sin conexión</b> (viene apagado) en Conectar esta PC → Ajustes de esta PC. Del Buzón solo lee: nunca abre una notificación pendiente. Más detalle en el <a href="/privacidad/#agente">Aviso de privacidad</a>.</p></details>
         <details><summary>Evitar que se inicie automáticamente con Windows</summary>
             <p>Windows: Configuración → Aplicaciones → Inicio → desactiva <b>Fiscontable Agente</b>. Puedes abrirlo en cualquier momento desde el menú Inicio.</p></details>
         <details><summary>Actualizarlo</summary>
