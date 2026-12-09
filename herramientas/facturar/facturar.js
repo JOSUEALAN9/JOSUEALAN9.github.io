@@ -1842,6 +1842,20 @@
             if (!vistos[x.receptor_rfc] && x.receptor_rfc !== "XAXX010101000") { vistos[x.receptor_rfc] = 1; opciones.push('<option value="' + esc(x.receptor_rfc + " · " + x.receptor_nombre) + '"></option>'); }
         });
         $("lista-receptores").innerHTML = opciones.join("");
+        refrescarSelector();
+    }
+
+    /* 9-dic-2026 (revisión de Fable del pase 51): si «Elegir receptor» se abrió antes de que llegaran los receptores, la lista se
+       quedaba con el alto de «Todavía no hay receptores guardados.»; al llegar se pinta otra vez y se mide sin la búsqueda (lo
+       escrito se respeta) */
+    function refrescarSelector() {
+        if ($("sel-cliente-panel").hidden) return;
+        var b = $("r-buscar"), escrito = b.value;
+        b.value = "";
+        fijarAlto($("sel-cliente-lista"), false);
+        pintarSelector();
+        fijarAlto($("sel-cliente-lista"));
+        if (escrito) { b.value = escrito; pintarSelector(); }
     }
 
     function ponerReceptor(r, guardado) {

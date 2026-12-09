@@ -1313,8 +1313,14 @@
                 var resp = await fetch(API + "/api/clientes", { credentials: "include" });
                 clientesCache = resp.ok ? await resp.json() : [];
             } catch (e) { clientesCache = []; }
-            if (panel.hidden || buscar.value) { pintarListaEmpresas(); return; }
+            if (panel.hidden) { pintarListaEmpresas(); return; }
+            // (revisión de Fable) si ya escribió mientras cargaba: se mide sin la búsqueda y luego se filtra con lo escrito
+            var escrito = buscar.value;
+            buscar.value = "";
             pintarListaEmpresas();
+            fijarAlto(lista);
+            if (escrito) { buscar.value = escrito; pintarListaEmpresas(); }
+            return;
         }
         fijarAlto(lista);          // 9-dic-2026 (pase 51): ya con sus empresas, el alto se queda mientras esté abierto
     }

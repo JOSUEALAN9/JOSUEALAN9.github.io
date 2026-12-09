@@ -92,7 +92,7 @@
             // «N clientes elegidos.» guarda su renglón aunque esté vacío (el contador del buscador común guarda el suyo en common.css)
             "[data-fp=\"cuenta\"]{min-height:calc(1em * 1.55)}",
             "@media (max-width:640px){.fp-fondo{padding:0}.fp-modal{max-width:100vw;width:100vw;height:100dvh;max-height:100dvh;border-radius:0}" +
-            ".fp-modal__pie{border-top:1px solid var(--linea)}}",
+            ".fp-modal__pie{border-top:1px solid var(--linea)}.fp-modal__pie .fp-aviso{flex-basis:100%;margin-right:0}}",      // el error, en su renglón
             // como las ventanas <dialog> (que tapan todo), mientras está abierta no se ve el letrero del ambiente de pruebas: en el
             // celular, a pantalla completa, tapaba «Cancelar» y «Programar»
             "body:has(> .fp-fondo:not([hidden])) > .fc-ambiente{visibility:hidden}",
