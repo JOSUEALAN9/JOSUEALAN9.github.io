@@ -511,8 +511,10 @@
         $("dp-personal").checked = !!m.personal;
         $("dp-lectura").checked = !!m.solo_lectura;
         $("dp-sin-conexion").checked = !!m.sin_conexion;
-        $("dp-diot").checked = !!m.presentar_diot;          // 9-dic-2026 (pase 51): apagados de fábrica
-        $("dp-envios").checked = !!m.crear_envios;
+        // 9-dic-2026 (pase 51): apagados de fábrica. Del titular llegan prendidos (puede todo); si se le cambia el papel, arrancan
+        // apagados (revisión de Fable: un titular que pasa a miembro no se queda con los dos)
+        $("dp-diot").checked = m.papel !== "titular" && !!m.presentar_diot;
+        $("dp-envios").checked = m.papel !== "titular" && !!m.crear_envios;
         $("dp-suspender").checked = m.estado === "suspendido";
         $("dp-modal-error").hidden = true;
         pintarMiEspacio();

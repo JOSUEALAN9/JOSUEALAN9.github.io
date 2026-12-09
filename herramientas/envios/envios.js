@@ -50,6 +50,10 @@
     // 9-dic-2026 (pase 51): ¿esta persona cambia, manda o borra ese envío? El titular, siempre; con el permiso de Equipo, solo
     // los que llevan nada más empresas que ve (un servidor de antes no manda «editable»: entonces, solo el titular)
     function cambia(e) { return E.titular || (E.puede && !!e && e.editable === true); }
+    // «Duplicar» (revisión de Fable, B9): con el permiso, solo si el envío lleva alguna empresa suya (si no, su «Para» viene tapado
+    // y la copia no se podría guardar)
+    function duplica(e) { return E.titular || (E.puede && !!e && (e.empresas || []).length > 0); }
+    function creadoPor(e) { return e && e.creado_por_txt ? "<div><dt>Creado por</dt><dd>" + esc(e.creado_por_txt) + "</dd></div>" : ""; }
     function deUnaVez() { return E.envios.filter(function (e) { return e.frecuencia === UNA_VEZ; }); }
 
     /* La hora del centro (21-nov-2026): los cortes se cuentan en la hora del centro de México, no en la de la computadora
@@ -343,11 +347,12 @@
                 '<dl class="ev-datos"><div><dt>Para</dt><dd>' + esc(para) + "</dd></div>" +
                 "<div><dt>Empresas</dt><dd>" + esc(emp) + "</dd></div>" +
                 "<div><dt>Lleva</dt><dd>" + esc(lleva(e.contenido)) + "</dd></div>" +
-                "<div><dt>Próximo</dt><dd>" + (e.activa ? esc(cuando(e.proxima)) + ", " + horaDe(e) + ":00" + (e.periodo_proximo ? " · lleva " + esc(e.periodo_proximo) : "") : "apagado") + "</dd></div></dl>" +
+                "<div><dt>Próximo</dt><dd>" + (e.activa ? esc(cuando(e.proxima)) + ", " + horaDe(e) + ":00" + (e.periodo_proximo ? " · lleva " + esc(e.periodo_proximo) : "") : "apagado") + "</dd></div>" +
+                creadoPor(e) + "</dl>" +
                 ultimo(e) +
                 '<div class="ev-acciones"><button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-accion="enviar"' + (e.en_curso || !e.empresas.length ? " disabled" : "") + ">Enviar ahora</button>" +
                 '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="historial">Historial</button>' +
-                (E.puede ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="duplicar" title="Otro envío con esta misma configuración">Duplicar</button>' : "") +
+                (duplica(e) ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="duplicar" title="Otro envío con esta misma configuración">Duplicar</button>' : "") +
                 '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="editar">Editar</button></div></article>';
         }).join("");
         pintarMatriz();
@@ -376,7 +381,7 @@
             return '<article class="ev-unavez__fila" data-id="' + esc(e.id) + '"><div class="ev-unavez__txt"><b>' + esc(e.nombre) + "</b><small>" +
                 esc([e.periodo_una_vez, corte, "a " + para].filter(Boolean).join(" · ")) + "</small>" + ultimo(e) + "</div>" +
                 '<div class="ev-acciones"><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="historial">Historial</button>' +
-                (E.puede ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="duplicar" title="Uno nuevo con lo mismo">Duplicar</button>' : "") +
+                (duplica(e) ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="duplicar" title="Uno nuevo con lo mismo">Duplicar</button>' : "") +
                 (cambia(e) ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28 ev-borrar" data-accion="borrar">Borrar</button>' : "") + "</div></article>";
         }).join("");
     }
