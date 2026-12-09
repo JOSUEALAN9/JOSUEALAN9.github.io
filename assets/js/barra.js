@@ -745,6 +745,14 @@
         return L.filter(function (x) { return x.si !== false; });
     }
     function sinAcentos(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    /* 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): la lista de un menú con buscador
+       se queda con el alto con el que abrió (el de su contenido, con su tope de CSS); al buscar no se encoge. Con «alto» = false
+       la suelta (al cerrar, para medirla otra vez la próxima). */
+    function fijarAlto(lista, alto) {
+        if (!lista) return;
+        lista.style.height = "";
+        if (alto !== false && lista.getClientRects().length) lista.style.height = getComputedStyle(lista).height;
+    }
     // 0 si no coincide; más alto, mejor: el nombre empieza así > una palabra del nombre empieza así > el nombre lo contiene >
     // una palabra de la descripción empieza así > la descripción lo contiene. Con menos de 4 letras solo cuenta el inicio de
     // palabra (si no, «pin» traería «Opinión» e «iva», «masiva»).
@@ -1111,7 +1119,7 @@
         var chips = (c.efirma_guardada ? '<i class="fc-empresas__chip fc-empresas__chip--ok" title="e.firma guardada">e.firma</i>' : '<i class="fc-empresas__chip" title="Sin e.firma guardada">sin e.firma</i>') +
             (c.ciec_guardada ? '<i class="fc-empresas__chip fc-empresas__chip--ok" title="Contraseña del SAT guardada">CIEC</i>' : "");
         return '<div class="fc-empresas__fila"><button type="button" class="fc-empresas__item' + (c.rfc === activa ? " fc-empresas__item--activa" : "") + '" data-rfc="' + esc(c.rfc) + '" role="menuitem">' +
-            '<span class="fc-empresas__inicial">' + esc((c.alias || c.rfc).charAt(0).toUpperCase()) + "</span>" +
+            '<span class="fc-empresas__inicial"' + (c.logo ? ' data-logo="' + esc(c.rfc) + '"' : "") + ">" + esc((c.alias || c.rfc).charAt(0).toUpperCase()) + "</span>" +
             '<span class="fc-empresas__texto"><strong>' + esc(c.alias) + "</strong><small>" + esc(c.rfc) + " " + chips + "</small></span>" +
             (c.rfc === activa ? '<span class="fc-empresas__check">' + ico(D.palomita, 2.2) + "</span>" : "") + "</button>" +
             '<button type="button" class="fc-empresas__estrella' + (c.favorito ? " fc-empresas__estrella--si" : "") + '" data-favorito="' + esc(c.rfc) + '" aria-pressed="' + !!c.favorito + '" title="' +
@@ -1119,7 +1127,40 @@
             '<a class="fc-empresas__editar" href="/clientes/?editar=' + encodeURIComponent(c.rfc) + '" title="Editar ' + esc(c.alias || c.rfc) +
             ' (e.firma, obligaciones…)" aria-label="Editar ' + esc(c.alias || c.rfc) + '">' + ico(D.lapiz, 1.8) + "</a></div>";
     }
+    /* 9-dic-2026 (el dueño: «aquí no salen los logos de las empresas?»): la empresa con logo (el de Clientes y sus facturas) lo
+       enseña en lugar de la inicial. Se pide solo cuando su renglón se ve (una lista de cientos no pide cientos de golpe) y una
+       vez por página; si no se puede (sin el módulo Clientes, sin red), se queda la inicial. El cuadro mide lo mismo. */
+    var logosEmpresas = {}, miraLogos = null;
+    function logoEmpresa(rfc) {
+        if (!(rfc in logosEmpresas)) logosEmpresas[rfc] = fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/logo", { credentials: "include" })
+            .then(function (r) { return r.ok ? r.blob() : null; })
+            .then(function (b) { return b && b.size ? URL.createObjectURL(b) : null; })
+            .catch(function () { return null; });
+        return logosEmpresas[rfc];
+    }
+    function ponerLogo(el) {
+        logoEmpresa(el.getAttribute("data-logo")).then(function (url) {
+            if (!url || !el.isConnected || el.querySelector("img")) return;
+            var i = new Image(); i.alt = ""; i.decoding = "async";
+            i.onload = function () { el.classList.add("fc-empresas__inicial--logo"); };
+            i.src = url; el.appendChild(i);
+        });
+    }
+    function pintarLogosEmpresas(caja) {
+        var marcas = caja.querySelectorAll(".fc-empresas__inicial[data-logo]");
+        if (!marcas.length) return;
+        if (!("IntersectionObserver" in window)) { Array.prototype.forEach.call(marcas, ponerLogo); return; }
+        if (miraLogos) miraLogos.disconnect();
+        miraLogos = new IntersectionObserver(function (vistos) {
+            vistos.forEach(function (v) { if (v.isIntersecting) { miraLogos.unobserve(v.target); ponerLogo(v.target); } });
+        }, { root: caja, rootMargin: "120px 0px" });
+        Array.prototype.forEach.call(marcas, function (el) { miraLogos.observe(el); });
+    }
     function pintarListaEmpresas() {
+        pintarListaEmpresasTexto();
+        pintarLogosEmpresas(document.getElementById("fc-empresas-lista"));
+    }
+    function pintarListaEmpresasTexto() {
         var q = (document.getElementById("fc-empresas-buscar").value || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
         var activa = perfilActual && perfilActual.empresa_activa ? perfilActual.empresa_activa.rfc : null;
         var caja = document.getElementById("fc-empresas-lista");
@@ -1214,7 +1255,7 @@
         panel.hidden = false;
         boton.setAttribute("aria-expanded", "true");
         var interior = panel.parentElement.getBoundingClientRect(), r = boton.getBoundingClientRect();
-        panel.style.right = Math.max(12, interior.right - r.right) + "px";
+        panel.style.right = window.innerWidth <= 620 ? "" : Math.max(12, interior.right - r.right) + "px";      // celular: de orilla a orilla
         var activo = panel.querySelector(".fc-espacios__item--activo") || panel.querySelector("[data-espacio]");
         if (activo && window.innerWidth > 700) activo.focus();
     }
@@ -1294,9 +1335,12 @@
         boton.setAttribute("aria-expanded", "true");
         var interior = panel.parentElement.getBoundingClientRect();
         var r = boton.getBoundingClientRect();
-        panel.style.right = Math.max(12, interior.right - r.right) + "px";
-        var buscar = document.getElementById("fc-empresas-buscar");
+        // 9-dic-2026: en el celular (≤ 620 px) el menú va de orilla a orilla (common.css: left y right de 12 px); con la orilla
+        // derecha a la altura del botón quedaba de 200 px y el nombre, la palomita y la estrella se enciman
+        panel.style.right = window.innerWidth <= 620 ? "" : Math.max(12, interior.right - r.right) + "px";
+        var buscar = document.getElementById("fc-empresas-buscar"), lista = document.getElementById("fc-empresas-lista");
         buscar.value = "";
+        fijarAlto(lista, false);
         pintarListaEmpresas();
         if (window.innerWidth > 700) buscar.focus();
         if (clientesCache === null) {
@@ -1304,8 +1348,16 @@
                 var resp = await fetch(API + "/api/clientes", { credentials: "include" });
                 clientesCache = resp.ok ? await resp.json() : [];
             } catch (e) { clientesCache = []; }
+            if (panel.hidden) { pintarListaEmpresas(); return; }
+            // (revisión de Fable) si ya escribió mientras cargaba: se mide sin la búsqueda y luego se filtra con lo escrito
+            var escrito = buscar.value;
+            buscar.value = "";
             pintarListaEmpresas();
+            fijarAlto(lista);
+            if (escrito) { buscar.value = escrito; pintarListaEmpresas(); }
+            return;
         }
+        fijarAlto(lista);          // 9-dic-2026 (pase 51): ya con sus empresas, el alto se queda mientras esté abierto
     }
 
     function cerrarEmpresas() {
@@ -1314,6 +1366,7 @@
         var boton = document.getElementById("fc-btn-empresa"), dentro = panel.contains(document.activeElement) || document.activeElement === document.body;
         panel.hidden = true;
         boton.setAttribute("aria-expanded", "false");
+        fijarAlto(document.getElementById("fc-empresas-lista"), false);
         if (dentro) devolverFoco(panel, boton);
     }
 
@@ -2992,7 +3045,7 @@
                 '<div class="fc-alcance__lista">' + a.empresas.map(function (e) {
                     return '<button type="button" class="fc-alcance__op" data-dsc-alcance="' + esc(e.rfc) + '" data-buscar="' + esc(sinAcentos(e.nombre + " " + e.rfc)) +
                         '" aria-pressed="' + (modo === e.rfc) + '"><b>' + esc(e.nombre) + "</b><small>" + esc(e.rfc) + "</small></button>";
-                }).join("") + "</div>";
+                }).join("") + '<p class="fc-alcance__nada" hidden>Ninguna empresa coincide.</p></div>';
         }
         return h;
     }
@@ -3019,6 +3072,7 @@
                 menu.innerHTML = '<div class="fc-ronda__nada">Cargando…</div>'; menu.hidden = false; abrir.setAttribute("aria-expanded", "true");
                 var d = await pedirAutomaticas(false);
                 if (d && d.alcance) menu.innerHTML = menuAlcanceHtml(d.alcance);
+                fijarAlto(menu.querySelector(".fc-alcance__lista"));          // 9-dic-2026 (pase 51): buscando no se encoge
                 var q = menu.querySelector("[data-dsc-alcance-buscar]"); if (q && window.innerWidth > 640) q.focus();
                 return;
             }
@@ -3033,8 +3087,9 @@
         });
         contenedor.addEventListener("input", function (e) {
             var q = e.target.closest("[data-dsc-alcance-buscar]"); if (!q) return;
-            var t = sinAcentos(q.value.trim());
-            q.parentNode.querySelectorAll(".fc-alcance__lista [data-buscar]").forEach(function (x) { x.hidden = !!t && x.dataset.buscar.indexOf(t) === -1; });
+            var t = sinAcentos(q.value.trim()), hay = false;
+            q.parentNode.querySelectorAll(".fc-alcance__lista [data-buscar]").forEach(function (x) { x.hidden = !!t && x.dataset.buscar.indexOf(t) === -1; hay = hay || !x.hidden; });
+            var nada = q.parentNode.querySelector(".fc-alcance__nada"); if (nada) nada.hidden = hay;
         });
         contenedor.addEventListener("keydown", function (e) {          // Esc cierra el menú del alcance, no el cajón
             if (e.key === "Escape" && contenedor.querySelector(".fc-alcance__menu:not([hidden])")) { cerrarMenusAlcance(); e.stopPropagation(); }
