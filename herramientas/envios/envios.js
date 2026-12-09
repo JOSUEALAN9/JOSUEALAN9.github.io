@@ -8,7 +8,9 @@
  *
  * La página lista los envíos de la cuenta (hasta 5: a quién, qué llevan, cada cuánto), deja crear, cambiar, pausar, mandar
  * ahora y ver el historial con su enlace, y trae la tabla de casillas «Envío 1…5» por empresa. En un despacho, los envíos y
- * sus destinatarios los define el titular; los demás solo marcan sus empresas. Todo lo demás (verificar contra el SAT,
+ * sus destinatarios los define el titular; los demás solo marcan sus empresas. 9-dic-2026 (pase 51, el dueño): quien tenga
+ * prendido «Puede crear envíos por correo» en Mi despacho › Equipo también crea, cambia, manda y borra, pero solo los envíos
+ * que llevan nada más empresas que ve (el servidor dice «puede_crear» y, por envío, «editable»). Todo lo demás (verificar contra el SAT,
  * armar el ZIP, el correo, el programador) lo hace el servidor: modulos/entregas.
  *
  * 21-nov-2026 (el dueño, pase 38): «Enviar ahora» nombra sus dos cortes con la fecha y la hora reales del centro («Hasta el 20/11
@@ -31,7 +33,7 @@
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { envios: [], op: null, editando: null, histDe: null, reloj: 0, tope: 15, max: 5, titular: true, correos: {}, calculoN: 0,
+    var E = { envios: [], op: null, editando: null, histDe: null, reloj: 0, tope: 15, max: 5, titular: true, puede: true, correos: {}, calculoN: 0,
               solo: { proveedores: new Set(), clientes: new Set() }, soloLado: "proveedores", soloLista: null, soloDe: "", soloN: 0, soloEstado: "",
               hojas: {} };
     // 25-nov-2026: el Excel de cada lado (el de la pantalla de ese lado) y cómo se le dice en corto en la tarjeta
@@ -45,6 +47,9 @@
     var TXT_VERIFICA = "Antes de mandar se pide al SAT la lista de cada empresa para comprobar que estén todos los XML, y se valida el estado de todo lo que va. " +
         "Si falta alguna lista, espera (se revisa cada hora) y a las 24 horas se detiene para que decidas. En «A cada cliente», los completos salen y solo espera el que falta.";
     function programados() { return E.envios.filter(function (e) { return e.frecuencia !== UNA_VEZ; }); }
+    // 9-dic-2026 (pase 51): ¿esta persona cambia, manda o borra ese envío? El titular, siempre; con el permiso de Equipo, solo
+    // los que llevan nada más empresas que ve (un servidor de antes no manda «editable»: entonces, solo el titular)
+    function cambia(e) { return E.titular || (E.puede && !!e && e.editable === true); }
     function deUnaVez() { return E.envios.filter(function (e) { return e.frecuencia === UNA_VEZ; }); }
 
     /* La hora del centro (21-nov-2026): los cortes se cuentan en la hora del centro de México, no en la de la computadora
@@ -241,8 +246,8 @@
         if (a.fase === "esperando") return "Esperando la lista del SAT: llegaron " + miles(a.hechos) + " de " + miles(a.total) + " empresas (espera hasta " + (E.esperaListas || 15) + " min)…";
         return "Armando el ZIP y mandando el correo…";
     }
-    function botonesDecidir(manual, mandarTxt, esperarTxt) {
-        return E.titular ? '<div class="ev-detenido__botones"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-accion="decidir" data-decision="mandar">' + esc(mandarTxt || "Mandar así") + "</button>" +
+    function botonesDecidir(e, manual, mandarTxt, esperarTxt) {
+        return cambia(e) ? '<div class="ev-detenido__botones"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-accion="decidir" data-decision="mandar">' + esc(mandarTxt || "Mandar así") + "</button>" +
             (esperarTxt === null ? "" : '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-accion="decidir" data-decision="esperar">' + esc(esperarTxt || (manual ? "No mandar" : "Seguir esperando 24 h")) + "</button>") + "</div>"
             : "<p>Lo decide el titular del despacho.</p>";
     }
@@ -254,7 +259,7 @@
             var n = v ? v.esperan : 0;
             return '<div class="ev-detenido"><p><b>Detenido</b> · ' + esc((n === 1 ? "1 cliente lleva" : n + " clientes llevan") + " 24 horas sin su lista del SAT (el detalle está en tu campana). " +
                 (v ? "Los demás ya recibieron el suyo (" + v.salieron + " de " + v.total + ")." : "Los demás ya recibieron el suyo.")) + "</p>" +
-                botonesDecidir(false, n > 1 ? "Mandar así a los " + n : "Mandar así", "Seguir esperando 24 h") + "</div>";
+                botonesDecidir(e, false, n > 1 ? "Mandar así a los " + n : "Mandar así", "Seguir esperando 24 h") + "</div>";
         }
         // 20-nov-2026 (el dueño): un envío incompleto no sale solo; se detiene y el titular decide
         if (e.detenido) {
@@ -268,14 +273,14 @@
             // programado) y no tapa el último envío: la tarjeta lo sigue enseñando debajo
             if (manual && e.detenido_manual_vence) txt += " Esta espera vence el " + cuando(e.detenido_manual_vence, true) + " (o antes, si sale bien el envío programado).";
             return '<div class="ev-detenido"><p><b>' + (manual ? "En espera de tu decisión" : "Detenido") + "</b> · " + esc(txt) + "</p>" +
-                botonesDecidir(manual) + "</div>" + (manual ? lineaUltimo(e) : "");
+                botonesDecidir(e, manual) + "</div>" + (manual ? lineaUltimo(e) : "");
         }
         // 22-nov-2026 (auditoría envios_correos-5): salió a los completos y algunos esperan su lista; salen solos al llegar
         if (v && v.automatico && v.abierta && v.esperan && !e.en_curso) {
             return '<div class="ev-detenido ev-detenido--espera"><p><b>Salió a ' + v.salieron + " de " + v.total + "</b> · " +
                 esc((v.esperan === 1 ? "1 cliente espera" : v.esperan + " clientes esperan") + " su lista del SAT" + (v.espera_desde ? " (desde el " + cuando(v.espera_desde, true) + ")" : "") +
                     (e.activa ? ": sale solo en cuanto llegue; a las 24 horas se detiene y te pregunta." : ". Está apagado: no sale solo hasta que lo prendas.")) + "</p>" +
-                botonesDecidir(false, v.esperan > 1 ? "Mandar así a los " + v.esperan : "Mandarlo así", null) + "</div>";
+                botonesDecidir(e, false, v.esperan > 1 ? "Mandar así a los " + v.esperan : "Mandarlo así", null) + "</div>";
         }
         // 22-nov-2026 (auditoría envios_correos-1): mientras el automático espera al SAT, la tarjeta lo dice (antes solo enseñaba el
         // último envío y una hora que ya había pasado, y el titular lo mandaba a mano: los clientes lo recibían dos veces)
@@ -309,17 +314,17 @@
     }
     function pintar() {
         var caja = $("ev-lista"), todos = E.envios, lista = programados();
-        caja.classList.toggle("ev-solo-lectura", !E.titular);
+        caja.classList.remove("ev-solo-lectura");          // 9-dic-2026 (pase 51): ahora va en cada tarjeta (cambia(e))
         // El botón: con lugar para un programado, o siempre que se pueda mandar uno «Solo una vez» (no cuenta en el límite)
-        $("ev-nuevo").hidden = !E.titular || !todos.length;      // vacío: el botón va en el propio aviso, uno solo
+        $("ev-nuevo").hidden = !E.puede || !todos.length;      // vacío: el botón va en el propio aviso, uno solo
         pintarUnaVez();
         if (!lista.length) {
-            caja.innerHTML = '<div class="ui-vacio ev-vacio"><b>Todavía no hay envíos</b><span>' + (E.titular
+            caja.innerHTML = '<div class="ui-vacio ev-vacio"><b>Todavía no hay envíos</b><span>' + (E.puede
                 ? "Crea hasta " + E.max + " para que los XML, PDF, Excel, constancias y opiniones de tus empresas salgan solos por correo."
                 : "Los define el titular del despacho. Cuando existan, aquí marcas cuáles de tus empresas van en cada uno.") + "</span>" +
-                (E.titular ? '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-accion="nuevo">+ Nuevo envío</button>' : "") + "</div>";
+                (E.puede ? '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-accion="nuevo">+ Nuevo envío</button>' : "") + "</div>";
             if (todos.length) caja.innerHTML = '<div class="ui-vacio ev-vacio"><b>No hay envíos programados</b><span>' +
-                (E.titular ? "Los de «Solo una vez» están abajo. Crea uno programado con «+ Nuevo envío»." : "Los define el titular del despacho.") + "</span></div>";
+                (E.puede ? "Los de «Solo una vez» están abajo. Crea uno programado con «+ Nuevo envío»." : "Los define el titular del despacho.") + "</span></div>";
             pintarMatriz();
             return;
         }
@@ -331,7 +336,7 @@
             if (e.empresas_otras) emp = (e.empresas.length ? emp + "; además " : "ninguna tuya; ") + plural(e.empresas_otras, "empresa", "empresas") + " de otras personas del despacho";
             var para = e.destino === "cliente" ? "cada cliente, a su correo" + (e.para.concat(e.cc || []).length ? " · copia a " + e.para.concat(e.cc || []).join(", ") : "")
                 : e.para.concat(e.cc || []).join(", ");
-            return '<article class="ui-tarjeta ev-tarjeta' + (e.activa ? "" : " ev-tarjeta--pausado") + '" data-id="' + esc(e.id) + '">' +
+            return '<article class="ui-tarjeta ev-tarjeta' + (e.activa ? "" : " ev-tarjeta--pausado") + (cambia(e) ? "" : " ev-solo-lectura") + '" data-id="' + esc(e.id) + '">' +
                 '<header><div><h2><span class="ev-num">' + e.numero + "</span>" + esc(e.nombre) + "</h2><small>" + esc(e.cada) + " · " + (e.modo === "mes" ? "el mes completo, verificado" : "solo lo nuevo") + "</small></div>" +
                 '<label class="ui-switch" title="' + (e.activa ? "Encendido: se manda solo. Apágalo para pausarlo." : "Apagado: no se manda solo.") + '"><input type="checkbox" data-accion="activar"' +
                 (e.activa ? " checked" : "") + ' aria-label="Encendido"><span class="ui-switch__riel"></span></label></header>' +
@@ -342,14 +347,15 @@
                 ultimo(e) +
                 '<div class="ev-acciones"><button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-accion="enviar"' + (e.en_curso || !e.empresas.length ? " disabled" : "") + ">Enviar ahora</button>" +
                 '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="historial">Historial</button>' +
-                (E.titular ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="duplicar" title="Otro envío con esta misma configuración">Duplicar</button>' : "") +
+                (E.puede ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="duplicar" title="Otro envío con esta misma configuración">Duplicar</button>' : "") +
                 '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-accion="editar">Editar</button></div></article>';
         }).join("");
         pintarMatriz();
     }
     async function cargar() {
         var r = await api("/api/entregas");
-        E.envios = r.envios; E.tope = r.tope_adjunto_mb; E.hora = r.hora; E.horaMin = r.hora_min; E.horaMax = r.hora_max; E.limite = r.hora_limite; E.max = r.max; E.titular = r.titular; E.esperaListas = r.espera_listas_min;
+        E.envios = r.envios; E.tope = r.tope_adjunto_mb; E.hora = r.hora; E.horaMin = r.hora_min; E.horaMax = r.hora_max; E.limite = r.hora_limite; E.max = r.max; E.titular = r.titular;
+        E.puede = r.puede_crear === undefined ? !!r.titular : !!r.puede_crear; E.esperaListas = r.espera_listas_min;
         E.portalHoy = r.portal_hoy_min;
         pintar();
         clearTimeout(E.reloj);
@@ -370,8 +376,8 @@
             return '<article class="ev-unavez__fila" data-id="' + esc(e.id) + '"><div class="ev-unavez__txt"><b>' + esc(e.nombre) + "</b><small>" +
                 esc([e.periodo_una_vez, corte, "a " + para].filter(Boolean).join(" · ")) + "</small>" + ultimo(e) + "</div>" +
                 '<div class="ev-acciones"><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="historial">Historial</button>' +
-                (E.titular ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="duplicar" title="Uno nuevo con lo mismo">Duplicar</button>' +
-                    '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28 ev-borrar" data-accion="borrar">Borrar</button>' : "") + "</div></article>";
+                (E.puede ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-accion="duplicar" title="Uno nuevo con lo mismo">Duplicar</button>' : "") +
+                (cambia(e) ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28 ev-borrar" data-accion="borrar">Borrar</button>' : "") + "</div></article>";
         }).join("");
     }
 
@@ -1281,7 +1287,7 @@
             pie = "<span>" + esc(peso(v.bytes) + (v.estado === "error" ? " · el archivo sí se armó" : v.adjunto ? " · fue adjunto" : " · solo enlace") + " · " + plural(v.descargas, "descarga", "descargas")) + "</span>" +
                 (v.enlace_activo ? "<span>El enlace vence el " + esc(cuando(v.vence)) + "</span>" +
                     '<span class="ev-hecho__botones"><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-copiar="' + esc(v.url) + '">Copiar enlace</button>' +
-                    (E.titular ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-revocar="' + esc(v.id) + '">Revocar</button>' : "") + "</span>"
+                    (cambia(E.histDe) ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-revocar="' + esc(v.id) + '">Revocar</button>' : "") + "</span>"
                     : "<span>" + (v.revocado ? "Enlace revocado: el archivo ya se borró." : "Enlace vencido: el archivo ya se borró.") + "</span>");
         }
         var resumen = [], solo = [];

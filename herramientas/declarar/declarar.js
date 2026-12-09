@@ -1,6 +1,7 @@
 /* declarar.js — «Presentar declaraciones» (antes «Declarar»; 3-dic-2026, pase 48 K). Con el mismo permiso que Declaraciones
    presentadas («declaraciones»): sin él, la página dice por qué (el aviso común del plan o del despacho). Quién puede presentar
-   (titular y administrador) lo sigue diciendo el servidor (/api/declaraciones/diot).
+   (titular, administrador y, desde el 9-dic-2026, quien tenga «Puede presentar la DIOT en ceros» en Mi despacho › Equipo, solo con
+   las empresas que ve) lo sigue diciendo el servidor (/api/declaraciones/diot: «permitido» y «motivo»); la página no decide nada.
    4-dic-2026 (pase 49 D3, opción A del tema 3 del dueño): el acomodo de Impuestos estatales. Arriba, las declaraciones que ya se
    pueden presentar (hoy solo la DIOT en ceros); debajo, «Una empresa | Todas mis empresas»:
      · Una empresa: los meses del año de la empresa (GET /api/declaraciones/diot/anio): estado, tipo, operación, presentada el,

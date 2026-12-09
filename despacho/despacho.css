@@ -151,6 +151,10 @@ button.dp-inicial:hover, button.dp-inicial:focus-visible { box-shadow: 0 0 0 2px
 .dp-marcar__lista .ui-check small { display: block; color: rgb(var(--g-500)); font-family: var(--fuente-mono); font-size: 11.5px; }
 .dp-marcar__lista--mod { max-height: none; }
 .dp-interruptores { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--linea); padding-top: 16px; }
+/* 9-dic-2026 (pase 51): un interruptor con su ayuda debajo, alineada con el texto (riel de 32 px + 8 px) */
+.dp-interruptor { display: grid; gap: 2px; min-width: 0; }
+.dp-interruptor .ui-ayuda { padding-left: 40px; line-height: 1.4; }
+.dp-interruptor[hidden] { display: none; }
 #dp-modal .fc-modal__pie #dp-quitar { margin-right: auto; }
 
 /* Solicitar migración (Ajustes, solo titular) */
