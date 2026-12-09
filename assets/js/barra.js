@@ -745,6 +745,14 @@
         return L.filter(function (x) { return x.si !== false; });
     }
     function sinAcentos(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    /* 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): la lista de un menú con buscador
+       se queda con el alto con el que abrió (el de su contenido, con su tope de CSS); al buscar no se encoge. Con «alto» = false
+       la suelta (al cerrar, para medirla otra vez la próxima). */
+    function fijarAlto(lista, alto) {
+        if (!lista) return;
+        lista.style.height = "";
+        if (alto !== false && lista.getClientRects().length) lista.style.height = getComputedStyle(lista).height;
+    }
     // 0 si no coincide; más alto, mejor: el nombre empieza así > una palabra del nombre empieza así > el nombre lo contiene >
     // una palabra de la descripción empieza así > la descripción lo contiene. Con menos de 4 letras solo cuenta el inicio de
     // palabra (si no, «pin» traería «Opinión» e «iva», «masiva»).
@@ -1295,8 +1303,9 @@
         var interior = panel.parentElement.getBoundingClientRect();
         var r = boton.getBoundingClientRect();
         panel.style.right = Math.max(12, interior.right - r.right) + "px";
-        var buscar = document.getElementById("fc-empresas-buscar");
+        var buscar = document.getElementById("fc-empresas-buscar"), lista = document.getElementById("fc-empresas-lista");
         buscar.value = "";
+        fijarAlto(lista, false);
         pintarListaEmpresas();
         if (window.innerWidth > 700) buscar.focus();
         if (clientesCache === null) {
@@ -1304,8 +1313,10 @@
                 var resp = await fetch(API + "/api/clientes", { credentials: "include" });
                 clientesCache = resp.ok ? await resp.json() : [];
             } catch (e) { clientesCache = []; }
+            if (panel.hidden || buscar.value) { pintarListaEmpresas(); return; }
             pintarListaEmpresas();
         }
+        fijarAlto(lista);          // 9-dic-2026 (pase 51): ya con sus empresas, el alto se queda mientras esté abierto
     }
 
     function cerrarEmpresas() {
@@ -1314,6 +1325,7 @@
         var boton = document.getElementById("fc-btn-empresa"), dentro = panel.contains(document.activeElement) || document.activeElement === document.body;
         panel.hidden = true;
         boton.setAttribute("aria-expanded", "false");
+        fijarAlto(document.getElementById("fc-empresas-lista"), false);
         if (dentro) devolverFoco(panel, boton);
     }
 
@@ -2992,7 +3004,7 @@
                 '<div class="fc-alcance__lista">' + a.empresas.map(function (e) {
                     return '<button type="button" class="fc-alcance__op" data-dsc-alcance="' + esc(e.rfc) + '" data-buscar="' + esc(sinAcentos(e.nombre + " " + e.rfc)) +
                         '" aria-pressed="' + (modo === e.rfc) + '"><b>' + esc(e.nombre) + "</b><small>" + esc(e.rfc) + "</small></button>";
-                }).join("") + "</div>";
+                }).join("") + '<p class="fc-alcance__nada" hidden>Ninguna empresa coincide.</p></div>';
         }
         return h;
     }
@@ -3019,6 +3031,7 @@
                 menu.innerHTML = '<div class="fc-ronda__nada">Cargando…</div>'; menu.hidden = false; abrir.setAttribute("aria-expanded", "true");
                 var d = await pedirAutomaticas(false);
                 if (d && d.alcance) menu.innerHTML = menuAlcanceHtml(d.alcance);
+                fijarAlto(menu.querySelector(".fc-alcance__lista"));          // 9-dic-2026 (pase 51): buscando no se encoge
                 var q = menu.querySelector("[data-dsc-alcance-buscar]"); if (q && window.innerWidth > 640) q.focus();
                 return;
             }
@@ -3033,8 +3046,9 @@
         });
         contenedor.addEventListener("input", function (e) {
             var q = e.target.closest("[data-dsc-alcance-buscar]"); if (!q) return;
-            var t = sinAcentos(q.value.trim());
-            q.parentNode.querySelectorAll(".fc-alcance__lista [data-buscar]").forEach(function (x) { x.hidden = !!t && x.dataset.buscar.indexOf(t) === -1; });
+            var t = sinAcentos(q.value.trim()), hay = false;
+            q.parentNode.querySelectorAll(".fc-alcance__lista [data-buscar]").forEach(function (x) { x.hidden = !!t && x.dataset.buscar.indexOf(t) === -1; hay = hay || !x.hidden; });
+            var nada = q.parentNode.querySelector(".fc-alcance__nada"); if (nada) nada.hidden = hay;
         });
         contenedor.addEventListener("keydown", function (e) {          // Esc cierra el menú del alcance, no el cajón
             if (e.key === "Escape" && contenedor.querySelector(".fc-alcance__menu:not([hidden])")) { cerrarMenusAlcance(); e.stopPropagation(); }

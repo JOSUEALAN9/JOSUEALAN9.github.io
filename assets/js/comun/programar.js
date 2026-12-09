@@ -25,6 +25,9 @@
     var API = Fiscontable.API;
 
     var NOMBRES = { csf: "constancias", opinion: "opiniones", declaraciones: "declaraciones", xml: "XML" };
+    // 9-dic-2026 (pase 51): el alto fijo de la ventana de cada módulo, el de lo que pide (medido: 696 y 743 px); en pantallas más
+    // bajas, el de la pantalla, y lo que no quepa se desplaza adentro
+    var ALTOS = { csf: 700, opinion: 700, declaraciones: 748, xml: 820 };
     var ESTADOS = {
         pendiente: ["En fila", "fp-ambar"],   // 25-nov-2026 (el dueño): «En fila» y el color de «esperando» en todos lados
         reintentar: ["Se reintentará", "fp-ambar"], en_curso: ["Trabajando", "fp-azul"],
@@ -74,12 +77,25 @@
             ".fp-tabla td:first-child{font-family:ui-monospace,monospace;white-space:nowrap}",
             ".fp-fondo{position:fixed;inset:0;background:rgba(16,27,45,.5);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}",
             ".fp-fondo[hidden]{display:none}",
-            ".fp-modal{background:rgb(var(--g-0));border-radius:20px;box-shadow:var(--sombra-alta);width:100%;max-width:var(--modal-mediana);max-height:calc(100vh - 48px);display:flex;flex-direction:column}",
-            ".fp-modal__cabeza{padding:24px var(--modal-pad) 12px}.fp-modal__cabeza h2{font-size:19px;font-weight:800}",
-            ".fp-modal__cuerpo{padding:12px var(--modal-pad) 8px;overflow:auto;display:flex;flex-direction:column;gap:18px}",
-            ".fp-modal__pie{padding:18px var(--modal-pad) 24px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}",
+            // 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): alto fijo (el de cada
+            // módulo, --fp-alto) y lo que no quepa se desplaza adentro; antes se encogía al buscar (723 → 488 px)
+            ".fp-modal{background:rgb(var(--g-0));border-radius:20px;box-shadow:var(--sombra-alta);width:100%;max-width:var(--modal-mediana);max-height:calc(100vh - 48px);height:min(var(--fp-alto,720px),calc(100vh - 48px));display:flex;flex-direction:column}",
+            ".fp-modal__cabeza{padding:24px var(--modal-pad) 12px;flex:none}.fp-modal__cabeza h2{font-size:19px;font-weight:800}",
+            ".fp-modal__cuerpo{padding:12px var(--modal-pad) 8px;overflow:auto;display:flex;flex-direction:column;gap:18px;flex:1 1 auto;min-height:0;overscroll-behavior:contain}",
+            ".fp-modal__pie{padding:18px var(--modal-pad) 24px;display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;flex:none}",
             ".fp-modal__pie button{width:auto;padding:9px 16px}",
-            ".fp-clientes{border:1px solid var(--linea);border-radius:var(--radio-chico);max-height:240px;overflow:auto}",
+            // el error va en el pie, a la izquierda de los botones (antes salía al final del cuerpo y la ventana crecía)
+            ".fp-modal__pie .fp-aviso{flex:1 1 220px;min-width:0;margin-right:auto;overflow-wrap:anywhere}",
+            // la lista, de alto fijo (no max-height): buscando o sin coincidencias no se encoge; «Cargando…» va adentro
+            // (flex:none: en una pantalla baja el cuerpo se desplaza y la lista no se aplasta)
+            ".fp-clientes{border:1px solid var(--linea);border-radius:var(--radio-chico);height:240px;flex:none;overflow:auto;overscroll-behavior:contain}",
+            // «N clientes elegidos.» guarda su renglón aunque esté vacío (el contador del buscador común guarda el suyo en common.css)
+            "[data-fp=\"cuenta\"]{min-height:calc(1em * 1.55)}",
+            "@media (max-width:640px){.fp-fondo{padding:0}.fp-modal{max-width:100vw;width:100vw;height:100dvh;max-height:100dvh;border-radius:0}" +
+            ".fp-modal__pie{border-top:1px solid var(--linea)}}",
+            // como las ventanas <dialog> (que tapan todo), mientras está abierta no se ve el letrero del ambiente de pruebas: en el
+            // celular, a pantalla completa, tapaba «Cancelar» y «Programar»
+            "body:has(> .fp-fondo:not([hidden])) > .fc-ambiente{visibility:hidden}",
             ".fp-cliente{display:flex;gap:9px;align-items:center;padding:7px 10px;border-top:1px solid var(--linea);font-size:14px;cursor:pointer}",
             ".fp-cliente:first-child{border-top:0}.fp-cliente small{color:var(--texto-tenue);font-family:ui-monospace,monospace}",
             ".fp-cliente input{width:16px;height:16px;accent-color:var(--acento);flex:none}",
@@ -184,7 +200,7 @@
             '  </div>' +
             '  <div class="fp-lista" data-fp="lista"></div>' +
             "</div>" +
-            '<div class="fp-fondo" data-fp="fondo" hidden><div class="fp-modal" role="dialog" aria-modal="true" aria-labelledby="fp-titulo">' +
+            '<div class="fp-fondo" data-fp="fondo" hidden><div class="fp-modal" role="dialog" aria-modal="true" aria-labelledby="fp-titulo" style="--fp-alto:' + (ALTOS[modulo] || 720) + 'px">' +
             '  <div class="fp-modal__cabeza"><h2 id="fp-titulo">Programar descarga de ' + NOMBRES[modulo] + "</h2>" +
             '    <p class="ficha__nota" data-fp="ventana"></p></div>' +
             '  <div class="fp-modal__cuerpo">' +
@@ -196,9 +212,9 @@
             '      <input type="date" class="campo__control" data-fp="noche"></label>' +
             '      <p class="ficha__nota" data-fp="noche-texto" style="flex:2 1 220px"></p></div>' +
                  opcionesHtml(modulo) +
-            '    <div class="fp-aviso fp-aviso--error" data-fp="error" hidden></div>' +
             "  </div>" +
-            '  <div class="fp-modal__pie"><button type="button" class="boton-secundario" data-fp="cerrar">Cancelar</button>' +
+            '  <div class="fp-modal__pie"><div class="fp-aviso fp-aviso--error" data-fp="error" role="alert" hidden></div>' +
+            '    <button type="button" class="boton-secundario" data-fp="cerrar">Cancelar</button>' +
             '    <button type="button" class="boton-principal" data-fp="enviar">Programar</button></div>' +
             "</div></div>";
 

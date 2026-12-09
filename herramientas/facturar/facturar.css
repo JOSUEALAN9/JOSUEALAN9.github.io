@@ -122,6 +122,15 @@
 .fa-dialogo__cuerpo .fa-rejilla { gap: 16px 16px; }
 .fa-dialogo__cuerpo h2 { font-size: 19px; font-weight: 800; color: rgb(var(--g-900)); line-height: 1.25; }
 .fa-dialogo__pie { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; padding: 18px var(--modal-pad) 24px; }
+/* 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): las ventanas con lista que se busca o
+   filtra (Copiar otra factura, Mis timbres, Productos encontrados) tienen alto fijo (--fa-alto, con el tope de la pantalla); la lista
+   llena lo que queda y se desplaza adentro; «Buscando…», «Cargando…» y «Nada coincide» van en ese mismo espacio */
+.fa-dialogo--fija { height: min(var(--fa-alto, 720px), calc(100vh - 48px)); }
+.fa-dialogo--fija[open] { display: flex; flex-direction: column; }
+.fa-dialogo--fija .fa-dialogo__cuerpo { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.fa-dialogo--fija .fa-dialogo__pie { flex: none; }
+.fa-dialogo--fija .fa-lista, .fa-dialogo--fija .fa-im-caja { flex: 1 1 auto; min-height: 120px; max-height: none; overflow: auto; overscroll-behavior: contain; }
+.fa-dialogo--fija .fa-lista > * { flex: none; }
 .fa-centro { align-items: center; text-align: center; }
 .fa-palomita { width: 52px; height: 52px; border-radius: 50%; background: rgb(var(--ac-50)); color: rgb(var(--ok-600)); font-size: 26px; font-weight: 800; display: grid; place-items: center; }
 .fa-uuid { background: rgb(var(--g-50)); border-radius: 8px; padding: 6px 10px; word-break: break-all; }
@@ -249,7 +258,7 @@
 .fa-selector__vacio { color: rgb(var(--g-500)); }
 .fa-selector__valor small { color: rgb(var(--g-600)); font-family: ui-monospace, monospace; font-size: 12px; margin-left: 6px; }
 .fa-selector__panel { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); border-radius: 14px; box-shadow: 0 18px 40px -12px rgba(15, 23, 42, .28); padding: 10px; }
-.fa-selector__lista { max-height: 300px; overflow-y: auto; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.fa-selector__lista { max-height: 300px; overflow-y: auto; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; overscroll-behavior: contain; }   /* alto fijo al abrir: facturar.js (fijarAlto) */
 .fa-opcion { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; border: 0; background: none; font: inherit; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
 .fa-opcion:hover, .fa-opcion:focus { background: rgb(var(--g-50)); outline: none; }
 .fa-opcion b { display: block; font-size: 13.5px; color: rgb(var(--g-900)); }

@@ -145,11 +145,13 @@ button.dp-inicial:hover, button.dp-inicial:focus-visible { box-shadow: 0 0 0 2px
 .dp-grupo { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
 .dp-opciones { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .dp-marcar { display: grid; gap: 8px; }
-.dp-marcar__lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; max-height: 210px; overflow: auto;
-    padding: 8px 10px; border: 1px solid var(--linea); border-radius: 10px; }
+/* 9-dic-2026 (pase 51, el dueño: la ventana no cambia mientras se usa): la lista de empresas, de alto fijo (no max-height); buscando
+   no se encoge ni sube lo de abajo. align-content: start para que con pocas no se estiren los renglones */
+.dp-marcar__lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; height: 210px; overflow: auto;
+    align-content: start; overscroll-behavior: contain; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 10px; }
 .dp-marcar__lista .ui-check { font-size: 13.5px; align-items: flex-start; padding: 3px 0; }
 .dp-marcar__lista .ui-check small { display: block; color: rgb(var(--g-500)); font-family: var(--fuente-mono); font-size: 11.5px; }
-.dp-marcar__lista--mod { max-height: none; }
+.dp-marcar__lista--mod { height: auto; }
 .dp-interruptores { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--linea); padding-top: 16px; }
 #dp-modal .fc-modal__pie #dp-quitar { margin-right: auto; }
 

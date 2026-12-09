@@ -1868,10 +1868,20 @@
         return lista;
     }
 
+    /* 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): la lista de un selector con
+       buscador se queda con el alto con el que abrió (el de su contenido, hasta su tope de 300 px); al buscar no se encoge y «Nadie
+       coincide» sale en ese mismo espacio. Con «alto» = false la suelta (al cerrar). */
+    function fijarAlto(lista, alto) {
+        if (!lista) return;
+        lista.style.height = "";
+        if (alto !== false && lista.getClientRects().length) lista.style.height = getComputedStyle(lista).height;
+    }
+
     function abrirSelector(abrir) {
         var panel = $("sel-cliente-panel");
         panel.hidden = !abrir;
-        if (abrir) { $("r-buscar").value = ""; pintarSelector(); setTimeout(function () { $("r-buscar").focus(); }, 30); }
+        fijarAlto($("sel-cliente-lista"), false);
+        if (abrir) { $("r-buscar").value = ""; pintarSelector(); fijarAlto($("sel-cliente-lista")); setTimeout(function () { $("r-buscar").focus(); }, 30); }
     }
 
     function pintarSelector() {
@@ -3620,7 +3630,8 @@
             var sel = b.closest(".fa-xm-sel"), panel = sel.querySelector(".fa-selector__panel"), abrir = panel.hidden;
             $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
             panel.hidden = !abrir;
-            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
+            fijarAlto(sel.querySelector("[data-xm-lista]"), false);
+            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); fijarAlto(sel.querySelector("[data-xm-lista]")); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
             return;
         }
         if ((b = t.closest("[data-xm-elegir]"))) {
