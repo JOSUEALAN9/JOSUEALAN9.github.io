@@ -130,7 +130,7 @@
         partes.push(m.modulos === null ? "todos los módulos" : m.modulos.length + (m.modulos.length === 1 ? " módulo" : " módulos"));
         if (m.agregar_propio) partes.push("registra empresas");
         if (m.solo_lectura) partes.push("solo consulta");
-        if (m.sin_conexion) partes.push("su PC trabaja sin conexión");
+        if (m.sin_conexion) partes.push("puede usar el modo sin conexión");
         return partes.join(" · ");
     }
 

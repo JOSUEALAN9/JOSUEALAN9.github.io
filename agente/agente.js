@@ -48,7 +48,7 @@ function estadoPc(a) {
 }
 
 function ajustesPc(a) {
-    // De fábrica la PC procesa todo y guarda copia; aquí solo se ajusta el nombre, el horario y el modo sin conexión
+    // De fábrica la PC procesa todo y guarda copia; el modo sin conexión viene apagado. Aquí se ajusta el nombre, el horario y ese modo
     const pausada = a.ajustes.pausa_hasta && new Date(a.ajustes.pausa_hasta) > new Date();
     return `<details class="mt-2 text-xs text-slate-600" data-ajustes="${esc(a.id)}">
         <summary class="cursor-pointer text-slate-500 hover:text-slate-800">Ajustes de esta PC</summary>
@@ -58,7 +58,7 @@ function ajustesPc(a) {
                 a <input type="time" data-campo="hasta" value="${esc(a.ajustes.hasta)}" class="border border-gray-200 rounded px-1">
                 <span class="text-slate-400">(vacío: todo el día)</span></div>
             <label class="flex items-start gap-2"><input type="checkbox" data-campo="boveda" class="mt-0.5" ${a.ajustes.boveda ? "checked" : ""}>
-                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible.</span></label>
+                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible. Apagado de fábrica: al encenderlo, esta PC guarda las e.firmas cifradas con tu cuenta de Windows.</span></label>
             <div class="flex flex-wrap gap-2 items-center pt-1">
                 <button type="button" data-guardar="${esc(a.id)}" class="font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-lg py-1.5 px-3" disabled>Sin cambios</button>
                 ${pausada ? `<button type="button" data-pausa="${esc(a.id)}" data-horas="0" class="border border-gray-200 rounded-lg py-1.5 px-3">Reanudar</button>`
@@ -142,7 +142,7 @@ async function guardarPc(b) {
         desde: caja.querySelector('[data-campo="desde"]').value, hasta: caja.querySelector('[data-campo="hasta"]').value,
         todos_los_tramites: true, copia_local: true, solo_presente: false,       // lo de fábrica: procesa todo y guarda copia
     };
-    // El modo sin conexión viene de fábrica según la licencia: solo se manda si la persona lo cambió
+    // El modo sin conexión viene apagado (9-dic-2026); la licencia dice si se puede encender. Solo se manda si la persona lo cambió
     if (casilla.checked !== casilla.defaultChecked) datos.boveda = casilla.checked;
     b.disabled = true; b.textContent = "Guardando…";
     try {
