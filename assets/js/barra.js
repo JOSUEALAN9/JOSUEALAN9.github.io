@@ -1118,8 +1118,10 @@
     function filaEmpresa(c, activa) {
         var chips = (c.efirma_guardada ? '<i class="fc-empresas__chip fc-empresas__chip--ok" title="e.firma guardada">e.firma</i>' : '<i class="fc-empresas__chip" title="Sin e.firma guardada">sin e.firma</i>') +
             (c.ciec_guardada ? '<i class="fc-empresas__chip fc-empresas__chip--ok" title="Contraseña del SAT guardada">CIEC</i>' : "");
+        var listo = c.logo && logosListos[c.rfc];          // (revisión de Fable) el logo que ya cargó sale con el renglón: al buscar no parpadea la inicial
         return '<div class="fc-empresas__fila"><button type="button" class="fc-empresas__item' + (c.rfc === activa ? " fc-empresas__item--activa" : "") + '" data-rfc="' + esc(c.rfc) + '" role="menuitem">' +
-            '<span class="fc-empresas__inicial"' + (c.logo ? ' data-logo="' + esc(c.rfc) + '"' : "") + ">" + esc((c.alias || c.rfc).charAt(0).toUpperCase()) + "</span>" +
+            '<span class="fc-empresas__inicial' + (listo ? " fc-empresas__inicial--logo" : "") + '"' + (c.logo ? ' data-logo="' + esc(c.rfc) + '"' : "") + ">" +
+            esc((c.alias || c.rfc).charAt(0).toUpperCase()) + (listo ? '<img alt="" src="' + esc(listo) + '">' : "") + "</span>" +
             '<span class="fc-empresas__texto"><strong>' + esc(c.alias) + "</strong><small>" + esc(c.rfc) + " " + chips + "</small></span>" +
             (c.rfc === activa ? '<span class="fc-empresas__check">' + ico(D.palomita, 2.2) + "</span>" : "") + "</button>" +
             '<button type="button" class="fc-empresas__estrella' + (c.favorito ? " fc-empresas__estrella--si" : "") + '" data-favorito="' + esc(c.rfc) + '" aria-pressed="' + !!c.favorito + '" title="' +
@@ -1130,7 +1132,7 @@
     /* 9-dic-2026 (el dueño: «aquí no salen los logos de las empresas?»): la empresa con logo (el de Clientes y sus facturas) lo
        enseña en lugar de la inicial. Se pide solo cuando su renglón se ve (una lista de cientos no pide cientos de golpe) y una
        vez por página; si no se puede (sin el módulo Clientes, sin red), se queda la inicial. El cuadro mide lo mismo. */
-    var logosEmpresas = {}, miraLogos = null;
+    var logosEmpresas = {}, logosListos = {}, miraLogos = null;
     function logoEmpresa(rfc) {
         if (!(rfc in logosEmpresas)) logosEmpresas[rfc] = fetch(API + "/api/clientes/" + encodeURIComponent(rfc) + "/logo", { credentials: "include" })
             .then(function (r) { return r.ok ? r.blob() : null; })
@@ -1139,23 +1141,33 @@
         return logosEmpresas[rfc];
     }
     function ponerLogo(el) {
-        logoEmpresa(el.getAttribute("data-logo")).then(function (url) {
+        var rfc = el.getAttribute("data-logo"), pedido = logoEmpresa(rfc);
+        pedido.then(function (url) {
             if (!url || !el.isConnected || el.querySelector("img")) return;
             var i = new Image(); i.alt = ""; i.decoding = "async";
-            i.onload = function () { el.classList.add("fc-empresas__inicial--logo"); };
+            i.onload = function () { el.classList.add("fc-empresas__inicial--logo"); if (logosEmpresas[rfc] === pedido) logosListos[rfc] = url; };
             i.src = url; el.appendChild(i);
         });
     }
     function pintarLogosEmpresas(caja) {
-        var marcas = caja.querySelectorAll(".fc-empresas__inicial[data-logo]");
+        if (miraLogos) { miraLogos.disconnect(); miraLogos = null; }          // (revisión de Fable) el anterior se suelta siempre: miraba renglones que ya no están
+        var marcas = caja.querySelectorAll(".fc-empresas__inicial[data-logo]:not(.fc-empresas__inicial--logo)");
         if (!marcas.length) return;
         if (!("IntersectionObserver" in window)) { Array.prototype.forEach.call(marcas, ponerLogo); return; }
-        if (miraLogos) miraLogos.disconnect();
-        miraLogos = new IntersectionObserver(function (vistos) {
-            vistos.forEach(function (v) { if (v.isIntersecting) { miraLogos.unobserve(v.target); ponerLogo(v.target); } });
+        var mira = miraLogos = new IntersectionObserver(function (vistos) {
+            vistos.forEach(function (v) { if (v.isIntersecting) { mira.unobserve(v.target); ponerLogo(v.target); } });
         }, { root: caja, rootMargin: "120px 0px" });
-        Array.prototype.forEach.call(marcas, function (el) { miraLogos.observe(el); });
+        Array.prototype.forEach.call(marcas, function (el) { mira.observe(el); });
     }
+    // (revisión de Fable) Clientes avisa cuando se sube o se quita un logo: se olvida el guardado para que el menú no enseñe el de antes
+    window.addEventListener("fiscontable:logo", function (ev) {
+        var d = ev.detail || {}, viejo = logosEmpresas[d.rfc], panel = document.getElementById("fc-empresas");
+        if (!d.rfc) return;
+        delete logosEmpresas[d.rfc]; delete logosListos[d.rfc];
+        (clientesCache || []).forEach(function (c) { if (c.rfc === d.rfc) c.logo = !!d.logo; });
+        if (panel && !panel.hidden) pintarListaEmpresas();
+        if (viejo) viejo.then(function (u) { if (u) URL.revokeObjectURL(u); });
+    });
     function pintarListaEmpresas() {
         pintarListaEmpresasTexto();
         pintarLogosEmpresas(document.getElementById("fc-empresas-lista"));
@@ -1248,14 +1260,27 @@
         } catch (er) { /* sin almacenamiento */ }
     }
 
+    // 9-dic-2026: en el celular (≤ 620 px) el menú de empresas y el de espacios van de orilla a orilla (common.css: left y right de
+    // 12 px); con la orilla derecha a la altura del botón quedaban de 200 px y el nombre, la palomita y la estrella se encimaban.
+    // (revisión de Fable) También al girar el teléfono o cambiar el ancho de la ventana con el menú abierto: si no, se quedaba la
+    // orilla de la pantalla ancha y el menú volvía a quedar angosto.
+    function orillaMenu(panel, boton) {
+        var interior = panel.parentElement.getBoundingClientRect(), r = boton.getBoundingClientRect();
+        panel.style.right = window.innerWidth <= 620 ? "" : Math.max(12, interior.right - r.right) + "px";
+    }
+    window.addEventListener("resize", function () {
+        [["fc-espacios", "fc-btn-espacio"], ["fc-empresas", "fc-btn-empresa"]].forEach(function (x) {
+            var panel = document.getElementById(x[0]), boton = document.getElementById(x[1]);
+            if (panel && boton && !panel.hidden) orillaMenu(panel, boton);
+        });
+    });
     function abrirEspacios() {
         var panel = document.getElementById("fc-espacios"), boton = document.getElementById("fc-btn-espacio");
         document.getElementById("fc-menu").hidden = true;
         cerrarEmpresas(); cerrarModulos();
         panel.hidden = false;
         boton.setAttribute("aria-expanded", "true");
-        var interior = panel.parentElement.getBoundingClientRect(), r = boton.getBoundingClientRect();
-        panel.style.right = window.innerWidth <= 620 ? "" : Math.max(12, interior.right - r.right) + "px";      // celular: de orilla a orilla
+        orillaMenu(panel, boton);
         var activo = panel.querySelector(".fc-espacios__item--activo") || panel.querySelector("[data-espacio]");
         if (activo && window.innerWidth > 700) activo.focus();
     }
@@ -1333,11 +1358,7 @@
         cerrarModulos(); cerrarEspacios();
         panel.hidden = false;
         boton.setAttribute("aria-expanded", "true");
-        var interior = panel.parentElement.getBoundingClientRect();
-        var r = boton.getBoundingClientRect();
-        // 9-dic-2026: en el celular (≤ 620 px) el menú va de orilla a orilla (common.css: left y right de 12 px); con la orilla
-        // derecha a la altura del botón quedaba de 200 px y el nombre, la palomita y la estrella se enciman
-        panel.style.right = window.innerWidth <= 620 ? "" : Math.max(12, interior.right - r.right) + "px";
+        orillaMenu(panel, boton);
         var buscar = document.getElementById("fc-empresas-buscar"), lista = document.getElementById("fc-empresas-lista");
         buscar.value = "";
         fijarAlto(lista, false);

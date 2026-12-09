@@ -567,6 +567,7 @@ async function cambiarLogo(archivo) {
         if (!r.ok) throw new Error(await Fiscontable.leerError(r));
         c.logo = !!archivo;
         olvidarLogo(c.rfc);
+        window.dispatchEvent(new CustomEvent("fiscontable:logo", { detail: { rfc: c.rfc, logo: c.logo } }));      // la barra: «¿En qué empresa trabajas?» olvida el de antes
         pintarLogoFicha(c);
         renderizarClientes();
         Fiscontable.toast(archivo ? "Logo guardado." : "Logo quitado.");
