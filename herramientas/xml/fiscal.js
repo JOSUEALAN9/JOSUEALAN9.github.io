@@ -673,7 +673,7 @@
             if (r.cerradas) t.push(r.cerradas + (r.cerradas === 1 ? " está en un mes cerrado y no se cambió." : " están en meses cerrados y no se cambiaron."));
             if (r.ley) t.push(r.ley + (r.ley === 1 ? " sigue lo que dice la ley." : " siguen lo que dice la ley."));
             if (r.reglas) t.push("Fiscontable lo hará así siempre que el concepto diga «" + reglaTexto + "»" +
-                                 (r.regla_dicen != null && r.regla_dicen < r.coinciden ? " (de estas lo dicen " + r.regla_dicen.toLocaleString("es-MX") + ")" : "") +
+                                 (r.regla_dicen != null && r.regla_dicen < E.mk.lote.n ? " (de estas lo dicen en el concepto " + r.regla_dicen.toLocaleString("es-MX") + ")" : "") +
                                  (desde ? ", de " + MESES[E.mes - 1].toLowerCase() + " " + E.anio + " en adelante" : ", también hacia atrás") + " (lo ves o quitas en ⚙ Reglas).");
             if (r.aviso_cerrados) t.push(r.aviso_cerrados);
             aviso(esc(t.join(" ")));
