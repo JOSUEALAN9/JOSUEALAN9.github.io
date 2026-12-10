@@ -152,3 +152,46 @@ a.ca-uuid { font-weight: 500; }
 button.fi-mes-estado { font-family: inherit; cursor: pointer; }
 button.fi-mes-estado::after { content: "▾"; margin-left: 6px; font-size: 11px; color: rgb(var(--g-500)); }
 button.fi-mes-estado:hover, button.fi-mes-estado:focus-visible { border-color: rgb(var(--g-400)); color: rgb(var(--g-900)); }
+
+/* 10-dic-2026 (pase 52): dónde buscar, «Por qué», marcar todas las que coinciden y «¿También hacia atrás?» */
+.fi-busqueda { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fi-select { border: 1px solid rgb(var(--g-200)); border-radius: 10px; padding: 8px 10px; font-size: 13px; background: rgb(var(--g-0)); color: rgb(var(--g-800));
+             max-width: 230px; text-overflow: ellipsis; }
+.fi-select--porque { width: 190px; }
+.fi-buscar--porque { min-width: 0; width: 170px; }
+.fi-coinciden { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 40px; background: rgb(var(--ac-50)); border: 1px solid rgb(var(--ac-200));
+                border-radius: 12px; padding: 6px 8px 6px 14px; margin-bottom: 8px; font-size: 13px; color: rgb(var(--g-800)); }
+.fi-coinciden span { flex: 1; min-width: 0; }
+.fi-coinciden .xml-btn { flex: none; }
+.fi-coinciden[hidden] { display: none; }
+.fi-tabla tr.fi-mes-fila td { background: rgb(var(--g-100)); font-size: 12.5px; font-weight: 800; color: rgb(var(--g-700)); padding-top: 6px; padding-bottom: 6px;
+                              position: sticky; left: 0; white-space: normal; }
+.fi-tabla tr.fi-mes-fila--cerrado td { background: rgb(var(--g-200)); }
+.fi-tabla tr.fi-mes-fila small { font-weight: 600; color: rgb(var(--g-600)); margin-left: 6px; }
+.fi-tabla tr.fi-mes-fila:hover td { background: rgb(var(--g-100)); }
+.fi-tabla tr.fi-fila-cerrada td { color: rgb(var(--g-500)); }
+.fi-tabla .fi-col-sel input:disabled { opacity: .35; }
+.fi-tope { font-size: 12.5px; color: rgb(var(--g-600)); margin: 6px 0 0; }
+/* La ventana ¿Cuenta? con alto fijo: el cuerpo se desplaza y el error va en el pie */
+.fi-mk { display: flex; flex-direction: column; height: min(700px, calc(100vh - 48px)); overflow: hidden; }
+.fi-mk > h3 { flex: none; }
+.fi-mk__cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.fi-mk .fi-mk__error { flex: none; min-height: 20px; margin: 8px 0 0; color: rgb(var(--er-600)); font-weight: 600; }
+.fi-mk__error[hidden] { display: block !important; visibility: hidden; }
+.fi-mk .isn-botones { flex: none; }
+@media (max-width: 640px) { .fi-mk { height: 100dvh; } }
+.fi-siempre__texto { flex-wrap: wrap; }
+.fi-siempre__texto input[type="text"] { flex: 1; min-width: 140px; border: 1px solid rgb(var(--g-300)); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+.fi-atras { margin: 10px 0 4px; border: 1px solid rgb(var(--av-200)); background: rgb(var(--av-50)); border-radius: 10px; padding: 10px 12px;
+            display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: rgb(var(--g-800)); }
+.fi-atras p { margin: 0; font-size: 13px; color: rgb(var(--g-900)); }
+.fi-atras label { display: flex; align-items: center; gap: 8px; }
+.fi-atras small { color: rgb(var(--g-600)); font-size: 11.5px; }
+.fi-atras[hidden] { display: none; }
+.fi-aprendida em { font-style: normal; color: rgb(var(--av-600)); font-weight: 700; }
+@media (max-width: 680px) {
+    .fi-busqueda { width: 100%; }
+    .fi-select, .fi-select--porque { flex: 1 1 45%; max-width: none; width: auto; min-width: 0; }
+    .fi-buscar--porque { flex: 1 1 100%; width: 100%; }
+    .fi-coinciden .xml-btn { width: 100%; justify-content: center; }
+}

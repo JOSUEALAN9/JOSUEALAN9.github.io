@@ -54,7 +54,25 @@
             <button type="button" data-filtro="no" aria-pressed="false">No cuentan</button>
             <button type="button" data-filtro="mano" aria-pressed="false">Marcadas a mano</button>
         </div>
-        <input id="buscar" class="fi-buscar" type="search" placeholder="Buscar folio, nombre o RFC">
+        <!-- 10-dic-2026 (pase 52, el dueño: «que pueda filtrar por los comentarios u observaciones para marcar todas de golpe… y si
+             es posible retroactivo»; lo que busca es «el motivo de la marca, el por qué»): dónde buscar (este mes, todo el año o
+             todos los meses abiertos), el «¿Por qué?» de las marcas y el buscador, que también lee conceptos y claves SAT -->
+        <div class="fi-busqueda">
+            <select id="alcance" class="fi-select" aria-label="Dónde buscar" title="Dónde buscar">
+                <option value="mes">Este mes</option>
+                <option value="anio">Todo el año</option>
+                <option value="abiertos">Todos los meses abiertos</option>
+            </select>
+            <select id="porque" class="fi-select fi-select--porque" aria-label="Por qué" title="El «¿Por qué?» de las marcas a mano y de las reglas">
+                <option value="">Por qué: todos</option>
+            </select>
+            <input id="porque-texto" class="fi-buscar fi-buscar--porque" type="search" maxlength="200" placeholder="El por qué dice…" aria-label="El por qué dice" hidden>
+            <input id="buscar" class="fi-buscar" type="search" maxlength="200" placeholder="Buscar folio, RFC, concepto o por qué" title="Busca en folio, nombre, RFC, UUID, conceptos, clave SAT y el «¿Por qué?»">
+        </div>
+    </div>
+    <div id="coinciden" class="fi-coinciden" hidden>
+        <span id="coinciden-texto"></span>
+        <button type="button" id="btn-coinciden" class="xml-btn xml-btn--primario">Marcar todas las que coinciden</button>
     </div>
 
     <div id="seleccion" class="fi-seleccion" hidden>
@@ -77,9 +95,11 @@
 </main>
 
 <!-- ¿Cuenta o no? (una casilla o varias facturas) -->
+<!-- (pase 52) alto fijo: la ventana no cambia de tamaño al elegir, abrir «¿Que se haga así siempre?» ni con el error (va en el pie) -->
 <div id="modal-marcar" class="xml-modal" hidden>
     <div class="xml-modal__caja isn-form fi-mk">
         <h3 id="mk-titulo">¿Cuenta?</h3>
+        <div class="fi-mk__cuerpo">
         <p id="mk-de" class="fi-mk__de"></p>
         <p id="mk-ahora" class="fi-mk__ahora"></p>
         <label class="fi-mk__para" id="mk-para" hidden>Para<select id="mk-imp"></select></label>
@@ -96,14 +116,25 @@
         <details class="fi-mk__siempre">
             <summary>¿Que se haga así siempre?</summary>
             <div class="fi-siempre" id="mk-siempre">
-                <label><input type="radio" name="siempre" value="" checked> No, solo esta vez</label>
-                <label><input type="radio" name="siempre" value="contraparte"> <span id="mk-contra">Siempre con este proveedor</span></label>
-                <label><input type="radio" name="siempre" value="clave"> Siempre con estos productos (misma clave SAT), de cualquier proveedor</label>
+                <label><input type="radio" name="siempre" value="" checked> <span id="mk-solo">No, solo esta vez</span></label>
+                <label id="mk-op-contra"><input type="radio" name="siempre" value="contraparte"> <span id="mk-contra">Siempre con este proveedor</span></label>
+                <label id="mk-op-clave"><input type="radio" name="siempre" value="clave"> Siempre con estos productos (misma clave SAT), de cualquier proveedor</label>
                 <label id="mk-prov-clave"><input type="radio" name="siempre" value="proveedor_clave"> Siempre con este proveedor <b>y</b> estos productos</label>
+                <!-- (pase 52) al marcar todas las que coinciden: una regla por texto del concepto, sin mayúsculas ni acentos -->
+                <label id="mk-op-texto" class="fi-siempre__texto"><input type="radio" name="siempre" value="concepto_texto"> <span>Siempre que el concepto diga</span>
+                    <input id="mk-texto" type="text" maxlength="80" placeholder="p. ej. garrafón" aria-label="Texto del concepto"></label>
+            </div>
+            <!-- (pase 52, el dueño: «¿Es retroactivo…? Que hubiera una opción que sí»): con cualquier «siempre», se pregunta -->
+            <div class="fi-atras" id="mk-atras" role="radiogroup" aria-labelledby="mk-atras-t" hidden>
+                <p id="mk-atras-t"><b>¿También hacia atrás?</b></p>
+                <label><input type="radio" name="atras" value="si"> Sí, también en los meses anteriores</label>
+                <label><input type="radio" name="atras" value="no"> <span id="mk-atras-no">No, solo de este mes en adelante</span></label>
+                <small>Lo marcado a mano y los meses cerrados no cambian.</small>
             </div>
             <p class="fi-mk__ley">⚖ Las reglas de la empresa nunca pasan por encima de la ley: efectivo de más de $2,000, combustible en efectivo, uso S01, proveedor en 69-B y restaurantes al 8.5 %. Una regla «sí cuenta» solo quita la duda de si es indispensable.</p>
         </details>
-        <p id="mk-error" class="isn-error" hidden></p>
+        </div>
+        <p id="mk-error" class="isn-error fi-mk__error" hidden></p>
         <div class="isn-botones">
             <button type="button" id="mk-auto" class="xml-enlace" title="Quita lo que pusiste a mano y deja lo que dicen las reglas">Volver a automático</button>
             <span style="flex:1"></span>
