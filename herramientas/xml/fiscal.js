@@ -106,10 +106,18 @@
     /* ------------------------------------------------------------ buscar en varios meses (pase 52) */
     /* «Todo el año» y «Todos los meses abiertos» los busca el servidor (/api/fiscal/{rfc}/buscar: cada mes con las mismas reglas
        que «Este mes»; se guarda en memoria, así escribir en el buscador no vuelve a calcular el año). Con «Este mes» se filtra
-       aquí, con la misma regla (comparable() = _comparable del servidor). */
+       aquí, con la misma regla: palabras() y dice() = _palabras y _dice del servidor (modulos/fiscal/motor.py).
+       10-dic-2026 (el dueño): por el PRINCIPIO de las palabras, sin mayúsculas ni acentos: «agua» toma «aguacate» y no «paraguas»;
+       «ron» no toma «electrónica»; «agua natural» donde empiezan esas palabras. La regla «siempre que el concepto diga…» busca
+       igual: lo que se ve es lo que se marca. comparable() (sin espacios) queda para contar letras y para «Por qué» de la lista. */
     function comparable(t) {
         return String(t == null ? "" : t).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     }
+    function palabras(t) {
+        return String(t == null ? "" : t).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    }
+    // ¿texto (campos en palabras() unidos con « | ») dice lo buscado (en palabras()) donde empieza una palabra?
+    function dice(buscado, texto) { return !!buscado && (" " + texto).indexOf(" " + buscado) !== -1; }
     function motivosDe(f) {
         var salida = [];
         Object.keys(f.marcas || {}).forEach(function (k) {
@@ -128,13 +136,13 @@
         if (f._busca == null) {
             var c = f.contraparte || {}, partes = [f.folio || "", c.nombre || "", c.rfc || "", f.uuid || ""].concat(motivosDe(f));
             (f.conceptos || f.cpt || []).forEach(function (p) { partes.push(p.clave || "", p.descripcion || ""); });
-            f._busca = partes.map(comparable).join("|");
+            f._busca = partes.map(palabras).join(" | ");
         }
         return f._busca;
     }
     function criterio() {
-        return { filtro: E.filtro, buscar: comparable(E.buscar), porque: E.porque && E.porque !== "__texto" ? comparable(E.porque) : "",
-                 porqueTexto: E.porque === "__texto" ? comparable(E.porqueTexto) : "" };
+        return { filtro: E.filtro, buscar: palabras(E.buscar), porque: E.porque && E.porque !== "__texto" ? comparable(E.porque) : "",
+                 porqueTexto: E.porque === "__texto" ? palabras(E.porqueTexto) : "" };
     }
     function coincide(f, c) {
         var marcas = Object.keys(f.marcas).map(function (k) { return f.marcas[k]; });
@@ -142,12 +150,9 @@
         if (c.filtro === "cuentan" && !marcas.some(function (x) { return x.cuenta && x.base; })) return false;
         if (c.filtro === "no" && marcas.some(function (x) { return x.cuenta && x.base; })) return false;
         if (c.filtro === "mano" && !marcas.some(function (x) { return x.origen !== "auto"; })) return false;
-        if (c.porque || c.porqueTexto) {
-            var mot = motivosDe(f).map(comparable);
-            if (c.porque && mot.indexOf(c.porque) === -1) return false;
-            if (c.porqueTexto && !mot.some(function (x) { return x.indexOf(c.porqueTexto) !== -1; })) return false;
-        }
-        if (c.buscar && textoBuscable(f).indexOf(c.buscar) === -1) return false;
+        if (c.porque && motivosDe(f).map(comparable).indexOf(c.porque) === -1) return false;
+        if (c.porqueTexto && !dice(c.porqueTexto, motivosDe(f).map(palabras).join(" | "))) return false;
+        if (c.buscar && !dice(c.buscar, textoBuscable(f))) return false;
         return true;
     }
     function hayFiltro() { var c = criterio(); return E.filtro !== "todos" || !!c.buscar || !!c.porque || !!c.porqueTexto; }
@@ -718,16 +723,19 @@
     async function pintarAprendidas() {
         try {
             var reglas = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/reglas");
+            // 10-dic-2026 (el dueño): cada regla es de un lado y se dice («Recibidas · Clave …», «Emitidas · Cliente …»)
             var tipos = { proveedor: "Proveedor", cliente: "Cliente", clave: "Clave", proveedor_clave: "Proveedor + clave",
-                          concepto_texto: "Recibidas · concepto que diga", concepto_texto_emitidas: "Emitidas · concepto que diga" };
+                          concepto_texto: "concepto que diga" };
+            var lados = { recibidos: "Recibidas", emitidos: "Emitidas" };
             var decision = function (x) { return x.cuenta ? "cuenta" + (x.pct != null && x.pct !== 100 ? " al " + (+x.pct) + " %" : "") : "no cuenta"; };
             $("cf-aprendidas").innerHTML = reglas.length ? reglas.map(function (r) {
                 // (pase 52) «desde junio 2026» = la regla es de ese mes en adelante; sin él, también hacia atrás
                 var desde = /^\d{4}-\d{2}/.test(r.desde || "") ? " · <em>desde " + MESES[+r.desde.slice(5, 7) - 1].toLowerCase() + " " + r.desde.slice(0, 4) + "</em>" : "";
                 // (revisión) lo que decía antes de ese mes sigue valiendo para los CFDI anteriores: se dice
                 var antes = desde && r.antes && r.antes.length ? " · <small>antes: " + esc(decision(r.antes[r.antes.length - 1])) + "</small>" : "";
-                var que = r.tipo === "concepto_texto" || r.tipo === "concepto_texto_emitidas" ? "<b>" + tipos[r.tipo] + " «" + esc(r.nombre || r.valor) + "»</b>" :
-                    "<b>" + (tipos[r.tipo] || esc(r.tipo)) + " " + esc(r.valor) + "</b>" + (r.nombre ? " · " + esc(r.nombre) : "");
+                var lado = esc(lados[r.lado] || r.lado || "") + " · ";
+                var que = r.tipo === "concepto_texto" ? "<b>" + lado + tipos[r.tipo] + " «" + esc(r.nombre || r.valor) + "»</b>" :
+                    "<b>" + lado + (tipos[r.tipo] || esc(r.tipo)) + " " + esc(r.valor) + "</b>" + (r.nombre ? " · " + esc(r.nombre) : "");
                 return '<div class="fi-aprendida"><span>' + que + " → " + nombre(r.impuesto) + ": " +
                     esc(decision(r)) + (r.motivo ? " · " + esc(r.motivo) : "") + desde + antes +
                     '</span><button type="button" data-borrar-regla="' + r.id + '" title="Olvidar esta regla">×</button></div>';
