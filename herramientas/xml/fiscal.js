@@ -106,10 +106,11 @@
     /* ------------------------------------------------------------ buscar en varios meses (pase 52) */
     /* «Todo el año» y «Todos los meses abiertos» los busca el servidor (/api/fiscal/{rfc}/buscar: cada mes con las mismas reglas
        que «Este mes»; se guarda en memoria, así escribir en el buscador no vuelve a calcular el año). Con «Este mes» se filtra
-       aquí, con la misma regla: palabras() y dice() = _palabras y _dice del servidor (modulos/fiscal/motor.py).
-       10-dic-2026 (el dueño): por el PRINCIPIO de las palabras, sin mayúsculas ni acentos: «agua» toma «aguacate» y no «paraguas»;
-       «ron» no toma «electrónica»; «agua natural» donde empiezan esas palabras. La regla «siempre que el concepto diga…» busca
-       igual: lo que se ve es lo que se marca. comparable() (sin espacios) queda para contar letras y para «Por qué» de la lista. */
+       aquí, con la misma regla: indice(), palabras() y dice() = _indice, _palabras y _dice del servidor (modulos/fiscal/motor.py).
+       10-dic-2026 (el dueño): los TEXTOS (conceptos y «¿Por qué?») por el PRINCIPIO de las palabras, sin mayúsculas ni acentos:
+       «agua» toma «aguacate» y no «paraguas»; «ron» no toma «electrónica»; «agua natural» donde empiezan esas palabras. La regla
+       «siempre que el concepto diga…» mira igual los conceptos. (revisión) Los DATOS que identifican (folio, nombre, RFC, UUID,
+       clave SAT) se buscan en cualquier parte, como siempre: «23» encuentra el folio «123». comparable() es sin espacios. */
     function comparable(t) {
         return String(t == null ? "" : t).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     }
@@ -132,14 +133,17 @@
         });
         return salida;
     }
-    function textoBuscable(f) {
-        if (f._busca == null) {
-            var c = f.contraparte || {}, partes = [f.folio || "", c.nombre || "", c.rfc || "", f.uuid || ""].concat(motivosDe(f));
-            (f.conceptos || f.cpt || []).forEach(function (p) { partes.push(p.clave || "", p.descripcion || ""); });
-            f._busca = partes.map(palabras).join(" | ");
+    // datos: folio, nombre, RFC, UUID y claves SAT (en cualquier parte); mot y conc: motivos y conceptos (principio de las palabras)
+    function indice(f) {
+        if (f._ind == null) {
+            var c = f.contraparte || {}, datos = [f.folio || "", c.nombre || "", c.rfc || "", f.uuid || ""], conc = [];
+            (f.conceptos || f.cpt || []).forEach(function (p) { datos.push(p.clave || ""); conc.push(p.descripcion || ""); });
+            f._ind = { datos: datos.map(comparable).join("|"), mot: motivosDe(f).map(palabras).join(" | "), conc: conc.map(palabras).join(" | ") };
         }
-        return f._busca;
+        return f._ind;
     }
+    // ¿algún concepto de la fila dice eso? Es lo que tomaría la regla «siempre que el concepto diga…»
+    function diceConcepto(f, p) { return dice(p, indice(f).conc); }
     function criterio() {
         return { filtro: E.filtro, buscar: palabras(E.buscar), porque: E.porque && E.porque !== "__texto" ? comparable(E.porque) : "",
                  porqueTexto: E.porque === "__texto" ? palabras(E.porqueTexto) : "" };
@@ -151,8 +155,11 @@
         if (c.filtro === "no" && marcas.some(function (x) { return x.cuenta && x.base; })) return false;
         if (c.filtro === "mano" && !marcas.some(function (x) { return x.origen !== "auto"; })) return false;
         if (c.porque && motivosDe(f).map(comparable).indexOf(c.porque) === -1) return false;
-        if (c.porqueTexto && !dice(c.porqueTexto, motivosDe(f).map(palabras).join(" | "))) return false;
-        if (c.buscar && !dice(c.buscar, textoBuscable(f))) return false;
+        if (c.porqueTexto && !dice(c.porqueTexto, indice(f).mot)) return false;
+        if (c.buscar) {
+            var i = indice(f);
+            if (i.datos.indexOf(c.buscar.replace(/ /g, "")) === -1 && !dice(c.buscar, i.conc) && !dice(c.buscar, i.mot)) return false;
+        }
         return true;
     }
     function hayFiltro() { var c = criterio(); return E.filtro !== "todos" || !!c.buscar || !!c.porque || !!c.porqueTexto; }
@@ -450,10 +457,36 @@
         var n = Object.keys(u).length;
         return E.datos.candado ? { n: 0, total: filas.length, cerradas: n, meses: 1 } : { n: n, total: filas.length, cerradas: 0, meses: 1 };
     }
+    /* (revisión) La regla «siempre que el concepto diga…» solo mira el texto de los conceptos; el buscador también encuentra por
+       folio, nombre, RFC, UUID, clave y «¿Por qué?». Cuántas de las que se van a marcar lo dicen EN EL CONCEPTO (las que la regla
+       tomaría): con la lista completa se cuenta aquí; si la lista vino cortada, la cuenta del servidor (solo para el texto buscado).
+       null = aquí no se sabe (el servidor lo revisa al aplicar y no marca nada si ninguna lo dice). */
+    function dicenEnConcepto(texto) {
+        var p = palabras(texto);
+        if (!p) return 0;
+        if (varios() && E.multi && E.multi.total > E.multi.mostradas)
+            return p === palabras(E.buscar) && E.multi.por_concepto != null ? E.multi.por_concepto : null;
+        var u = {};
+        (E.coincidenFilas || []).forEach(function (f) { if (diceConcepto(f, p)) u[f.uuid] = 1; });
+        return Object.keys(u).length;
+    }
+    function pintarNotaTexto() {
+        if (!E.mk || !E.mk.lote) return;
+        var t = $("mk-texto").value.trim(), n = comparable(t).length >= 3 ? dicenEnConcepto(t) : null, de = E.mk.lote.n.toLocaleString("es-MX");
+        E.mk.dicen = n;
+        $("mk-texto-nota").classList.toggle("fi-siempre__nota--no", n === 0);
+        var una = E.mk.lote.n === 1;
+        $("mk-texto-nota").textContent = (n == null ? "" :
+            n === 0 ? (una ? "No lo dice en el concepto: la regla no la tomaría. " : "Ninguna de las " + de + " lo dice en el concepto: la regla no tomaría ninguna. ") :
+            n === E.mk.lote.n ? (una ? "Lo dice en el concepto. " : "Las " + de + " lo dicen en el concepto. ") :
+            "Lo dicen en el concepto " + n.toLocaleString("es-MX") + " de las " + de + ". ") +
+            "La regla solo mira el concepto: palabras que empiecen así.";
+    }
     function pintarCoinciden(filas) {
         var c = cuantasCoinciden(filas), caja = $("coinciden");
         caja.hidden = !c || !(hayFiltro() || varios()) || (!c.total && !varios());
         E.coinciden = null;
+        E.coincidenFilas = filas.filter(function (f) { return !cerradaF(f); });
         if (caja.hidden) return;
         if (varios() && E.buscando) { $("coinciden-texto").textContent = "Buscando en " + textoAlcance() + "…"; $("btn-coinciden").disabled = true; return; }
         var t;
@@ -526,7 +559,10 @@
         $("mk-op-clave").hidden = !!lote;
         if (lote) $("mk-prov-clave").hidden = true;
         $("mk-op-texto").hidden = !lote;
-        $("mk-texto").value = lote ? E.buscar.trim().slice(0, 80) : "";
+        // (revisión) se propone lo buscado solo si alguna de las que coinciden lo dice en el concepto (si coinciden por folio, RFC…,
+        // se deja vacío para que la persona escriba el texto del concepto)
+        $("mk-texto").value = lote && dicenEnConcepto(E.buscar.trim().slice(0, 80)) !== 0 ? E.buscar.trim().slice(0, 80) : "";
+        pintarNotaTexto();
         document.querySelectorAll('input[name="atras"]').forEach(function (r) { r.checked = false; });
         $("mk-atras-no").textContent = "No, solo de " + (E.mes ? MESES[E.mes - 1].toLowerCase() + " " + E.anio : "este mes") + " en adelante";
         $("mk-atras").hidden = true;
@@ -574,6 +610,9 @@
         var atras = (document.querySelector('input[name="atras"]:checked') || {}).value || "";
         if (siempre && !atras) { errorMarca("Elige si la regla también va hacia atrás."); return; }
         if (siempre === "concepto_texto" && comparable($("mk-texto").value).length < 3) { errorMarca("Escribe al menos 3 letras o números del concepto."); return; }
+        // (revisión) el servidor tampoco la aprende: ninguna de las que se van a marcar lo dice en el concepto
+        if (siempre === "concepto_texto" && E.mk.lote && dicenEnConcepto($("mk-texto").value) === 0) {
+            errorMarca("Ninguna de las que coinciden dice «" + $("mk-texto").value.trim() + "» en el concepto: la regla no tomaría ninguna."); return; }
         var desde = siempre && atras === "no" ? E.periodo : null;
         if (E.mk.lote) return marcarCoinciden(imp, siempre === "concepto_texto" ? $("mk-texto").value.trim() : null, desde);
         var cuenta = E.mk.cuenta === "1";
@@ -634,6 +673,7 @@
             if (r.cerradas) t.push(r.cerradas + (r.cerradas === 1 ? " está en un mes cerrado y no se cambió." : " están en meses cerrados y no se cambiaron."));
             if (r.ley) t.push(r.ley + (r.ley === 1 ? " sigue lo que dice la ley." : " siguen lo que dice la ley."));
             if (r.reglas) t.push("Fiscontable lo hará así siempre que el concepto diga «" + reglaTexto + "»" +
+                                 (r.regla_dicen != null && r.regla_dicen < r.coinciden ? " (de estas lo dicen " + r.regla_dicen.toLocaleString("es-MX") + ")" : "") +
                                  (desde ? ", de " + MESES[E.mes - 1].toLowerCase() + " " + E.anio + " en adelante" : ", también hacia atrás") + " (lo ves o quitas en ⚙ Reglas).");
             if (r.aviso_cerrados) t.push(r.aviso_cerrados);
             aviso(esc(t.join(" ")));
@@ -734,10 +774,13 @@
                 // (revisión) lo que decía antes de ese mes sigue valiendo para los CFDI anteriores: se dice
                 var antes = desde && r.antes && r.antes.length ? " · <small>antes: " + esc(decision(r.antes[r.antes.length - 1])) + "</small>" : "";
                 var lado = esc(lados[r.lado] || r.lado || "") + " · ";
+                // (revisión) una regla por clave de antes valía para los dos lados y su clave sale en CFDI del otro: se dice
+                var otro = r.aviso === "otro_lado" ? ' · <small class="fi-aprendida__aviso">Antes también valía en ' + (r.lado === "emitidos" ? "Recibidas" : "Emitidas") +
+                    ", donde hay CFDI con esta clave: ahí ya no se aplica. Si la quieres ahí, márcala también de ese lado.</small>" : "";
                 var que = r.tipo === "concepto_texto" ? "<b>" + lado + tipos[r.tipo] + " «" + esc(r.nombre || r.valor) + "»</b>" :
                     "<b>" + lado + (tipos[r.tipo] || esc(r.tipo)) + " " + esc(r.valor) + "</b>" + (r.nombre ? " · " + esc(r.nombre) : "");
                 return '<div class="fi-aprendida"><span>' + que + " → " + nombre(r.impuesto) + ": " +
-                    esc(decision(r)) + (r.motivo ? " · " + esc(r.motivo) : "") + desde + antes +
+                    esc(decision(r)) + (r.motivo ? " · " + esc(r.motivo) : "") + desde + antes + otro +
                     '</span><button type="button" data-borrar-regla="' + r.id + '" title="Olvidar esta regla">×</button></div>';
             }).join("") : '<p class="isn-nota">Todavía no hay. Cuando marques algo con «¿Siempre así?», aparece aquí.</p>';
         } catch (e) { $("cf-aprendidas").textContent = e.message; }
@@ -793,6 +836,7 @@
         $("porque-texto").addEventListener("input", function () { E.porqueTexto = this.value; alCambiarBusqueda(); });
         $("btn-coinciden").addEventListener("click", abrirCoinciden);
         document.querySelectorAll('input[name="siempre"]').forEach(function (r) { r.addEventListener("change", alElegirSiempre); });
+        $("mk-texto").addEventListener("input", pintarNotaTexto);
         $("mk-texto").addEventListener("focus", function () { var r = document.querySelector('input[name="siempre"][value="concepto_texto"]'); if (!r.checked) { r.checked = true; alElegirSiempre(); } });
         document.querySelectorAll('input[name="atras"]').forEach(function (r) { r.addEventListener("change", function () { $("mk-error").hidden = true; }); });
         $("tbody").addEventListener("click", function (e) {

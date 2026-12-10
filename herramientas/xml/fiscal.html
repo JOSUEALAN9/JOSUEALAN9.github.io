@@ -67,7 +67,7 @@
                 <option value="">Por qué: todos</option>
             </select>
             <input id="porque-texto" class="fi-buscar fi-buscar--porque" type="search" maxlength="200" placeholder="El por qué dice…" aria-label="El por qué dice" hidden>
-            <input id="buscar" class="fi-buscar" type="search" maxlength="200" placeholder="Buscar folio, RFC, concepto o por qué" title="Busca palabras que empiecen así en folio, nombre, RFC, UUID, conceptos, clave SAT y el «¿Por qué?»">
+            <input id="buscar" class="fi-buscar" type="search" maxlength="200" placeholder="Buscar folio, RFC, concepto o por qué" title="Busca en cualquier parte del folio, nombre, RFC, UUID y clave SAT, y palabras que empiecen así en los conceptos y el «¿Por qué?»">
         </div>
     </div>
     <div id="coinciden" class="fi-coinciden" hidden>
@@ -122,7 +122,8 @@
                 <label id="mk-prov-clave"><input type="radio" name="siempre" value="proveedor_clave"> Siempre con este proveedor <b>y</b> estos productos</label>
                 <!-- (pase 52) al marcar todas las que coinciden: una regla por texto del concepto, sin mayúsculas ni acentos -->
                 <label id="mk-op-texto" class="fi-siempre__texto"><input type="radio" name="siempre" value="concepto_texto"> <span>Siempre que el concepto diga</span>
-                    <input id="mk-texto" type="text" maxlength="80" placeholder="p. ej. garrafón" aria-label="Texto del concepto"></label>
+                    <input id="mk-texto" type="text" maxlength="80" placeholder="p. ej. garrafón" aria-label="Texto del concepto" aria-describedby="mk-texto-nota">
+                    <small id="mk-texto-nota" class="fi-siempre__nota" aria-live="polite"></small></label>
             </div>
             <!-- (pase 52, el dueño: «¿Es retroactivo…? Que hubiera una opción que sí»): con cualquier «siempre», se pregunta -->
             <div class="fi-atras" id="mk-atras" role="radiogroup" aria-labelledby="mk-atras-t" hidden>
