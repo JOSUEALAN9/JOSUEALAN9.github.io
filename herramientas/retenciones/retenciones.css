@@ -3,9 +3,8 @@
    el papel de trabajo, el detalle en el panel lateral y la ventana de vistas. */
 .rt-pagina [hidden] { display: none !important; }
 
-/* Recibidas / Emitidas a la izquierda; Comprobantes / Papel de trabajo a la derecha */
-.rt-fila-seg { justify-content: space-between; }
-.rt-ver { flex: none; }
+/* Una sola barra de pestañas: Recibidas · Emitidas · Papel de trabajo. En el papel, el lado va en dos fichas a su derecha */
+.rt-fila-seg .xml-chips { flex: none; }
 
 /* Totales: las canceladas no suman */
 .rt-cifras { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; min-width: 0; }
@@ -79,5 +78,4 @@
     .rt-cifras::-webkit-scrollbar { display: none; }
     .rt-cifra { flex: none; min-width: 0; padding: 7px 12px; }
     .rt-cifra b { font-size: 14px; }
-    .rt-fila-seg { justify-content: flex-start; }
 }

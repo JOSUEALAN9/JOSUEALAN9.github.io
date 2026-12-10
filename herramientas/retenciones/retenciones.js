@@ -6,7 +6,7 @@
  * visualizar los xml de retenciones, agregar más columnas etc… el Excel igual se baja y todo, pero exclusivo a esos XML».
  * Es la página de antes (misma dirección y menú) con el diseño de Administración de XML:
  *   · periodo de cuadros (año, meses o fechas; comun/periodo-meses.js) y «Periodo por» fecha de expedición o periodo de la retención;
- *   · Recibidas / Emitidas con su número; tabla de desplazamiento virtual (comun/tabla.js) con columnas a elegir, arrastrar y de
+ *   · UNA barra de pestañas: Recibidas y Emitidas con su número y «Papel de trabajo» (dentro, el lado va en dos fichas); tabla de desplazamiento virtual (comun/tabla.js) con columnas a elegir, arrastrar y de
  *     ancho a mano; menú «Vista ▾» con las vistas guardadas en el servidor (/api/retenciones/vistas, el mismo servicio de XML);
  *   · buscador, filtros rápidos y «Más filtros» (estado SAT, clave de retención, impuesto, complemento, importe);
  *   · clic en un renglón: el detalle en el panel lateral (Fiscontable.panel) con su PDF;
@@ -109,6 +109,7 @@
             E.periodoGeneral = e.detail;
             if (!E.rfc || !e.detail) return;
             E.P.poner({ anio: e.detail.slice(0, 4), meses: [e.detail.slice(5, 7)] });
+            enlaces();
             cargar();
         });
     }
@@ -124,10 +125,17 @@
         $("empresa-titulo").textContent = E.rfc ? nombreEmpresa(E.rfc) : "Elegir empresa";
         $("btn-empresa").title = E.rfc ? "Cambiar de empresa" : "Elige de qué empresa son las retenciones";
         enlaces();
+        // Llegó con ?rfc= de una empresa que no es la activa: su nombre sale de la lista de clientes (no se queda el RFC de título)
+        if (E.rfc && E.clientes === null && !(E.empresa && E.empresa.rfc === E.rfc) && !E.pidiendoClientes) {
+            E.pidiendoClientes = true;
+            apiJSON("/api/clientes").then(function (c) { E.clientes = c || []; }).catch(function () { /* se queda el RFC */ })
+                .then(function () { E.pidiendoClientes = false; if (E.clientes) $("empresa-titulo").textContent = E.rfc ? nombreEmpresa(E.rfc) : "Elegir empresa"; });
+        }
     }
 
     function arrancarEmpresa() {
         E.datos = null; E.cargado = null; E.filas = []; E.papel = null;
+        E.nPapel++; $("papel").innerHTML = "";          // el papel de la empresa de antes no se queda a la vista
         E.busqueda = ""; $("buscar").value = ""; E.rapidos = {}; E.av = {};
         Object.keys(E.tablas).forEach(function (l) { E.tablas[l].limpiarSeleccion(); });
         pintarEncabezado();
@@ -219,11 +227,14 @@
         var fe = String(f.fecha_exp || "");
         if (E.por !== "periodo") return [fe.slice(0, 7)];
         var ej = String(f.ejercicio || "").slice(0, 4) || fe.slice(0, 4);
+        // Igual que el servidor (almacen.periodo_de): un mes fuera de 1–12 se toma de la fecha de expedición
         var ini = parseInt(f.mes_ini, 10) || 0, fin = parseInt(f.mes_fin, 10) || 0;
-        if (!ini) ini = fin = parseInt(fe.slice(5, 7), 10) || 1;
+        if (ini < 1 || ini > 12) ini = 0;
+        if (fin < 1 || fin > 12 || fin < ini) fin = 0;
+        if (!ini) { ini = parseInt(fe.slice(5, 7), 10) || 0; if (ini < 1 || ini > 12) ini = 1; fin = 0; }
         fin = fin || ini;
         var lista = [];
-        for (var m = ini; m <= fin && m <= 12; m++) lista.push(ej + "-" + String(m).padStart(2, "0"));
+        for (var m = ini; m <= fin; m++) lista.push(ej + "-" + String(m).padStart(2, "0"));
         return lista;
     }
     function enPeriodo(f) {
@@ -238,7 +249,7 @@
         return mesesDe(f).some(function (m) { return elegidos.indexOf(m) !== -1; });
     }
 
-    /* Los números de los cuadros: cuántas hay por mes de expedición del lado que ves */
+    /* Los números de los cuadros: cuántas hay por mes del lado que ves (el servidor los cuenta según «Periodo por») */
     function pintarConteos() {
         var m = {};
         ((E.datos && E.datos.meses) || []).forEach(function (x) { m[x.periodo] = x[E.lado] || 0; });
@@ -256,11 +267,21 @@
         return E.datos.conteos ? E.datos.conteos[l] : null;
     }
     function pintarPestanas() {
+        var papel = E.ver === "papel";
         $("pestanas").innerHTML = LADOS.map(function (l) {
-            var n = cuentaLado(l.clave), on = l.clave === E.lado;
+            var n = cuentaLado(l.clave), on = !papel && l.clave === E.lado;
             return '<button type="button" role="tab" class="pestana' + (on ? " pestana--activa" : "") + '" aria-selected="' + on + '" data-lado="' + l.clave + '">' +
                 l.nombre + (n === null || n === undefined ? "" : '<span class="xml-cuenta">' + n.toLocaleString("es-MX") + "</span>") + "</button>";
-        }).join("");
+        }).join("") + '<button type="button" role="tab" class="pestana' + (papel ? " pestana--activa" : "") + '" aria-selected="' + papel +
+            '" data-ver="papel" title="El resumen del año por mes y por quien retuvo">Papel de trabajo</button>';
+        // En el papel de trabajo el lado se elige con dos fichas (no con otra barra de pestañas)
+        var caja = $("papel-lado");
+        caja.hidden = !papel;
+        caja.innerHTML = papel ? LADOS.map(function (l) {
+            var on = l.clave === E.lado;
+            return '<button type="button" class="xml-chip' + (on ? " xml-chip--activo" : "") + '" aria-pressed="' + on + '" data-papel-lado="' + l.clave + '">' +
+                (l.clave === "recibida" ? "Lo que le retuvieron" : "Lo que retuvo") + "</button>";
+        }).join("") : "";
     }
 
     /* ============================================================ cargar */
@@ -305,8 +326,14 @@
             $("conteo-filas").textContent = "No se pudo cargar.";
             E.datos = null; E.cargado = null; E.filas = [];
             sinAcceso(e.estado === 403);           // «Solo estas» u otra cuenta: no se ofrece lo que el servidor niega
-            pintarPestanas(); pintarCifras(); pintarAlcance();
-            estado("error", e.estado === 403 ? "No tienes acceso a esta empresa" : "No se pudieron cargar las retenciones", e.message, function () { cargar(); });
+            var titulo = e.estado === 403 ? "No tienes acceso a esta empresa" : "No se pudieron cargar las retenciones";
+            // Con «Papel de trabajo» abierto la tabla está escondida: el aviso va también ahí (y no se queda el papel de antes)
+            E.nPapel++; E.papel = null;
+            $("papel").innerHTML = '<div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>" + esc(titulo) + "</b><span>" + esc(e.message) + "</span>" +
+                (e.estado === 403 ? "" : '<button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-reintentar-carga>Reintentar</button>') + "</div>";
+            if (E.ver === "papel") { $("cifras").innerHTML = ""; notaEstado(0); }
+            pintarPestanas(); pintarCifras(); pintarFiltrosActivos(); pintarAlcance();
+            estado("error", titulo, e.message, function () { cargar(); });
             return;
         }
         if (yo !== E.nCarga || rfc !== E.rfc || lado !== E.lado) return;
@@ -327,7 +354,9 @@
 
     /* Sin acceso a la empresa (403): sin «Subir XML», «Pedir al SAT» ni la barra de la tabla; vuelven al cargar una que sí */
     function sinAcceso(si) {
-        $("btn-subir").hidden = si; $("btn-pedir").hidden = si;
+        $("btn-subir").hidden = si;
+        // «Pedir al SAT» es un enlace: en solo consulta no se ofrece (allá no podría pedir nada)
+        $("btn-pedir").hidden = si || !!(Fiscontable.soloConsulta && Fiscontable.soloConsulta());
         $("contenido").classList.toggle("rt-sin-acceso", si);
     }
 
@@ -984,10 +1013,7 @@
         return est.anio || (est.desde || est.hasta || "").slice(0, 4) || String(new Date().getFullYear());
     }
     function pintarVer() {
-        [].forEach.call(document.querySelectorAll("#rt-ver [data-ver]"), function (b) {
-            var on = b.dataset.ver === E.ver;
-            b.classList.toggle("pestana--activa", on); b.setAttribute("aria-selected", String(on));
-        });
+        pintarPestanas();
         $("papel").hidden = E.ver !== "papel";
         $("vista-lista").hidden = E.ver === "papel";
         Fiscontable.url({ ver: E.ver === "papel" ? "papel" : null });
@@ -996,8 +1022,8 @@
         if (ver === E.ver) return;
         E.ver = ver;
         pintarVer();
-        if (ver === "papel") cargarPapel();
-        else { pintarCifras(); pintarSeleccion(); }
+        if (ver === "papel") { if (E.datos) cargarPapel(); }        // sin datos (no cargó o sin acceso) queda el aviso de la carga
+        else { pintarCifras(); pintarSeleccion(); if (tabla()) tabla().repintarFilas(); }
         pintarAlcance();
     }
     async function cargarPapel() {
@@ -1087,8 +1113,14 @@
         cargar();                       // con «Papel de trabajo» abierto, al llegar arma el del otro lado
     }
     function eventos() {
-        $("pestanas").addEventListener("click", function (e) { var b = e.target.closest("[data-lado]"); if (b) cambiarLado(b.dataset.lado); });
-        $("rt-ver").addEventListener("click", function (e) { var b = e.target.closest("[data-ver]"); if (b) cambiarVer(b.dataset.ver); });
+        // Una sola barra: Recibidas y Emitidas abren la tabla de ese lado; «Papel de trabajo», el resumen del lado que veías
+        $("pestanas").addEventListener("click", function (e) {
+            var b = e.target.closest("[data-lado], [data-ver]"); if (!b) return;
+            if (b.dataset.ver) { cambiarVer(b.dataset.ver); return; }
+            cambiarVer("lista");
+            cambiarLado(b.dataset.lado);
+        });
+        $("papel-lado").addEventListener("click", function (e) { var b = e.target.closest("[data-papel-lado]"); if (b) cambiarLado(b.dataset.papelLado); });
         $("btn-empresa").addEventListener("click", function (e) {
             e.stopPropagation(); cerrarMenus("menu-empresa");
             $("menu-empresa").hidden = !$("menu-empresa").hidden;
@@ -1142,6 +1174,7 @@
         $("btn-subir").addEventListener("click", function () { if (!this.disabled) $("subir").click(); });
         $("subir").addEventListener("change", function () { subir(this.files); });
         $("papel").addEventListener("click", function (e) {
+            if (e.target.closest("[data-reintentar-carga]")) { cargar(); return; }
             if (e.target.closest("[data-reintentar-papel]")) { cargarPapel(); return; }
             abrirMes(e);
         });

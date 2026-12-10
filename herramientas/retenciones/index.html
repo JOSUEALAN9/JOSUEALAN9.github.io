@@ -42,19 +42,19 @@
             <button type="button" id="btn-zip" class="mod-accion" title="Los XML de lo que ves (o de lo seleccionado)"><b>⇩</b>Descargar XML (ZIP)</button>
             <p id="acciones-alcance" class="mod-acciones__nota"></p>
             <p class="mod-acciones__grupo">Con este periodo</p>
-            <a id="btn-pedir" class="mod-accion" href="/herramientas/descarga-xml/" data-fc-cambia title="Descarga masiva con «Retenciones e información de pagos» y el lado que ves"><b>⇢</b>Pedir al SAT</a>
+            <a id="btn-pedir" class="mod-accion" href="/herramientas/descarga-xml/" title="Descarga masiva con «Retenciones e información de pagos» y el lado que ves"><b>⇢</b>Pedir al SAT</a>
             <a id="btn-ir-xml" class="mod-accion" href="/herramientas/xml/" title="Facturas emitidas y recibidas, con esta empresa y este periodo"><b>⇢</b>Administración de XML</a>
             <p class="mod-acciones__grupo">Agregar</p>
             <button type="button" id="btn-subir" class="mod-accion mod-accion--primaria" data-fc-cambia title="Sube XML o ZIP de retenciones de esta empresa">+ Subir XML</button>
         </aside>
         <div class="mod-layout__principal">
             <div id="periodo-ret"></div>
+            <!-- UNA sola barra de pestañas (regla de la skill fiscontable-ui: nada de pestañas dobles): Recibidas, Emitidas y
+                 «Papel de trabajo» como una pestaña más (igual que el reporte por conceptos de Administración de XML). Dentro del
+                 papel, el lado se elige con dos fichas. -->
             <div class="xml-fila-seg rt-fila-seg">
-                <div class="ctx-segmento xml-seg" role="tablist" id="pestanas" aria-label="Qué retenciones"></div>
-                <div class="ctx-segmento xml-seg rt-ver" role="tablist" id="rt-ver" aria-label="Cómo ver">
-                    <button type="button" role="tab" class="pestana pestana--activa" data-ver="lista" aria-selected="true">Comprobantes</button>
-                    <button type="button" role="tab" class="pestana" data-ver="papel" aria-selected="false">Papel de trabajo</button>
-                </div>
+                <div class="ctx-segmento xml-seg" role="tablist" id="pestanas" aria-label="Qué ver"></div>
+                <div id="papel-lado" class="xml-chips" role="group" aria-label="De qué lado es el papel de trabajo" hidden></div>
             </div>
 
             <div id="cifras" class="rt-cifras" aria-live="polite"></div>
