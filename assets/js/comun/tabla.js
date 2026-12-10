@@ -15,6 +15,7 @@
  *   t.ponerFilas(filas)    filas ya filtradas; el orden por columna lo hace la tabla
  *   t.filas()              las filas en el orden en que se ven
  *   t.columnas() / t.ponerColumnas([{clave, ancho}])
+ *   t.orden()             {clave, dir} de la columna por la que se ordena (10-dic-2026, pase 52: el Excel de Retenciones sale igual)
  *   t.seleccion            Set con las claves seleccionadas
  *   t.abrirPanelColumnas()
  *   t.panelExtra()         la caja de abajo del panel de columnas (vacía y oculta), para que el módulo ponga lo suyo; con
@@ -342,6 +343,7 @@
             filas: function () { return T.datos; },
             columnas: function () { return T.cols; },
             vistaActual: function () { return T.vista; },
+            orden: function () { return { clave: T.orden.clave, dir: T.orden.dir }; },
             aplicarVista: function (vista) {
                 T.cols = (vista ? vista.columnas : deFabrica()).filter(function (c) { return colPorClave(c.clave); });
                 if (!T.cols.length) T.cols = deFabrica();

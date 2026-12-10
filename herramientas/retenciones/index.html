@@ -6,7 +6,7 @@
     <title>CFDI de Retenciones · Fiscontable</title>
     <link rel="stylesheet" href="/assets/css/common.css?v=202612092330">
     <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612092330">
-    <link rel="stylesheet" href="/herramientas/isn/isn.css?v=202612092330">
+    <link rel="stylesheet" href="/herramientas/xml/detalle/detalle.css?v=202612092330">
     <link rel="stylesheet" href="/herramientas/retenciones/retenciones.css?v=202612092330">
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612092330">
 </head>
@@ -15,15 +15,13 @@
 <script src="/assets/js/nucleo.js?v=202612092330"></script>
 <script src="/assets/js/barra.js?v=202612092330"></script>
 
-<main class="xml-pagina">
+<!-- 10-dic-2026 (pase 52), el dueño: «CFDI de retenciones también sería un tipo administración de XML, con el mismo diseño, para
+     visualizar los xml de retenciones, agregar más columnas etc… el Excel igual se baja y todo, pero exclusivo a esos XML».
+     La misma tabla de Administración de XML (assets/js/comun/tabla.js), con su periodo, vistas, filtros y detalle; los totales y
+     el «Papel de trabajo» de antes siguen aquí. Contrato: docs/prd/pase52_retenciones.md del backend. -->
+<main class="xml-pagina rt-pagina">
     <div class="xml-cabeza fc-cabeza">
-        <div class="fc-titulo">
-            <h1>CFDI de Retenciones</h1>
-            <div class="fc-vista isn-pestanas" role="tablist" aria-label="Qué ver">
-                <button type="button" role="tab" data-lado="recibida" aria-selected="true">Recibidas</button>
-                <button type="button" role="tab" data-lado="emitida" aria-selected="false">Emitidas</button>
-            </div>
-        </div>
+        <h1>CFDI de Retenciones</h1>
         <div class="ctx">
             <div class="xml-menu">
                 <button type="button" id="btn-empresa" class="ctx-campo" aria-haspopup="menu">
@@ -32,44 +30,101 @@
                 </button>
                 <div id="menu-empresa" class="xml-menu__lista xml-menu__lista--otra" hidden></div>
             </div>
-            <select id="sel-anio" class="isn-anio" aria-label="Año"></select>
         </div>
     </div>
 
-    <div id="aviso" class="isn-aviso" hidden></div>
+    <div id="sin-empresa" class="ctx-vacio" hidden></div>
 
-    <div class="rt-barra">
-        <div class="ctx-segmento rt-vista" role="group" aria-label="Cómo ver" id="rt-vista">
-            <button type="button" data-ver="lista" aria-pressed="true">Comprobantes</button>
-            <button type="button" data-ver="papel" aria-pressed="false">Papel de trabajo</button>
+    <div id="contenido" class="mod-layout" hidden>
+        <aside class="mod-acciones" aria-label="Acciones" data-junto="periodo-ret">
+            <p class="mod-acciones__grupo">Descargar</p>
+            <button type="button" id="btn-excel" class="mod-accion" title="Como ves la tabla: la vista activa y tus filtros (o lo marcado con la casilla)"><b>▦</b>Descargar Excel</button>
+            <button type="button" id="btn-zip" class="mod-accion" title="Los XML de lo que ves (o de lo seleccionado)"><b>⇩</b>Descargar XML (ZIP)</button>
+            <p id="acciones-alcance" class="mod-acciones__nota"></p>
+            <p class="mod-acciones__grupo">Con este periodo</p>
+            <a id="btn-pedir" class="mod-accion" href="/herramientas/descarga-xml/" data-fc-cambia title="Descarga masiva con «Retenciones e información de pagos» y el lado que ves"><b>⇢</b>Pedir al SAT</a>
+            <a id="btn-ir-xml" class="mod-accion" href="/herramientas/xml/" title="Facturas emitidas y recibidas, con esta empresa y este periodo"><b>⇢</b>Administración de XML</a>
+            <p class="mod-acciones__grupo">Agregar</p>
+            <button type="button" id="btn-subir" class="mod-accion mod-accion--primaria" data-fc-cambia title="Sube XML o ZIP de retenciones de esta empresa">+ Subir XML</button>
+        </aside>
+        <div class="mod-layout__principal">
+            <div id="periodo-ret"></div>
+            <div class="xml-fila-seg rt-fila-seg">
+                <div class="ctx-segmento xml-seg" role="tablist" id="pestanas" aria-label="Qué retenciones"></div>
+                <div class="ctx-segmento xml-seg rt-ver" role="tablist" id="rt-ver" aria-label="Cómo ver">
+                    <button type="button" role="tab" class="pestana pestana--activa" data-ver="lista" aria-selected="true">Comprobantes</button>
+                    <button type="button" role="tab" class="pestana" data-ver="papel" aria-selected="false">Papel de trabajo</button>
+                </div>
+            </div>
+
+            <div id="cifras" class="rt-cifras" aria-live="polite"></div>
+            <p id="nota-estado" class="rt-nota" hidden></p>
+
+            <section id="papel" class="rt-papel" hidden aria-label="Papel de trabajo de retenciones"></section>
+
+            <div id="vista-lista">
+                <div class="xml-toolbar">
+                    <input type="search" id="buscar" placeholder="Buscar RFC, nombre, folio, UUID, clave…" aria-label="Buscar">
+                    <div class="xml-toolbar__der">
+                        <div class="xml-menu">
+                            <button type="button" id="btn-filtros" class="xml-btn" aria-haspopup="true">Filtros<span id="cuenta-filtros" class="xml-insignia" hidden></span></button>
+                            <div id="menu-filtros" class="xml-menu__lista xml-menu__lista--filtros" hidden>
+                                <p class="xml-filtro__titulo">Rápidos</p>
+                                <div id="rapidos" class="xml-chips xml-chips--rapidos"></div>
+                                <p class="xml-filtro__titulo">Más filtros</p>
+                                <div id="avanzados" class="xml-avanzados"></div>
+                                <button type="button" id="quitar-filtros" class="xml-enlace">Quitar todos los filtros</button>
+                            </div>
+                        </div>
+                        <button type="button" id="btn-columnas" class="xml-btn">Columnas</button>
+                        <div class="xml-menu">
+                            <button type="button" id="btn-vistas" class="xml-btn xml-btn--vista" aria-haspopup="menu" aria-expanded="false" title="Vista: Fiscontable o tus vistas guardadas"><span class="xml-btn__pre">Vista:</span><span id="nombre-vista" class="xml-btn__nombre">Fiscontable</span><span id="vista-sin-guardar" class="xml-insignia" hidden>sin guardar</span><span aria-hidden="true">▾</span></button>
+                            <div id="menu-vistas" class="xml-menu__lista xml-menu__lista--vistas" role="menu" hidden></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="filtros-activos" class="xml-filtros-activos" hidden></div>
+
+                <div id="barra-seleccion" class="xml-seleccion" hidden>
+                    <span id="texto-seleccion"></span>
+                    <span class="xml-tenue">Las acciones de arriba usan lo seleccionado.</span>
+                    <button type="button" id="btn-limpiar-sel" class="xml-enlace">Quitar selección</button>
+                </div>
+
+                <div id="tabla-marco" class="rt-marco">
+                    <div id="rt-estado" class="fct-estado" hidden></div>
+                    <div id="caja-recibida" class="xml-tabla-caja" hidden></div>
+                    <div id="caja-emitida" class="xml-tabla-caja" hidden></div>
+                </div>
+                <p class="xml-pie"><span id="conteo-filas"></span> · Clic en una retención para ver su detalle y su PDF · Arrastra los encabezados para reordenar y su borde para cambiar el ancho · Las canceladas van tachadas y no suman.</p>
+            </div>
         </div>
-        <div class="rt-cifras" id="cifras"></div>
-        <div class="rt-acciones">
-            <a id="btn-pedir" class="xml-btn" href="/herramientas/descarga-xml/">Pedir al SAT</a>
-            <label class="xml-btn" for="subir">Subir XML</label>
-            <input type="file" id="subir" accept=".xml,.zip" multiple hidden>
-            <button type="button" id="btn-zip" class="xml-btn">Descargar XML</button>
-            <button type="button" id="btn-excel" class="xml-btn xml-btn--primario" title="Como ves la pestaña: los comprobantes o el papel de trabajo">Descargar Excel</button>
-        </div>
-    </div>
-
-    <section id="papel" class="rt-papel" hidden aria-label="Papel de trabajo de retenciones"></section>
-
-    <div id="lista-marco">
-    <div class="xml-tabla-caja isn-tabla-caja" id="caja-lista">
-        <table class="xml-tabla rt-tabla">
-            <thead><tr>
-                <th style="width:96px">Fecha</th><th style="width:118px">Folio fiscal</th><th style="width:240px" id="th-contraparte">Retenedor</th>
-                <th style="width:250px">Concepto</th><th style="width:88px">Periodo</th>
-                <th class="xml-num" style="width:120px">Operación</th><th class="xml-num" style="width:110px">ISR</th>
-                <th class="xml-num" style="width:110px">IVA</th><th class="xml-num" style="width:120px">Total retenido</th><th style="width:64px"></th>
-            </tr></thead>
-            <tbody id="tb"></tbody>
-        </table>
-    </div>
     </div>
 </main>
 
+<input type="file" id="subir" accept=".xml,.zip" multiple hidden>
+
+<!-- «Guardar como vista nueva» y «Cambiar nombre…» (como en Administración de XML). El error tiene su lugar: la ventana no cambia de alto -->
+<dialog class="fc-modal fc-modal--chica" id="dlg-vista" aria-labelledby="dlg-vista-titulo">
+    <div class="fc-modal__cabeza"><div><h2 id="dlg-vista-titulo">Guardar como vista nueva</h2><p id="dlg-vista-sub" class="rt-dlg-sub"></p></div>
+        <button type="button" class="fc-modal__cerrar" data-vista-dlg="cerrar" aria-label="Cerrar">×</button></div>
+    <div class="fc-modal__cuerpo">
+        <label class="xml-campo">Nombre de la vista
+            <input type="text" id="vista-nombre" maxlength="60" placeholder="Por ejemplo: Dividendos del año" autocomplete="off"></label>
+        <p id="vista-error" class="xml-campo__error rt-error" role="alert"></p>
+        <label class="xml-siempre rt-compartir" id="vista-compartir-caja"><input type="checkbox" id="vista-compartir">
+            <span><strong>Compartirla con todo el despacho</strong><small>La verán todos en su menú «Vista»; solo tú la cambias o la borras.</small></span></label>
+    </div>
+    <div class="fc-modal__pie">
+        <button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-vista-dlg="cerrar">Cancelar</button>
+        <button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-vista-dlg="ok" id="vista-dlg-ok">Guardar vista</button>
+    </div>
+</dialog>
+
+<script src="/assets/js/comun/periodo-meses.js?v=202612092330"></script>
+<script src="/assets/js/comun/tabla.js?v=202612092330"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612092330"></script>
 <script src="/herramientas/retenciones/retenciones.js?v=202612092330"></script>
 </body>
 </html>
