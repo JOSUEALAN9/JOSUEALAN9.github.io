@@ -47,7 +47,7 @@
 <main id="contenido" class="st-texto">
     <div class="st-contenedor st-texto__dentro">
         <h1>Privacy notice</h1>
-        <p class="st-texto__sub">Fiscontable (fiscontable.app) and Fiscontable Agent for Windows · Version 3 · Last updated: December 9, 2026 · <a href="/privacidad/" hreflang="es" lang="es">Español</a></p>
+        <p class="st-texto__sub">Fiscontable (fiscontable.app) and Fiscontable Agent for Windows · Version 3 · Last updated: December 10, 2026 · <a href="/privacidad/" hreflang="es" lang="es">Español</a></p>
         <div class="st-caja st-caja--nota">This is an English translation of the <a href="/privacidad/" hreflang="es" lang="es">Aviso de privacidad</a>, provided for convenience. The Spanish version is the official notice and prevails if there is any difference between the two.</div>
         
         <nav class="st-indice" aria-label="Contents"><ol>
@@ -118,8 +118,8 @@
         <p>We do not sell your data, we do not share it for third-party advertising and we do not build commercial profiles.</p>
         
         <h2 id="agente">5. What Fiscontable Agent does on your PC</h2>
-        <p>Fiscontable Agent is the Windows application that processes on your PC, with your internet connection and your
-           browser, the requests you make on the website. It is required on the Standard plan and optional on the others.</p>
+        <p>Fiscontable Agent is the Windows application that processes on your PC, with your internet connection (it does not use or
+           automate a browser for these procedures), the requests you make on the website. It is required on the Standard plan and optional on the others.</p>
         <ul>
             <li><b>Your PC calls the server; the server never connects into your PC.</b> The Agent opens no ports to the internet.</li>
             <li>When you connect it, an identifier for that PC is stored on your PC, <b>encrypted with your Windows account</b>. You can disconnect it at any time from the website or from the Agent.</li>
@@ -127,7 +127,7 @@
             <li><b>Offline mode</b> (<b>off by default</b>): only if you turn it on from the website under Conectar esta PC (Connect this PC) → Ajustes de esta PC (Settings for this PC), the Agent also keeps a copy of the e.firmas it uses, <b>encrypted with your Windows account</b>, so it can carry out procedures even when Fiscontable is unavailable. On the PC of each member of a firm, it can only be turned on if the firm owner allows it. That copy is deleted when the mode is turned off, when the PC is disconnected or if the account expires. PCs that already had it turned on keep it on; you can turn it off in the same place.</li>
             <li>It keeps a copy of the documents it downloads in <code>Documents\Fiscontable</code> (this can be turned off) and a log of what it did.</li>
             <li>From the Tax Mailbox it <b>only reads</b>: it never opens a pending notification.</li>
-            <li>It sends the server only the result of each procedure and the technical data of the PC described above. It does not read other files, does not record what you type and does not take screenshots of your screen.</li>
+            <li>It sends the server only the result of each procedure and the technical data of the PC described above. Apart from the <code>Documents\Fiscontable\Subir</code> folder (it uploads the XML or ZIP files you leave there to your account and removes them from that folder), it does not read other files, does not record what you type and does not take screenshots of your screen.</li>
         </ul>
         
         <h2 id="compartir">6. Who it is shared with</h2>

@@ -45,7 +45,7 @@ export const T = {
         maquetaEquipo: { titulo: "Equipo del despacho", filas: [["MR", "Mariana R.", "Titular", "Todas las empresas"], ["JC", "Jorge C.", "Aprueba", "8 empresas"], ["LP", "Lucía P.", "Solo consulta", "3 empresas"]] },
         agente: {
             chip: "Para Windows", h2: "Tus consultas y descargas, desde tu propia PC",
-            texto: "Fiscontable Agente es una aplicación para Windows que procesa en tu computadora las solicitudes que realizas en la web: con tu conexión a internet, tu navegador y una copia de cada documento en tu equipo.",
+            texto: "Fiscontable Agente es una aplicación para Windows que procesa en tu computadora las solicitudes que realizas en la web: con tu conexión a internet y una copia de cada documento en tu equipo.",
             puntos: [
                 "Opera en segundo plano, con un ícono junto al reloj.",
                 "Conserva una copia organizada por RFC en Documentos\\Fiscontable.",
@@ -160,7 +160,7 @@ export const T = {
         maquetaEquipo: { titulo: "Firm team", filas: [["MR", "Mariana R.", "Owner", "All companies"], ["JC", "Jorge C.", "Approver", "8 companies"], ["LP", "Lucía P.", "Read-only", "3 companies"]] },
         agente: {
             chip: "For Windows", h2: "Your requests, processed on your own PC",
-            texto: "Fiscontable Agent is a Windows app that processes on your computer the requests you make on the web: with your internet connection, your browser, and a copy of every document on your machine.",
+            texto: "Fiscontable Agent is a Windows app that processes on your computer the requests you make on the web: with your internet connection and a copy of every document on your machine.",
             puntos: [
                 "Runs in the background, with an icon next to the clock.",
                 "Keeps a copy sorted by taxpayer ID in Documents\\Fiscontable.",
