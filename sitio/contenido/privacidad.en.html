@@ -76,7 +76,7 @@
 <ul>
     <li><b>Your PC calls the server; the server never connects into your PC.</b> The Agent opens no ports to the internet.</li>
     <li>When you connect it, an identifier for that PC is stored on your PC, <b>encrypted with your Windows account</b>. You can disconnect it at any time from the website or from the Agent.</li>
-    <li>The e.firma arrives <b>encrypted for that PC only</b> for each procedure and is used in a private temporary folder that <b>is deleted when the procedure ends</b>.</li>
+    <li>The e.firma arrives <b>encrypted for that PC only</b> for each procedure and is used <b>only in memory</b>: it is never written to a file and is discarded when the procedure ends.</li>
     <li><b>Offline mode</b> (<b>off by default</b>): only if you turn it on from the website under Conectar esta PC (Connect this PC) → Ajustes de esta PC (Settings for this PC), the Agent also keeps a copy of the e.firmas it uses, <b>encrypted with your Windows account</b>, so it can carry out procedures even when Fiscontable is unavailable. On the PC of each member of a firm, it can only be turned on if the firm owner allows it. That copy is deleted when the mode is turned off, when the PC is disconnected or if the account expires. PCs that already had it turned on keep it on; you can turn it off in the same place.</li>
     <li>It keeps a copy of the documents it downloads in <code>Documents\Fiscontable</code> (this can be turned off) and a log of what it did.</li>
     <li>From the Tax Mailbox it <b>only reads</b>: it never opens a pending notification.</li>
