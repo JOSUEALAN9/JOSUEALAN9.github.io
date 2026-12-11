@@ -485,15 +485,11 @@
         arrancado = true;
         recientes();
         if (/@fiscontable\.invalid$/.test(p.correo || "") || p.viendo_como) descubrir("pasos");
-        // Cuenta de revisión (Microsoft Store): en vez de «Configura tu cuenta», un recorrido por la pantalla (una vez)
+        // Cuenta de revisión (Microsoft Store): en vez de «Configura tu cuenta», el recorrido «Conecta tu PC», que empieza solo
+        // (barra.js, programarConectaPc; 11-dic-2026: antes era un recorrido por la pantalla)
         var revision = /@fiscontable\.invalid$/.test(p.correo || "");
         if (revision) {
-            var visto = false; try { visto = localStorage.getItem("fc-recorrido:revision") === "1"; } catch (e) { /* nada */ }
-            if (!visto && Fiscontable.recorrido) setTimeout(function () {
-                Fiscontable.recorrido("revision", ["Bienvenido a Fiscontable, el sistema para despachos contables en México. Esta cuenta de revisión " +
-                    "tiene empresas de ejemplo: puedes recorrer todo, pero no guardar cambios. Te mostramos las partes principales; " +
-                    "después, el botón «?» de cada pantalla explica cómo se usa."]);
-            }, 1200);
+            /* nada aquí: lo hace la barra */
         } else if (!p.viendo_como) {
             pasosCuenta().catch(function () { /* sin pasos */ }).then(function () { descubrir("pasos"); });
             // Cuentas nuevas: un recorrido por la pantalla, una sola vez (después queda en el botón «?» de cada módulo).

@@ -15,6 +15,9 @@
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%23067647' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/10px no-repeat; }
     .ag-pasos { counter-reset: paso; display: grid; gap: var(--e-4); padding: 0; margin: 0; list-style: none; }
     .ag-pasos > li { counter-increment: paso; position: relative; padding-left: 34px; font-size: var(--t-14); color: rgb(var(--g-700)); }
+    .mod-pagina [hidden] { display: none !important; }
+    .ag-guia { margin-top: 6px !important; font-size: var(--t-13) !important; }
+    .ag-guia button { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: rgb(var(--ok-600)); text-decoration: underline; cursor: pointer; }
     .ag-pasos > li::before { content: counter(paso); position: absolute; left: 0; top: -1px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
         background: rgb(var(--ok-50)); color: rgb(var(--ok-600)); font-size: 12px; font-weight: 700; }
     </style>
@@ -27,7 +30,8 @@
 
     <main class="flex-grow w-full mod-pagina mod-pagina--angosta" style="max-width:860px">
 
-        <div class="mod-cabeza ag-cabeza"><h1>Conectar esta PC</h1><p>Fiscontable al alcance de tu escritorio. Misma cuenta, más control.</p></div>
+        <div class="mod-cabeza ag-cabeza"><h1>Conectar esta PC</h1><p>Fiscontable al alcance de tu escritorio. Misma cuenta, más control.</p>
+            <p class="ag-guia">¿Primera vez? <button type="button" id="ag-recorrido" data-conecta-pc>Te guiamos paso a paso</button></p></div>
         <ul class="ag-puntos mb-5">
             <li>Copia de cada documento en tu computadora</li>
             <li>Con tu propia conexión a internet</li>
@@ -41,14 +45,14 @@
         <section class="bg-white rounded-xl card-elevated border border-gray-200 p-5 mb-5">
             <h2 class="text-sm font-bold text-slate-800">Conectar en 3 pasos</h2>
             <ol class="ag-pasos mt-3">
-                <li><span>Instala Fiscontable Agente en la PC con Windows.</span>
+                <li id="ag-paso-instalar"><span>Instala Fiscontable Agente en la PC con Windows.</span>
                     <div class="flex flex-wrap items-center gap-2 mt-2">
                         <button type="button" id="btn-instalador" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-4 rounded-lg transition" disabled>Descargar para Windows</button>
                         <span id="texto-instalador" class="text-xs text-slate-500"></span>
                         <a href="fiscontable://abrir" class="text-xs font-bold text-emerald-700 hover:underline">Abrir el Agente</a>
                     </div>
                     <small class="block text-xs text-slate-500 mt-1">Si Windows muestra «Windows protegió su PC», elige Más información → Ejecutar de todas formas.</small></li>
-                <li><span>Pide un código (vigente 2 minutos).</span>
+                <li id="ag-paso-codigo"><span id="ag-codigo-texto">Pide un código (vigente 2 minutos).</span>
                     <div class="flex flex-wrap items-center gap-3 mt-2">
                         <button type="button" id="btn-codigo" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold py-2 px-4 rounded-lg transition">Pedir código</button>
                         <div id="caja-codigo" class="hidden flex flex-wrap items-center gap-2">
@@ -56,12 +60,13 @@
                             <button type="button" id="btn-copiar" class="text-xs font-bold text-slate-700 border border-gray-200 hover:border-slate-400 rounded-lg py-1.5 px-3">Copiar</button>
                             <span id="codigo-vence" class="text-xs text-slate-500"></span>
                         </div>
-                    </div></li>
-                <li><span>Escríbelo en el Agente y pulsa «Conectar».</span></li>
+                    </div>
+                    <small id="ag-codigo-nota" class="block text-xs text-slate-500 mt-1" hidden></small></li>
+                <li id="ag-paso-conectar"><span>Escríbelo en el Agente y pulsa «Conectar».</span></li>
             </ol>
         </section>
 
-        <section class="bg-white rounded-xl card-elevated border border-gray-200 p-5">
+        <section id="ag-mis-pcs" class="bg-white rounded-xl card-elevated border border-gray-200 p-5">
             <div class="flex items-center justify-between">
                 <h2 class="text-sm font-bold text-slate-800">Mis PCs <span id="cuantas" class="text-xs font-normal text-slate-400"></span></h2>
                 <button type="button" id="btn-actualizar" class="text-xs text-slate-500 hover:text-slate-800 underline">Actualizar</button>

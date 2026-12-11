@@ -517,10 +517,14 @@
               '<a class="fc-menu__boton" href="/despacho/" id="fc-menu-despacho" role="menuitem" hidden>' +
                 ico(D.equipo) + "Mi despacho</a>" +
               // Ayuda y contacto: las instrucciones y dos atajos de correo (soporte y sugerencias). 24-nov-2026 (auditoría contradicciones-8): un solo correo
-              // de ayuda, el de las páginas públicas (contacto-publico.js) y de los correos del servidor (core/contacto.py)
+              // de ayuda, el de las páginas públicas (contacto-publico.js) y de los correos del servidor (core/contacto.py).
+              // 11-dic-2026 (el dueño): el de soporte es soporte@ (el mismo de la página de Ayuda); las sugerencias siguen a contacto@.
               '<a class="fc-menu__boton" href="/soporte/" target="_blank" rel="noopener" role="menuitem">' +
                 ico(D.ayuda) + "Ayuda e instrucciones</a>" +
-              '<a class="fc-menu__boton" id="fc-menu-soporte" href="mailto:contacto@fiscontable.app?subject=' + encodeURIComponent("Soporte Fiscontable") + '" role="menuitem">' +
+              // 11-dic-2026: «Conecta tu PC», el recorrido guiado (sale solo la primera vez; aquí se repite cuando quieras)
+              '<button type="button" class="fc-menu__boton" id="fc-menu-conecta" role="menuitem">' +
+                ico(D.pc) + "Recorrido: conecta tu PC</button>" +
+              '<a class="fc-menu__boton" id="fc-menu-soporte" href="mailto:soporte@fiscontable.app?subject=' + encodeURIComponent("Soporte Fiscontable") + '" role="menuitem">' +
                 ico(D.sobre) + "Escribir a soporte</a>" +
               '<a class="fc-menu__boton" id="fc-menu-sugerencia" href="mailto:contacto@fiscontable.app?subject=' + encodeURIComponent("Sugerencia para Fiscontable") + '" role="menuitem">' +
                 ico(D.idea) + "Enviar una sugerencia</a>" +
@@ -591,10 +595,19 @@
         if (p && p.viendo_como) return "Vista de solo lectura: estás viendo como " + (p.viendo_como.correo || "otra persona") + ". Sal de «Ver como» para hacer cambios.";
         return MOTIVO_SOLO_CONSULTA;
     }
+    // 11-dic-2026: la cuenta de revisión de Microsoft Store es de solo lectura (el servidor contesta 403 a lo que no es consulta:
+    // core/revision_lectura.py). Ya se le dice en su letrero (pintarLetreros); además, lo que cambia algo se apaga igual que en
+    // «Solo consulta» (data-fc-cambia y lo que pregunta Fiscontable.soloConsulta()).
+    var MOTIVO_REVISION = "Cuenta de revisión: puedes ver todo, pero no guardar cambios ni hacer trámites. Las empresas son de ejemplo.";
+    function revisionSoloLectura(p) {
+        p = p || perfilActual;
+        return !!(p && !p._error && !p.viendo_como && esRevision(p));
+    }
+    function motivoSinCambios() { return soloConsulta() ? motivoSoloConsulta() : revisionSoloLectura() ? MOTIVO_REVISION : null; }
     // Botones de las páginas que cambian algo: con data-fc-cambia se deshabilitan solos en solo consulta, con el motivo.
     function marcarSoloConsulta(raiz) {
-        if (!soloConsulta()) return;
-        var motivo = motivoSoloConsulta();
+        var motivo = motivoSinCambios();
+        if (!motivo) return;
         (raiz || document).querySelectorAll("[data-fc-cambia]").forEach(function (x) {
             if ("disabled" in x) x.disabled = true; else x.setAttribute("aria-disabled", "true");
             x.title = motivo;
@@ -602,8 +615,9 @@
     }
     var vigiaSoloConsulta = null;
     function vigilarSoloConsulta() {
-        document.documentElement.classList.toggle("fc-solo-consulta", soloConsulta());
-        if (!soloConsulta()) { if (vigiaSoloConsulta) { vigiaSoloConsulta.disconnect(); vigiaSoloConsulta = null; } return; }
+        var sinCambios = !!motivoSinCambios();
+        document.documentElement.classList.toggle("fc-solo-consulta", sinCambios);
+        if (!sinCambios) { if (vigiaSoloConsulta) { vigiaSoloConsulta.disconnect(); vigiaSoloConsulta = null; } return; }
         marcarSoloConsulta();
         if (!vigiaSoloConsulta && window.MutationObserver && document.body) {
             vigiaSoloConsulta = new MutationObserver(function () { marcarSoloConsulta(); });
@@ -4006,6 +4020,7 @@
         cargarTextos();
         cargarPlazos();
         esAdminActual = p.rol === "admin" && !p.viendo_como;
+        programarConectaPc(p);            // 11-dic-2026: «Conecta tu PC» la primera vez (o sigue donde iba al cambiar de página)
         document.dispatchEvent(new CustomEvent("fc:perfil", { detail: p }));
     }
 
@@ -5955,6 +5970,8 @@
             "<h2>Cómo se usa · " + esc(ancla.dataset.titulo || modulo.nombre) + "</h2>" +
             '<p class="fc-ayuda-modal__sub">Guía rápida</p>' +
             "<ol>" + pasos.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ol>" +
+            // 11-dic-2026: «Conecta tu PC» se repite desde aquí
+            '<p class="fc-ayuda-modal__extra">¿Vas a conectar tu PC con Fiscontable Agente? <button type="button" class="fc-enlace-chico" data-conecta-pc>Te guiamos paso a paso</button></p>' +
             '<div class="fc-ayuda-modal__pie">' + (esAdminActual ? '<button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-editar-guia>Editar guía</button>' : "") +
             '<button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-recorrido>Recorrido visual</button>' +
             '<button type="button" class="fc-ayuda-modal__cerrar" data-cerrar>Entendido</button></div></div>';
@@ -5982,65 +5999,387 @@
     ];
     function recorrido(claveMod, pasosTexto) {
         var pasos = [];
-        if (pasosTexto && pasosTexto.length) pasos.push({ el: null, titulo: modulo ? modulo.nombre : "Esta pantalla", texto: pasosTexto[0] });
+        if (pasosTexto && pasosTexto.length) pasos.push({ titulo: modulo ? modulo.nombre : "Esta pantalla", texto: pasosTexto[0] });
         PASOS_COMUNES.forEach(function (p) {
-            var el = Array.prototype.slice.call(document.querySelectorAll(p[0])).filter(function (x) { var r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; })[0];
-            if (el) pasos.push({ el: el, titulo: p[1], texto: p[2] });
+            if (elementoVisible(p[0])) pasos.push({ sel: p[0], titulo: p[1], texto: p[2] });
         });
         if (!pasos.length) return;
-        var i = 0, capa = document.createElement("div");
-        capa.className = "fc-tour";
-        capa.innerHTML = '<div class="fc-tour__luz"></div><div class="fc-tour__globo" role="dialog" aria-live="polite"><b class="fc-tour__titulo"></b><p class="fc-tour__texto"></p>' +
+        mostrarRecorrido(pasos, { alTerminar: function () { try { localStorage.setItem("fc-recorrido:" + claveMod, "1"); } catch (e) { /* nada */ } } });
+    }
+
+    // El primer elemento que se ve de una lista de selectores (o null): un paso sin elemento en pantalla se explica sin resaltar nada
+    function elementoVisible(sel) {
+        var lista = [].concat(sel || []);
+        for (var k = 0; k < lista.length; k++) {
+            var el = Array.prototype.slice.call(document.querySelectorAll(lista[k])).filter(function (x) {
+                var r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+            })[0];
+            if (el) return el;
+        }
+        return null;
+    }
+
+    /* El motor del recorrido (G-15; 11-dic-2026 también para «Conecta tu PC»). Cada paso: {sel (uno o varios selectores, el
+       primero que se vea), titulo, texto | textos + cual(el), pagina (si el paso vive en otra página), antes(), despues()}.
+       Reglas del dueño: el globo NO cambia de tamaño entre pasos (ancho fijo y el alto del paso más largo, medido al abrir y otra
+       vez si cambia el ancho de la ventana), cabe en la pantalla a 390 px, Esc lo cierra y las flechas avanzan o regresan.
+       Un paso con «pagina» guarda dónde va (sessionStorage «fc-tutorial») y sigue allá (reanudarTutorial). */
+    var tourActivo = null;
+    var LLAVE_TUTORIAL = "fc-tutorial";
+    function mostrarRecorrido(pasos, op) {
+        op = op || {};
+        if (tourActivo) tourActivo.cerrar(false);
+        var i = Math.max(0, Math.min(op.inicio || 0, pasos.length - 1)), alto = 0, yendo = false;
+        var capa = document.createElement("div");
+        capa.className = "fc-tour" + (op.clase ? " " + op.clase : "");
+        capa.innerHTML = '<div class="fc-tour__luz"></div><div class="fc-tour__globo" role="dialog" aria-modal="true" aria-labelledby="fc-tour-titulo" aria-describedby="fc-tour-texto">' +
+            '<b class="fc-tour__titulo" id="fc-tour-titulo"></b><p class="fc-tour__texto" id="fc-tour-texto" aria-live="polite"></p>' +
             '<div class="fc-tour__pie"><span class="fc-tour__n"></span><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-t="ant">Anterior</button>' +
             '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-t="sig">Siguiente</button></div>' +
             '<button type="button" class="fc-tour__cerrar" data-t="fin" aria-label="Terminar recorrido">×</button></div>';
         document.body.appendChild(capa);
         var luz = capa.querySelector(".fc-tour__luz"), globo = capa.querySelector(".fc-tour__globo");
+        var cajaTitulo = capa.querySelector(".fc-tour__titulo"), cajaTexto = capa.querySelector(".fc-tour__texto");
+        function textoDe(p, el) { return p.textos ? (p.textos[p.cual ? p.cual(el) : ""] || "") : (p.texto || ""); }
+        function todosLosTextos(p) { return p.textos ? Object.keys(p.textos).map(function (k) { return p.textos[k]; }) : [p.texto || ""]; }
+        function medir() {
+            // El alto del paso más largo (con todas sus variantes), con el ancho de hoy: así el globo no brinca entre pasos
+            globo.style.height = "auto"; globo.style.visibility = "hidden";
+            var max = 0, t = cajaTitulo.textContent, x = cajaTexto.textContent;
+            pasos.forEach(function (p) {
+                todosLosTextos(p).forEach(function (texto) {
+                    cajaTitulo.textContent = p.titulo; cajaTexto.textContent = texto;
+                    max = Math.max(max, globo.offsetHeight);
+                });
+            });
+            cajaTitulo.textContent = t; cajaTexto.textContent = x;
+            alto = Math.min(Math.ceil(max), innerHeight - 24);
+            globo.style.height = alto + "px"; globo.style.visibility = "";
+        }
+        var elActual = null;
         function poner() {
             var p = pasos[i];
-            capa.querySelector(".fc-tour__titulo").textContent = p.titulo;
-            capa.querySelector(".fc-tour__texto").textContent = p.texto;
+            if (p.antes) { try { p.antes(); } catch (e) { /* el paso se explica igual */ } }
+            var el = elActual = elementoVisible(p.sel);
+            cajaTitulo.textContent = p.titulo;
+            cajaTexto.textContent = textoDe(p, el);
             capa.querySelector(".fc-tour__n").textContent = (i + 1) + " de " + pasos.length;
             capa.querySelector('[data-t="ant"]').disabled = i === 0;
             capa.querySelector('[data-t="sig"]').textContent = i === pasos.length - 1 ? "Terminar" : "Siguiente";
-            if (!p.el) {
+            ubicar(true);
+            var sig = capa.querySelector('[data-t="sig"]');
+            if (document.activeElement !== sig) sig.focus({ preventScroll: true });
+        }
+        // Dónde van la luz y el globo. acomodar=true (al cambiar de paso) puede mover la página; al desplazarla la persona, o si
+        // la página se reacomoda (llegó la lista de PCs), solo los sigue
+        function ubicar(acomodar) {
+            var el = elActual && elActual.isConnected && elActual.getClientRects().length ? elActual : null;
+            if (elActual && !el) el = elActual = elementoVisible(pasos[i].sel);
+            var W = globo.offsetWidth, h = alto || globo.offsetHeight, x, y;
+            globo.style.transform = "none"; globo.style.bottom = "auto";
+            if (!el) {
                 luz.hidden = true;
-                globo.style.left = "50%"; globo.style.top = "30%"; globo.style.transform = "translateX(-50%)";
+                x = (innerWidth - W) / 2; y = Math.min(innerHeight * 0.3, innerHeight - h - 12);
+            } else {
+                // Lo que queda a medias o pegado a una orilla (debajo de la barra o al fondo) se trae al centro; lo demás no se mueve
+                var r0 = el.getBoundingClientRect(), barra = document.querySelector(".fc-barra"), arriba = barra ? barra.getBoundingClientRect().bottom : 0;
+                if (acomodar && (r0.top < arriba + 8 || r0.bottom > innerHeight - 24)) el.scrollIntoView({ block: r0.height > innerHeight * 0.6 ? "start" : "center" });
+                var r = el.getBoundingClientRect(), m = 6;
+                // Pantalla baja (el teléfono girado): si el globo no cabe ni abajo ni arriba, se sube lo resaltado hasta la barra
+                if (acomodar && r.height <= innerHeight * 0.5 && r.bottom + 12 + h > innerHeight - 12 && r.top - 12 - h < 12 && r.top > arriba + 8) {
+                    window.scrollBy(0, r.top - arriba - 8);
+                    r = el.getBoundingClientRect();
+                }
+                luz.hidden = false;
+                luz.style.left = (r.left - m) + "px"; luz.style.top = (r.top - m) + "px";
+                luz.style.width = (r.width + m * 2) + "px"; luz.style.height = Math.min(r.height + m * 2, innerHeight - 20) + "px";
+                x = r.left;
+                if (r.height > innerHeight * 0.5 && r.right + 12 + W < innerWidth) { x = r.right + 12; y = r.top + 24; }       // algo alto (la barra lateral): a un lado
+                else if (r.height > innerHeight * 0.5 && r.left - 12 - W > 0) { x = r.left - 12 - W; y = r.top + 24; }
+                else if (r.bottom + 12 + h <= innerHeight - 12) y = r.bottom + 12;                                            // abajo
+                else if (r.top - 12 - h >= 12) y = r.top - 12 - h;                                                            // arriba
+                else y = innerHeight - h - 12;                                                                                // abajo de la pantalla
+            }
+            globo.style.left = Math.round(Math.max(12, Math.min(x, innerWidth - W - 12))) + "px";
+            globo.style.top = Math.round(Math.max(12, Math.min(y, innerHeight - h - 12))) + "px";
+        }
+        function dejar() { var p = pasos[i]; if (p && p.despues) { try { p.despues(); } catch (e) { /* nada */ } } }
+        function ir(j) {
+            if (yendo || j < 0) return;
+            if (j >= pasos.length) { fin(true); return; }
+            var destino = pasos[j].pagina;
+            if (destino && location.pathname.indexOf(destino) !== 0) {
+                // El paso vive en otra página: se guarda dónde va y se sigue allá (reanudarTutorial)
+                try { sessionStorage.setItem(LLAVE_TUTORIAL, JSON.stringify({ id: op.id || "", i: j, t: Date.now() })); } catch (e) { fin(false); return; }
+                yendo = true;
+                capa.querySelectorAll("[data-t]").forEach(function (b) { b.disabled = true; });
+                location.href = destino;
                 return;
             }
-            p.el.scrollIntoView({ block: "nearest" });
-            var r = p.el.getBoundingClientRect(), m = 6;
-            luz.hidden = false;
-            luz.style.left = (r.left - m) + "px"; luz.style.top = (r.top - m) + "px";
-            luz.style.width = (r.width + m * 2) + "px"; luz.style.height = Math.min(r.height + m * 2, innerHeight - 20) + "px";
-            var ancho = Math.min(340, innerWidth - 24), x = Math.min(Math.max(12, r.left), innerWidth - ancho - 12);
-            var abajo = r.bottom + 12 + 160 < innerHeight;
-            globo.style.transform = "none"; globo.style.left = x + "px";
-            globo.style.top = (abajo ? r.bottom + 12 : Math.max(12, r.top - 12 - globo.offsetHeight)) + "px";
-            if (r.height > innerHeight * 0.5) {                     // algo alto (la barra lateral, la tabla): el globo va a un lado
-                if (r.right + 12 + ancho < innerWidth) { globo.style.left = (r.right + 12) + "px"; globo.style.top = Math.max(12, r.top + 24) + "px"; }
-                else if (r.left - 12 - ancho > 0) { globo.style.left = (r.left - 12 - ancho) + "px"; globo.style.top = Math.max(12, r.top + 24) + "px"; }
-                else { globo.style.top = "auto"; globo.style.bottom = "16px"; }
-            } else globo.style.bottom = "auto";
+            dejar(); i = j; poner();
         }
-        function fin() {
-            capa.remove(); document.removeEventListener("keydown", tecla);
-            try { localStorage.setItem("fc-recorrido:" + claveMod, "1"); } catch (e) { /* nada */ }
+        function fin(completo) {
+            if (!capa.parentNode) return;
+            dejar();
+            capa.remove();
+            document.removeEventListener("keydown", tecla, true);
+            window.removeEventListener("resize", alCambiarAncho);
+            window.removeEventListener("scroll", alDesplazar, true);
+            window.removeEventListener("pageshow", alVolver);
+            if (vigia) vigia.disconnect();
+            tourActivo = null;
+            // el foco regresa a donde estaba (si sigue en la página)
+            if (focoAntes && focoAntes.isConnected && focoAntes.focus) { try { focoAntes.focus({ preventScroll: true }); } catch (e) { /* nada */ } }
+            if (op.alTerminar) op.alTerminar(!!completo);
         }
+        var cuadro = 0;
+        function alDesplazar() { if (!cuadro) cuadro = requestAnimationFrame(function () { cuadro = 0; if (capa.parentNode) ubicar(false); }); }
         function tecla(e) {
-            if (e.key === "Escape") fin();
-            else if (e.key === "ArrowRight") { if (i < pasos.length - 1) { i++; poner(); } else fin(); }
-            else if (e.key === "ArrowLeft" && i > 0) { i--; poner(); }
+            if (yendo) return;
+            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(false); }
+            else if (e.key === "ArrowRight") { e.preventDefault(); ir(i + 1); }
+            else if (e.key === "ArrowLeft") { e.preventDefault(); if (i > 0) ir(i - 1); }
+            else if (e.key === "Tab") {
+                // El foco se queda en el globo (es una ventana): Tab y Mayús+Tab dan vuelta entre sus botones
+                var bs = Array.prototype.slice.call(globo.querySelectorAll("button")).filter(function (b) { return !b.disabled; });
+                if (!bs.length) return;
+                var k = bs.indexOf(document.activeElement);
+                e.preventDefault();
+                bs[(k + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
+            }
+        }
+        var anchoAntes = innerWidth;
+        function alCambiarAncho() {
+            if (innerWidth !== anchoAntes) { anchoAntes = innerWidth; medir(); }      // girar el teléfono: se vuelve a medir y a fijar
+            poner();
         }
         capa.addEventListener("click", function (e) {
-            var b = e.target.closest("[data-t]"); if (!b) return;
-            if (b.dataset.t === "fin") fin();
-            else if (b.dataset.t === "ant" && i > 0) { i--; poner(); }
-            else if (b.dataset.t === "sig") { if (i < pasos.length - 1) { i++; poner(); } else fin(); }
+            e.stopPropagation();                         // que no le llegue al documento (cerraría el menú que el paso abrió)
+            var b = e.target.closest("[data-t]"); if (!b || b.disabled) return;
+            if (b.dataset.t === "fin") fin(false);
+            else if (b.dataset.t === "ant") ir(i - 1);
+            else if (b.dataset.t === "sig") ir(i + 1);
         });
-        document.addEventListener("keydown", tecla);
+        // «Atrás» desde la página siguiente puede devolver ESTA página tal como quedó (el navegador la guarda entera): con los
+        // botones apagados y Esc sin atender, el recorrido taparía la pantalla sin salida. Se cierra; se repite desde el menú.
+        function alVolver(e) { if (e.persisted && yendo) { yendo = false; fin(false); } }
+        var focoAntes = document.activeElement;
+        window.addEventListener("pageshow", alVolver);
+        document.addEventListener("keydown", tecla, true);
+        window.addEventListener("resize", alCambiarAncho);
+        window.addEventListener("scroll", alDesplazar, true);
+        // la página se reacomoda sola (llega la lista de PCs, se abre un aviso): la luz la sigue. Se suelta en fin()
+        var vigia = window.ResizeObserver ? new ResizeObserver(alDesplazar) : null;
+        if (vigia) vigia.observe(document.body);
+        tourActivo = { cerrar: fin };
+        medir();
         poner();
     }
+
+    /* ------------------------------------------------- «Conecta tu PC» (11-dic-2026)
+       El dueño: «en la web, la primera vez de alguien va a tener un tutorial de qué hace, qué presionar, etc., hasta conectar la
+       PC del agente». La primera vez, en Inicio (después de la bienvenida y de lo demás que se abre al entrar), sale una tarjeta: «¿Conectamos
+       tu PC…?» con «Empezar» y «Ahora no»; la cuenta de revisión de Microsoft Store empieza sola. Lo que la persona contestó se
+       recuerda en este navegador por persona (fc-conecta-pc:<persona>; el servidor no tiene dónde guardarlo: /api/preferencias es
+       una lista cerrada) y ya no se vuelve a ofrecer. Se repite desde el menú de tu cuenta, el «?» (Cómo se usa) y Conectar esta PC.
+       Honesto: solo resalta lo que esa persona tiene en pantalla; a quien el servidor no le da códigos (venció, solo consulta,
+       «Ver como») el paso del código se explica sin resaltar, y a la cuenta de revisión no se le pide un código: ya tiene el suyo. */
+    var LLAVE_CONECTA = "fc-conecta-pc:";
+    function esRevision(p) { return !!(p && (p.es_revision === true || /^revision-tienda@fiscontable\.invalid$/i.test(p.correo || ""))); }
+    // ¿El servidor le da un código para conectar una PC? (modulos/agente/router.py, pedir_codigo; «Ver como» tampoco)
+    function puedeConectarPc(p) {
+        p = p || perfilActual;
+        return !!(p && !p._error && !p.viendo_como && !(p.solo_lectura && !p.sin_agente));
+    }
+    function motivoSinCodigo(p) {
+        p = p || perfilActual || {};
+        if (p.viendo_como) return "En «Ver como» no se piden códigos.";
+        if (soloConsulta(p)) return "Con «Solo consulta» no se piden códigos: el titular decide los cambios.";
+        if (p.despacho_suspendido) return "El despacho está suspendido: por ahora no se piden códigos.";
+        return "Tu acceso venció: por ahora no se piden códigos. Contacta al administrador para renovarlo.";
+    }
+    function llaveConecta(p) { return LLAVE_CONECTA + String((p && (p.persona || p.correo)) || "").toLowerCase(); }
+    function conectaRespondido(p) {
+        try { return !!localStorage.getItem(llaveConecta(p)); } catch (e) { return true; }      // sin almacenamiento no se insiste
+    }
+    function conectaRecordar(p, valor) { try { localStorage.setItem(llaveConecta(p), valor); } catch (e) { /* nada */ } }
+
+    function abrirMenuCuenta() {
+        var m = document.getElementById("fc-menu"), b = document.getElementById("fc-btn-perfil");
+        if (!m || !b || !b.getClientRects().length) return;
+        cerrarEspacios(); cerrarEmpresas();
+        m.hidden = false; b.setAttribute("aria-expanded", "true");
+    }
+    function cerrarMenuCuenta() {
+        var m = document.getElementById("fc-menu"), b = document.getElementById("fc-btn-perfil");
+        if (m) m.hidden = true;
+        if (b) b.setAttribute("aria-expanded", "false");
+    }
+
+    function pasosConecta(p) {
+        var rev = esRevision(p), puede = puedeConectarPc(p), AG = "/agente/", pasos = [];
+        if (rev) pasos.push({ titulo: "Cuenta de revisión",
+            texto: "Bienvenido a Fiscontable. Esta cuenta tiene empresas de ejemplo: puedes recorrer todo, pero no guardar cambios. Te enseñamos a conectar Fiscontable Agente." });
+        pasos.push({ titulo: "Qué hace Fiscontable Agente",
+            texto: "Es un programa para Windows. Procesa en tu PC las solicitudes que haces en la web, con tu internet. No usa navegador, y la e.firma llega cifrada solo para tu PC." });
+        pasos.push({ sel: ['#fc-menu a[href="/agente/"]', "#fc-btn-perfil"], titulo: "Dónde: Tu cuenta › Conectar esta PC",
+            texto: "En el menú con tu nombre está «Conectar esta PC». Ahí se conecta el Agente y se ven tus PCs. Vamos para allá.",
+            antes: abrirMenuCuenta, despues: cerrarMenuCuenta });
+        if (rev) pasos.push({ pagina: AG, sel: "#ag-paso-instalar", titulo: "Abre el Agente",
+            texto: "Abre Fiscontable Agente en tu PC con Windows: es la app que estás revisando. No necesitas descargar nada aquí." });
+        else pasos.push({ pagina: AG, sel: ["#ag-tienda", "#ag-paso-instalar"], titulo: "Instala el Agente",
+            // Lo que enseña la página: hoy el instalador; si un día pone el botón de Microsoft Store (#ag-tienda), ese
+            textos: { tienda: "Instálalo desde Microsoft Store con el botón de esta página, en la PC con Windows que va a trabajar.",
+                      web: "Pulsa «Descargar para Windows» y abre FiscontableAgente-Setup.exe en la PC. Si Windows dice «Windows protegió su PC», elige Más información → Ejecutar de todas formas.",
+                      falta: "«Descargar para Windows» se activa en cuanto el instalador esté disponible. Si sigue sin activarse, avísale al administrador." },
+            cual: function (el) {
+                if (el && el.id === "ag-tienda") return "tienda";
+                var b = document.getElementById("btn-instalador");
+                return b && b.disabled && !b.dataset.bajando ? "falta" : "web";
+            } });
+        if (rev) pasos.push({ pagina: AG, sel: "#ag-paso-codigo", titulo: "Escribe el código de revisión",
+            texto: "En la ventana «Conectar esta PC» del Agente, escribe el código de revisión de las notas para certificación y pulsa «Conectar». No hace falta pedir otro aquí." });
+        else if (puede) pasos.push({ pagina: AG, sel: "#ag-paso-codigo", titulo: "Pide un código",
+            texto: "Pulsa «Pedir código». El código dura 2 minutos: si vence, pide otro." });
+        else pasos.push({ pagina: AG, titulo: "Pide un código",
+            texto: motivoSinCodigo(p) + " Cuando se pueda, aquí pulsas «Pedir código» (dura 2 minutos)." });
+        if (!rev) pasos.push({ pagina: AG, sel: "#ag-paso-conectar", titulo: "Escríbelo en el Agente",
+            texto: "En la PC, el Agente abre la ventana «Conectar esta PC». Escribe ahí el código y pulsa «Conectar»." });
+        pasos.push({ pagina: AG, sel: "#ag-mis-pcs", titulo: "Tu PC en «Mis PCs»",
+            texto: rev ? "La PC aparece aquí, ya aprobada. En menos de un minuto le llega un trámite de demostración: el Agente dice «Procesando · Demostración» y luego «Completado»."
+                       : "Al conectarse aparece aquí: apruébala con «Sí, es mi PC». En «Ajustes de esta PC» la pausas y con «Desconectar» la quitas." });
+        pasos.push({ pagina: AG, sel: rev ? null : "#fc-btn-descargas", titulo: rev ? "Dónde queda el resultado" : "Dónde quedan los resultados",
+            texto: rev ? "La demostración no entra al SAT: guarda un PDF de ejemplo en Documentos\\Fiscontable\\DEMOSTRACION\\Ejemplo. Ábrelo con «Abrir carpeta» en la ventana de estado del Agente."
+                       : "Lo que pidas sale aquí, en Descargas y en cada módulo, como siempre. Además, el Agente guarda una copia en tu PC, en Documentos\\Fiscontable, por RFC." });
+        return pasos;
+    }
+
+    function empezarConecta(p, desde) {
+        quitarOfertaConecta();
+        conectaRecordar(p, "visto");
+        mostrarRecorrido(pasosConecta(p), { id: "conecta", inicio: desde || 0, clase: "fc-tour--conecta" });
+    }
+
+    // Fiscontable.conectaPc(): repetirlo desde el menú de tu cuenta, el «?» o Conectar esta PC
+    function conectaPc() {
+        return perfil().then(function (p) { if (p && !p._error) empezarConecta(p, 0); });
+    }
+
+    // Al llegar a la página del paso que sigue (normalmente /agente/), el recorrido continúa donde iba
+    var reanudado = false;
+    function reanudarTutorial(p) {
+        if (reanudado) return false;
+        var g = null;
+        try { g = JSON.parse(sessionStorage.getItem(LLAVE_TUTORIAL) || "null"); sessionStorage.removeItem(LLAVE_TUTORIAL); } catch (e) { g = null; }
+        if (!g || g.id !== "conecta" || typeof g.i !== "number" || !(Date.now() - (g.t || 0) < 10 * 60000)) return false;
+        var pasos = pasosConecta(p), paso = pasos[g.i];
+        if (!paso || (paso.pagina && location.pathname.indexOf(paso.pagina) !== 0)) return false;
+        reanudado = true;
+        var t0 = Date.now();
+        (function esperar() {
+            // la lista de PCs ya llegó (el paso del instalador dice si está disponible), sin pasar de 4 s
+            // primero lo que se abre al entrar (la pantalla bloqueada, el PIN); luego, la lista de PCs ya llegó (el paso del
+            // instalador dice si está disponible), sin esperarla más de 4 s
+            if (!sinNadaEncima()) { setTimeout(esperar, 300); return; }
+            var lista = document.getElementById("lista");
+            if (lista && /^Cargando/.test(lista.textContent.trim()) && Date.now() - t0 < 4000) { setTimeout(esperar, 150); return; }
+            mostrarRecorrido(pasos, { id: "conecta", inicio: g.i, clase: "fc-tour--conecta" });
+        })();
+        return true;
+    }
+
+    var vigiaOferta = null;
+    function quitarOfertaConecta() {
+        var c = document.getElementById("fc-conecta-oferta");
+        if (c) { c.remove(); document.removeEventListener("keydown", teclaOferta, true); }
+        clearInterval(vigiaOferta); vigiaOferta = null;
+    }
+    function teclaOferta(e) {
+        var c = document.getElementById("fc-conecta-oferta");
+        // Escondida, o con una ventana o un menú recién abierto (la tarjeta tarda hasta 0.4 s en esconderse): Esc es de lo de encima
+        if (e.key !== "Escape" || !c || c.hidden || !sinNadaEncima()) return;
+        // Esc dentro de un campo de la página (un buscador) es de ese campo: no contesta «Ahora no» por la persona
+        var t = e.target;
+        if (t && t.matches && !c.contains(t) && t.matches("input, textarea, select, [contenteditable]")) return;
+        e.stopPropagation(); c.querySelector('[data-co="no"]').click();
+    }
+    function ofrecerConecta(p) {
+        if (document.getElementById("fc-conecta-oferta")) return;
+        var c = document.createElement("div");
+        c.id = "fc-conecta-oferta"; c.className = "fc-conecta-oferta";
+        c.setAttribute("role", "dialog"); c.setAttribute("aria-labelledby", "fc-co-titulo"); c.setAttribute("aria-describedby", "fc-co-texto");
+        c.setAttribute("data-sin-esc", "");             // el Esc general (cerrarCapaSuperior) no la cuenta como ventana: su Esc es teclaOferta
+        c.innerHTML = '<span class="fc-conecta-oferta__ico">' + ico(D.pc) + "</span>" +
+            '<div class="fc-conecta-oferta__cuerpo"><b id="fc-co-titulo">¿Conectamos tu PC con Fiscontable Agente?</b>' +
+            '<p id="fc-co-texto">Te guiamos paso a paso.</p>' +
+            '<div class="fc-conecta-oferta__pie"><button type="button" class="ui-btn ui-btn--terciario ui-btn--32" data-co="no">Ahora no</button>' +
+            '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-co="si">Empezar</button></div></div>';
+        c.addEventListener("click", function (e) {
+            var b = e.target.closest("[data-co]"); if (!b) return;
+            if (b.dataset.co === "si") empezarConecta(p, 0);
+            else { conectaRecordar(p, "no"); quitarOfertaConecta(); }
+        });
+        document.body.appendChild(c);
+        document.addEventListener("keydown", teclaOferta, true);
+        // El foco va a «Empezar» solo si nadie lo tiene: a quien ya está escribiendo (el buscador de Inicio) no se le quita, o su
+        // siguiente Enter o Espacio empezaría el recorrido sin querer
+        var conFoco = document.activeElement;
+        if (!conFoco || conFoco === document.body || conFoco === document.documentElement) c.querySelector('[data-co="si"]').focus({ preventScroll: true });
+        // Si después se abre una ventana o un menú, la tarjeta se esconde mientras siga abierto (se suelta en quitarOfertaConecta)
+        clearInterval(vigiaOferta);
+        vigiaOferta = setInterval(function () {
+            if (!c.isConnected) { clearInterval(vigiaOferta); vigiaOferta = null; return; }
+            c.hidden = !sinNadaEncima();
+        }, 400);
+    }
+
+    // Que no se encime: espera a que no haya ventanas abiertas (Términos, bienvenida, PIN, invitación, las de los módulos), ni
+    // otro recorrido (el de bienvenida de Inicio sale a los 1.5 s), ni la pantalla bloqueada, ni el «?», ni un menú abierto.
+    // La tarjeta ya puesta se esconde mientras haya una abierta (no tapa el botón de una ventana que se abrió después)
+    function sinNadaEncima() {
+        if (document.querySelector("dialog[open], .fc-tour, .modal-active")) return false;
+        var ay = document.getElementById("fc-ayuda-modal");
+        if (ay && !ay.hidden) return false;
+        return !Array.prototype.some.call(document.querySelectorAll('[role="dialog"]:not([hidden]), [aria-modal="true"]:not([hidden]), [role="menu"]:not([hidden]), ' +
+            '.xml-modal:not([hidden]), .xml-panel:not([hidden]), [id^="modal-"]:not(.hidden):not(dialog)'), function (el) {
+            return !el.closest("#fc-conecta-oferta") && visible(el);
+        });
+    }
+    var conectaEsperando = false;
+    function programarConectaPc(p) {
+        if (!p || p._error || window.top !== window.self || document.documentElement.classList.contains("fc-incrustado")) return;
+        if (reanudarTutorial(p)) return;                // venía del paso anterior (también en «Ver como», si lo repitió)
+        if (p.viendo_como || p.pantalla_bloqueada || invitacionPendiente(p)) return;
+        if (conectaEsperando || tourActivo || conectaRespondido(p)) return;
+        var rev = esRevision(p);
+        if (!rev && (!p.perfil_completo || !puedeConectarPc(p) || (p.legales && p.legales.pendiente))) return;
+        // La tarjeta sale en Inicio (a donde se llega al entrar), no encima del trabajo de un módulo; la cuenta de revisión, donde caiga
+        if (!rev && !/^\/inicio(\/|$)/.test(location.pathname)) return;
+        conectaEsperando = true;
+        setTimeout(function esperar() {
+            if (!sinNadaEncima()) { setTimeout(esperar, 800); return; }
+            var actual = perfilActual || p;
+            if (conectaRespondido(actual) || actual.viendo_como || invitacionPendiente(actual)) { conectaEsperando = false; return; }
+            if (rev) { conectaEsperando = false; empezarConecta(actual, 0); return; }
+            // ¿Ya tiene una PC conectada? Entonces ya sabe: no se le ofrece
+            fetch(API + "/api/agentes", { credentials: "include" })
+                .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+                .then(function (d) {
+                    conectaEsperando = false;
+                    if (!d || conectaRespondido(actual)) return;              // sin respuesta: otro día
+                    if ((d.agentes || []).length) { conectaRecordar(actual, "ya-tiene"); return; }
+                    if (sinNadaEncima()) ofrecerConecta(actual); else programarConectaPc(actual);
+                });
+        }, 2500);
+    }
+    document.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("#fc-menu-conecta, [data-conecta-pc]");
+        if (!b) return;
+        e.preventDefault();
+        if (menu) { menu.hidden = true; btnPerfil.setAttribute("aria-expanded", "false"); }
+        var ay = document.getElementById("fc-ayuda-modal"); if (ay) ay.hidden = true;
+        conectaPc();
+    });
 
     // «Cerrar sesión» (y «Volver a entrar»): con el inicio de sesión propio se cierra en el servidor y se va a /login;
     // con Cloudflare, el enlace de siempre (/cdn-cgi/access/logout).
@@ -6289,6 +6628,11 @@
         },
         bloqueEstado: bloqueEstado,
         recorrido: function (c, textos) { recorrido(c || clave, textos || AYUDA[c || clave] || []); },
+        // 11-dic-2026: «Conecta tu PC» (el recorrido guiado hasta conectar la PC) y lo que Conectar esta PC necesita saber
+        conectaPc: conectaPc,
+        puedeConectarPc: function () { return puedeConectarPc(); },
+        motivoSinCodigo: function () { return motivoSinCodigo(); },
+        esRevision: function () { return esRevision(perfilActual); },
         enviarCorreo: enviarCorreo,
         // Set único de íconos (mismo grosor). Fiscontable.icono("lapiz") → <svg>. Ver /ui/.
         icono: function (nombre, ancho) { return D[nombre] ? ico(D[nombre], ancho || 1.8).replace("<svg ", '<svg class="ui-ico" aria-hidden="true" ') : ""; },
@@ -6298,7 +6642,7 @@
         recientes: recientes,
         permitido: function (m) { return permitido(m); },
         // 22-nov-2026 (auditoría despacho-1): ¿solo consulta (o «Ver como»)? Devuelve el motivo para poner en los botones, o null
-        soloConsulta: function () { return soloConsulta() ? motivoSoloConsulta() : null; },
+        soloConsulta: function () { return motivoSinCambios(); },      // el motivo, o null (11-dic-2026: también la cuenta de revisión)
         vencido: function () { return vencido(perfilActual); },
         marcarSoloConsulta: marcarSoloConsulta,
         verModulo: function (m) { return verModulo(m); },

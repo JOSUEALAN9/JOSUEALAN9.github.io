@@ -86,7 +86,7 @@
         
         <h2 id="preguntas">Agent FAQ</h2>
         <details><summary>Is it safe? What can the Agent see?</summary>
-            <p>Your PC calls the server; nobody connects into your PC and no port to the internet is opened. The e.firma arrives encrypted for your PC only, for each procedure, and is deleted when it ends. It is kept on your PC, encrypted with your Windows account, only if you turn on <b>offline mode</b> (it is off by default) under Conectar esta PC → Ajustes de esta PC. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/privacy/#agente">Privacy notice</a>.</p></details>
+            <p>Your PC calls the server; nobody connects into your PC and no port to the internet is opened. The e.firma arrives encrypted for your PC only, for each procedure, is used only in memory (never written to a file) and is deleted when it ends. It is kept on your PC, encrypted with your Windows account (DPAPI), only if you turn on <b>offline mode</b> (it is off by default) under Conectar esta PC → Ajustes de esta PC; in a firm, a member needs the firm owner's permission. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/privacy/#agente">Privacy notice</a>.</p></details>
         <details><summary>Windows or my company's antivirus shows a warning</summary>
             <p>With the web installer, Windows may show "Unknown publisher": it is a warning, not an error. The Agent only connects to <code>api.fiscontable.app</code> over HTTPS and to the SAT portals.</p></details>
         <details><summary>Where do documents end up?</summary>
@@ -97,7 +97,7 @@
             <p>Icon menu → <b>Desconectar esta PC</b>, or from the web under Conectar esta PC. To remove it: Settings → Apps → Fiscontable Agente → Uninstall. Your copies in Documents are not deleted.</p></details>
         
         <h2 id="contacto">Contact</h2>
-        <p>Contact us <span data-contacto></span> or call <span data-telefono></span>. We are available Monday to Friday
+        <p>Contact us <span data-contacto="soporte"></span> or call <span data-telefono></span>. We are available Monday to Friday
            from 9:00 to 15:00 Cancún time, except holidays. Inside Fiscontable you can also use <b>Informar un error</b> (report a problem) in the
            menu with your name. Support is provided in Spanish; we can also answer in English.</p>
         <p>For plans and licenses: <a href="mailto:ventas@fiscontable.app">ventas@fiscontable.app</a>.</p>
