@@ -58,7 +58,7 @@ function ajustesPc(a) {
                 a <input type="time" data-campo="hasta" value="${esc(a.ajustes.hasta)}" class="border border-gray-200 rounded px-1">
                 <span class="text-slate-400">(vacío: todo el día)</span></div>
             <label class="flex items-start gap-2"><input type="checkbox" data-campo="boveda" class="mt-0.5" ${a.ajustes.boveda ? "checked" : ""}>
-                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible. Apagado de fábrica: al encenderlo, esta PC guarda las e.firmas cifradas con tu cuenta de Windows.</span></label>
+                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible. Apagado de fábrica: así, la e.firma de cada trámite llega cifrada solo para esta PC, se usa solo en memoria y se descarta al terminar. Al encenderlo, esta PC guarda además las e.firmas, cifradas con tu cuenta de Windows (DPAPI). En un despacho, el miembro necesita el permiso del titular.</span></label>
             <div class="flex flex-wrap gap-2 items-center pt-1">
                 <button type="button" data-guardar="${esc(a.id)}" class="font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-lg py-1.5 px-3" disabled>Sin cambios</button>
                 ${pausada ? `<button type="button" data-pausa="${esc(a.id)}" data-horas="0" class="border border-gray-200 rounded-lg py-1.5 px-3">Reanudar</button>`

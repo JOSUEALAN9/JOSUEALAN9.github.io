@@ -44,7 +44,7 @@
 
 <h2 id="preguntas">Agent FAQ</h2>
 <details><summary>Is it safe? What can the Agent see?</summary>
-    <p>Your PC calls the server; nobody connects into your PC and no port to the internet is opened. The e.firma arrives encrypted for your PC only, for each procedure, and is deleted when it ends. It is kept on your PC, encrypted with your Windows account, only if you turn on <b>offline mode</b> (it is off by default) under Conectar esta PC → Ajustes de esta PC. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/privacy/#agente">Privacy notice</a>.</p></details>
+    <p>Your PC calls the server; nobody connects into your PC and no port to the internet is opened. The e.firma arrives encrypted for your PC only, for each procedure, is used only in memory (never written to a file) and is deleted when it ends. It is kept on your PC, encrypted with your Windows account (DPAPI), only if you turn on <b>offline mode</b> (it is off by default) under Conectar esta PC → Ajustes de esta PC; in a firm, a member needs the firm owner's permission. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/privacy/#agente">Privacy notice</a>.</p></details>
 <details><summary>Windows or my company's antivirus shows a warning</summary>
 <!--si-tienda-->
     <p>The <b>Microsoft Store</b> version is signed by Microsoft and is the recommended one for company PCs. With the web installer, Windows may show "Unknown publisher": it is a warning, not an error. The Agent only connects to <code>api.fiscontable.app</code> over HTTPS and to the SAT portals.</p></details>
