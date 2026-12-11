@@ -595,10 +595,19 @@
         if (p && p.viendo_como) return "Vista de solo lectura: estás viendo como " + (p.viendo_como.correo || "otra persona") + ". Sal de «Ver como» para hacer cambios.";
         return MOTIVO_SOLO_CONSULTA;
     }
+    // 11-dic-2026: la cuenta de revisión de Microsoft Store es de solo lectura (el servidor contesta 403 a lo que no es consulta:
+    // core/revision_lectura.py). Ya se le dice en su letrero (pintarLetreros); además, lo que cambia algo se apaga igual que en
+    // «Solo consulta» (data-fc-cambia y lo que pregunta Fiscontable.soloConsulta()).
+    var MOTIVO_REVISION = "Cuenta de revisión: puedes ver todo, pero no guardar cambios ni hacer trámites. Las empresas son de ejemplo.";
+    function revisionSoloLectura(p) {
+        p = p || perfilActual;
+        return !!(p && !p._error && !p.viendo_como && esRevision(p));
+    }
+    function motivoSinCambios() { return soloConsulta() ? motivoSoloConsulta() : revisionSoloLectura() ? MOTIVO_REVISION : null; }
     // Botones de las páginas que cambian algo: con data-fc-cambia se deshabilitan solos en solo consulta, con el motivo.
     function marcarSoloConsulta(raiz) {
-        if (!soloConsulta()) return;
-        var motivo = motivoSoloConsulta();
+        var motivo = motivoSinCambios();
+        if (!motivo) return;
         (raiz || document).querySelectorAll("[data-fc-cambia]").forEach(function (x) {
             if ("disabled" in x) x.disabled = true; else x.setAttribute("aria-disabled", "true");
             x.title = motivo;
@@ -606,8 +615,9 @@
     }
     var vigiaSoloConsulta = null;
     function vigilarSoloConsulta() {
-        document.documentElement.classList.toggle("fc-solo-consulta", soloConsulta());
-        if (!soloConsulta()) { if (vigiaSoloConsulta) { vigiaSoloConsulta.disconnect(); vigiaSoloConsulta = null; } return; }
+        var sinCambios = !!motivoSinCambios();
+        document.documentElement.classList.toggle("fc-solo-consulta", sinCambios);
+        if (!sinCambios) { if (vigiaSoloConsulta) { vigiaSoloConsulta.disconnect(); vigiaSoloConsulta = null; } return; }
         marcarSoloConsulta();
         if (!vigiaSoloConsulta && window.MutationObserver && document.body) {
             vigiaSoloConsulta = new MutationObserver(function () { marcarSoloConsulta(); });
@@ -6115,6 +6125,7 @@
             document.removeEventListener("keydown", tecla, true);
             window.removeEventListener("resize", alCambiarAncho);
             window.removeEventListener("scroll", alDesplazar, true);
+            window.removeEventListener("pageshow", alVolver);
             if (vigia) vigia.disconnect();
             tourActivo = null;
             // el foco regresa a donde estaba (si sigue en la página)
@@ -6149,7 +6160,11 @@
             else if (b.dataset.t === "ant") ir(i - 1);
             else if (b.dataset.t === "sig") ir(i + 1);
         });
+        // «Atrás» desde la página siguiente puede devolver ESTA página tal como quedó (el navegador la guarda entera): con los
+        // botones apagados y Esc sin atender, el recorrido taparía la pantalla sin salida. Se cierra; se repite desde el menú.
+        function alVolver(e) { if (e.persisted && yendo) { yendo = false; fin(false); } }
         var focoAntes = document.activeElement;
+        window.addEventListener("pageshow", alVolver);
         document.addEventListener("keydown", tecla, true);
         window.addEventListener("resize", alCambiarAncho);
         window.addEventListener("scroll", alDesplazar, true);
@@ -6256,7 +6271,7 @@
         if (reanudado) return false;
         var g = null;
         try { g = JSON.parse(sessionStorage.getItem(LLAVE_TUTORIAL) || "null"); sessionStorage.removeItem(LLAVE_TUTORIAL); } catch (e) { g = null; }
-        if (!g || g.id !== "conecta" || !(Date.now() - (g.t || 0) < 10 * 60000)) return false;
+        if (!g || g.id !== "conecta" || typeof g.i !== "number" || !(Date.now() - (g.t || 0) < 10 * 60000)) return false;
         var pasos = pasosConecta(p), paso = pasos[g.i];
         if (!paso || (paso.pagina && location.pathname.indexOf(paso.pagina) !== 0)) return false;
         reanudado = true;
@@ -6281,7 +6296,11 @@
     }
     function teclaOferta(e) {
         var c = document.getElementById("fc-conecta-oferta");
-        if (e.key !== "Escape" || !c || c.hidden) return;              // escondida, Esc es de la ventana de encima
+        // Escondida, o con una ventana o un menú recién abierto (la tarjeta tarda hasta 0.4 s en esconderse): Esc es de lo de encima
+        if (e.key !== "Escape" || !c || c.hidden || !sinNadaEncima()) return;
+        // Esc dentro de un campo de la página (un buscador) es de ese campo: no contesta «Ahora no» por la persona
+        var t = e.target;
+        if (t && t.matches && !c.contains(t) && t.matches("input, textarea, select, [contenteditable]")) return;
         e.stopPropagation(); c.querySelector('[data-co="no"]').click();
     }
     function ofrecerConecta(p) {
@@ -6289,6 +6308,7 @@
         var c = document.createElement("div");
         c.id = "fc-conecta-oferta"; c.className = "fc-conecta-oferta";
         c.setAttribute("role", "dialog"); c.setAttribute("aria-labelledby", "fc-co-titulo"); c.setAttribute("aria-describedby", "fc-co-texto");
+        c.setAttribute("data-sin-esc", "");             // el Esc general (cerrarCapaSuperior) no la cuenta como ventana: su Esc es teclaOferta
         c.innerHTML = '<span class="fc-conecta-oferta__ico">' + ico(D.pc) + "</span>" +
             '<div class="fc-conecta-oferta__cuerpo"><b id="fc-co-titulo">¿Conectamos tu PC con Fiscontable Agente?</b>' +
             '<p id="fc-co-texto">Te guiamos paso a paso.</p>' +
@@ -6301,7 +6321,10 @@
         });
         document.body.appendChild(c);
         document.addEventListener("keydown", teclaOferta, true);
-        c.querySelector('[data-co="si"]').focus({ preventScroll: true });
+        // El foco va a «Empezar» solo si nadie lo tiene: a quien ya está escribiendo (el buscador de Inicio) no se le quita, o su
+        // siguiente Enter o Espacio empezaría el recorrido sin querer
+        var conFoco = document.activeElement;
+        if (!conFoco || conFoco === document.body || conFoco === document.documentElement) c.querySelector('[data-co="si"]').focus({ preventScroll: true });
         // Si después se abre una ventana o un menú, la tarjeta se esconde mientras siga abierto (se suelta en quitarOfertaConecta)
         clearInterval(vigiaOferta);
         vigiaOferta = setInterval(function () {
@@ -6619,7 +6642,7 @@
         recientes: recientes,
         permitido: function (m) { return permitido(m); },
         // 22-nov-2026 (auditoría despacho-1): ¿solo consulta (o «Ver como»)? Devuelve el motivo para poner en los botones, o null
-        soloConsulta: function () { return soloConsulta() ? motivoSoloConsulta() : null; },
+        soloConsulta: function () { return motivoSinCambios(); },      // el motivo, o null (11-dic-2026: también la cuenta de revisión)
         vencido: function () { return vencido(perfilActual); },
         marcarSoloConsulta: marcarSoloConsulta,
         verModulo: function (m) { return verModulo(m); },

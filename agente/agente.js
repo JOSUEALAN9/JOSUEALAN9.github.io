@@ -73,6 +73,10 @@ async function cargar(forzar) {
     if (!forzar && ultimo && editando()) return;
     try {
         const d = ultimo = await api("/api/agentes");
+        // 11-dic-2026: la cuenta de revisión de Microsoft Store es de solo lectura: el servidor no le deja desconectar ni ajustar
+        // su PC desde la web (sí desde el ícono del Agente). Lo que el servidor niega no se ofrece: se dice cómo hacerlo.
+        await Fiscontable.perfil().catch(() => null);
+        const revision = Fiscontable.esRevision();
         const modo = document.getElementById("texto-modo");
         modo.className = "text-xs mb-4 text-emerald-700";
         modo.hidden = true;
@@ -90,11 +94,11 @@ async function cargar(forzar) {
                     </div>
                     <div class="flex gap-2">
                         ${a.aprobado ? "" : `<button type="button" data-aprobar="${esc(a.id)}" class="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg py-1 px-3">Sí, es mi PC</button>`}
-                        <button type="button" data-quitar="${esc(a.id)}" data-nombre="${esc(a.nombre)}" class="text-xs text-slate-500 hover:text-red-600 border border-gray-200 rounded-lg py-1 px-3">${a.aprobado ? "Desconectar" : "No fui yo: desconectar"}</button>
+                        ${revision ? "" : `<button type="button" data-quitar="${esc(a.id)}" data-nombre="${esc(a.nombre)}" class="text-xs text-slate-500 hover:text-red-600 border border-gray-200 rounded-lg py-1 px-3">${a.aprobado ? "Desconectar" : "No fui yo: desconectar"}</button>`}
                     </div>
                 </div>
                 ${a.aprobado ? "" : '<p class="text-xs text-amber-800 mt-1">No recibe solicitudes hasta que la apruebes. Si no la reconoces, desconéctala.</p>'}
-                ${ajustesPc(a)}
+                ${revision ? '<p class="text-xs text-slate-500 mt-2">Cuenta de revisión: para pausarla o desconectarla usa el menú del ícono de Fiscontable Agente en esa PC.</p>' : ajustesPc(a)}
             </li>`).join("") + "</ul>";
     } catch (e) { lista.textContent = e.message; }
 }

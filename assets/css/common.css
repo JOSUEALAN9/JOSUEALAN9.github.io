@@ -2361,9 +2361,18 @@ button.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-conecta-oferta__cuerpo p { margin: 4px 0 0; font-size: var(--t-14); color: rgb(var(--g-600)); }
 .fc-conecta-oferta__pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .fc-conecta-oferta[hidden] { display: none; }
-@media (max-width: 620px) { .fc-conecta-oferta { left: 12px; right: 12px; bottom: 12px; width: auto; } }
+@media (max-width: 620px) { .fc-conecta-oferta { left: 12px; right: 12px; width: auto; } }
+/* No tapa lo que ya flota abajo: los letreros (SAT sin responder, mantenimiento; --letreros-hueco es su alto) ni, en el celular,
+   el botón «Informar un error» (42 px a 14 px del fondo; con letreros, estos van a 72 px del fondo) */
+.fc-conecta-oferta { bottom: calc(24px + var(--letreros-hueco, 0px)); }
+@media (max-width: 1023px) {
+    .fc-conecta-oferta { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+    html.fc-con-letrero-encima .fc-conecta-oferta { bottom: calc(80px + var(--letreros-hueco, 0px)); }
+}
 .fc-ayuda-modal__extra { margin: 14px 0 0; font-size: var(--t-13); color: rgb(var(--g-600)); }
 .fc-ayuda-modal__extra .fc-enlace-chico { margin: 0; font-size: inherit; color: rgb(var(--ac-700)); }
+/* dentro de otra página (Configuración incrusta módulos) no hay barra ni menú de la cuenta: el recorrido no se ofrece ahí */
+html.fc-incrustado .fc-ayuda-modal__extra { display: none; }
 .fc-avatar--foto { padding: 0; overflow: hidden; }
 .fc-avatar--foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* Tu foto en el menú de la cuenta (23-nov-2026): solo si tienes foto; al picarla se abre en grande (visor de abajo) */
