@@ -248,6 +248,23 @@ document.getElementById("lista").addEventListener("click", async (ev) => {
     catch (e) { alerta("error", e.message); }
 });
 
+// 11-dic-2026 («Conecta tu PC»): lo que el servidor niega no se ofrece. Sin código para esta persona (venció, solo consulta,
+// «Ver como»), «Pedir código» no sale y se dice por qué; la cuenta de revisión de Microsoft Store usa su código de revisión.
+Fiscontable.perfil().then(p => {
+    if (!p || p._error) return;
+    const boton = document.getElementById("btn-codigo"), nota = document.getElementById("ag-codigo-nota");
+    if (Fiscontable.esRevision()) {
+        boton.hidden = true;
+        document.getElementById("ag-codigo-texto").textContent = "Usa el código de revisión de las notas para certificación.";
+        nota.textContent = "Cuenta de revisión: no hace falta pedir otro código aquí.";
+        nota.hidden = false;
+    } else if (!Fiscontable.puedeConectarPc()) {
+        boton.hidden = true;
+        nota.textContent = Fiscontable.motivoSinCodigo();
+        nota.hidden = false;
+    }
+});
+
 document.getElementById("btn-actualizar").addEventListener("click", () => cargar(true));
 document.getElementById("btn-instalador").addEventListener("click", (ev) => bajarInstalador(ev.currentTarget));
 cargar(true);
