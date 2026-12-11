@@ -6163,7 +6163,7 @@
 
     /* ------------------------------------------------- «Conecta tu PC» (11-dic-2026)
        El dueño: «en la web, la primera vez de alguien va a tener un tutorial de qué hace, qué presionar, etc., hasta conectar la
-       PC del agente». La primera vez (después de la bienvenida y de lo demás que se abre al entrar) sale una tarjeta: «¿Conectamos
+       PC del agente». La primera vez, en Inicio (después de la bienvenida y de lo demás que se abre al entrar), sale una tarjeta: «¿Conectamos
        tu PC…?» con «Empezar» y «Ahora no»; la cuenta de revisión de Microsoft Store empieza sola. Lo que la persona contestó se
        recuerda en este navegador por persona (fc-conecta-pc:<persona>; el servidor no tiene dónde guardarlo: /api/preferencias es
        una lista cerrada) y ya no se vuelve a ofrecer. Se repite desde el menú de tu cuenta, el «?» (Cómo se usa) y Conectar esta PC.
@@ -6273,14 +6273,16 @@
         return true;
     }
 
+    var vigiaOferta = null;
     function quitarOfertaConecta() {
         var c = document.getElementById("fc-conecta-oferta");
         if (c) { c.remove(); document.removeEventListener("keydown", teclaOferta, true); }
+        clearInterval(vigiaOferta); vigiaOferta = null;
     }
     function teclaOferta(e) {
-        if (e.key !== "Escape" || document.querySelector(".fc-tour, dialog[open]")) return;
         var c = document.getElementById("fc-conecta-oferta");
-        if (c) { e.stopPropagation(); c.querySelector('[data-co="no"]').click(); }
+        if (e.key !== "Escape" || !c || c.hidden) return;              // escondida, Esc es de la ventana de encima
+        e.stopPropagation(); c.querySelector('[data-co="no"]').click();
     }
     function ofrecerConecta(p) {
         if (document.getElementById("fc-conecta-oferta")) return;
@@ -6300,14 +6302,25 @@
         document.body.appendChild(c);
         document.addEventListener("keydown", teclaOferta, true);
         c.querySelector('[data-co="si"]').focus({ preventScroll: true });
+        // Si después se abre una ventana o un menú, la tarjeta se esconde mientras siga abierto (se suelta en quitarOfertaConecta)
+        clearInterval(vigiaOferta);
+        vigiaOferta = setInterval(function () {
+            if (!c.isConnected) { clearInterval(vigiaOferta); vigiaOferta = null; return; }
+            c.hidden = !sinNadaEncima();
+        }, 400);
     }
 
-    // Que no se encime: espera a que no haya ventanas abiertas (Términos, bienvenida, PIN, invitación), ni otro recorrido
-    // (el de bienvenida de Inicio sale a los 1.5 s), ni la pantalla bloqueada, ni el «?» abierto
+    // Que no se encime: espera a que no haya ventanas abiertas (Términos, bienvenida, PIN, invitación, las de los módulos), ni
+    // otro recorrido (el de bienvenida de Inicio sale a los 1.5 s), ni la pantalla bloqueada, ni el «?», ni un menú abierto.
+    // La tarjeta ya puesta se esconde mientras haya una abierta (no tapa el botón de una ventana que se abrió después)
     function sinNadaEncima() {
         if (document.querySelector("dialog[open], .fc-tour, .modal-active")) return false;
-        var bl = document.getElementById("fc-bloqueo-pantalla"), ay = document.getElementById("fc-ayuda-modal");
-        return !(bl && !bl.hidden && bl.getClientRects().length) && !(ay && !ay.hidden);
+        var ay = document.getElementById("fc-ayuda-modal");
+        if (ay && !ay.hidden) return false;
+        return !Array.prototype.some.call(document.querySelectorAll('[role="dialog"]:not([hidden]), [aria-modal="true"]:not([hidden]), [role="menu"]:not([hidden]), ' +
+            '.xml-modal:not([hidden]), .xml-panel:not([hidden]), [id^="modal-"]:not(.hidden):not(dialog)'), function (el) {
+            return !el.closest("#fc-conecta-oferta") && visible(el);
+        });
     }
     var conectaEsperando = false;
     function programarConectaPc(p) {
@@ -6317,6 +6330,8 @@
         if (conectaEsperando || tourActivo || conectaRespondido(p)) return;
         var rev = esRevision(p);
         if (!rev && (!p.perfil_completo || !puedeConectarPc(p) || (p.legales && p.legales.pendiente))) return;
+        // La tarjeta sale en Inicio (a donde se llega al entrar), no encima del trabajo de un módulo; la cuenta de revisión, donde caiga
+        if (!rev && !/^\/inicio(\/|$)/.test(location.pathname)) return;
         conectaEsperando = true;
         setTimeout(function esperar() {
             if (!sinNadaEncima()) { setTimeout(esperar, 800); return; }

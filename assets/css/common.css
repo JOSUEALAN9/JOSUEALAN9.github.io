@@ -2360,6 +2360,7 @@ button.fc-av-urg:hover { background: rgb(var(--g-0)); }
 .fc-conecta-oferta__cuerpo b { display: block; font-size: var(--t-16); color: rgb(var(--g-900)); line-height: 1.35; }
 .fc-conecta-oferta__cuerpo p { margin: 4px 0 0; font-size: var(--t-14); color: rgb(var(--g-600)); }
 .fc-conecta-oferta__pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.fc-conecta-oferta[hidden] { display: none; }
 @media (max-width: 620px) { .fc-conecta-oferta { left: 12px; right: 12px; bottom: 12px; width: auto; } }
 .fc-ayuda-modal__extra { margin: 14px 0 0; font-size: var(--t-13); color: rgb(var(--g-600)); }
 .fc-ayuda-modal__extra .fc-enlace-chico { margin: 0; font-size: inherit; color: rgb(var(--ac-700)); }
