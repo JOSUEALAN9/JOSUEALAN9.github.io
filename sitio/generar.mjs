@@ -324,7 +324,9 @@ ${pie(t, { ancla: "si" })}
 
 // ------------------------------------------------------------------ páginas de texto (privacidad, términos, cookies, ayuda)
 const LEGALES = [
-    { clave: "privacidad", es: ["/privacidad/", "Aviso de privacidad"], en: ["/en/privacy/", "Privacy notice"] },
+    // El aviso en inglés vive en /privacy/ (la dirección que se da en Microsoft Store) y se deja una copia en /en/privacy/,
+    // la de antes, para que no se rompan enlaces viejos; las dos dicen que la canónica es /privacy/.
+    { clave: "privacidad", es: ["/privacidad/", "Aviso de privacidad"], en: ["/privacy/", "Privacy notice"], copia: { en: "/en/privacy/" } },
     { clave: "terminos", es: ["/terminos/", "Términos y condiciones"], en: ["/en/terms/", "Terms and conditions"] },
     { clave: "cookies", es: ["/cookies/", "Cookies"], en: ["/en/cookies/", "Cookies"] },
     { clave: "soporte", es: ["/soporte/", "Ayuda y soporte"], en: ["/en/support/", "Help and support"] }
@@ -367,7 +369,11 @@ const hechas = [];
 for (const idioma of ["es", "en"]) {
     const t = T[idioma];
     hechas.push(escribir(t.ruta, portada(t)));
-    for (const l of LEGALES) hechas.push(escribir(l[idioma][0], paginaTexto(t, l)));
+    for (const l of LEGALES) {
+        const html = paginaTexto(t, l);
+        hechas.push(escribir(l[idioma][0], html));
+        if (l.copia && l.copia[idioma]) escribir(l.copia[idioma], html);   // fuera del mapa del sitio: no es la canónica
+    }
 }
 // Página «no encontrada» (Cloudflare y GitHub Pages sirven /404.html)
 writeFileSync(join(RAIZ, "404.html"), cabeza(T.es, { titulo: "No encontramos esa página | Fiscontable", descripcion: "La página que buscas no existe o cambió de lugar.", canonica: "/", alterna: "/en/", indexar: false }) +

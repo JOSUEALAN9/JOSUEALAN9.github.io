@@ -48,7 +48,7 @@ function estadoPc(a) {
 }
 
 function ajustesPc(a) {
-    // De fábrica la PC procesa todo y guarda copia; aquí solo se ajusta el nombre, el horario y el modo sin conexión
+    // De fábrica la PC procesa todo y guarda copia; el modo sin conexión viene apagado. Aquí se ajusta el nombre, el horario y ese modo
     const pausada = a.ajustes.pausa_hasta && new Date(a.ajustes.pausa_hasta) > new Date();
     return `<details class="mt-2 text-xs text-slate-600" data-ajustes="${esc(a.id)}">
         <summary class="cursor-pointer text-slate-500 hover:text-slate-800">Ajustes de esta PC</summary>
@@ -58,7 +58,7 @@ function ajustesPc(a) {
                 a <input type="time" data-campo="hasta" value="${esc(a.ajustes.hasta)}" class="border border-gray-200 rounded px-1">
                 <span class="text-slate-400">(vacío: todo el día)</span></div>
             <label class="flex items-start gap-2"><input type="checkbox" data-campo="boveda" class="mt-0.5" ${a.ajustes.boveda ? "checked" : ""}>
-                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible.</span></label>
+                <span><b class="text-slate-700">Modo sin conexión</b> · constancias y opiniones desde el Agente aunque Fiscontable no esté disponible. Apagado de fábrica: así, la e.firma de cada trámite llega cifrada solo para esta PC, se usa solo en memoria y se descarta al terminar. Al encenderlo, esta PC guarda además las e.firmas, cifradas con tu cuenta de Windows (DPAPI). En un despacho, el miembro necesita el permiso del titular.</span></label>
             <div class="flex flex-wrap gap-2 items-center pt-1">
                 <button type="button" data-guardar="${esc(a.id)}" class="font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-lg py-1.5 px-3" disabled>Sin cambios</button>
                 ${pausada ? `<button type="button" data-pausa="${esc(a.id)}" data-horas="0" class="border border-gray-200 rounded-lg py-1.5 px-3">Reanudar</button>`
@@ -73,6 +73,10 @@ async function cargar(forzar) {
     if (!forzar && ultimo && editando()) return;
     try {
         const d = ultimo = await api("/api/agentes");
+        // 11-dic-2026: la cuenta de revisión de Microsoft Store es de solo lectura: el servidor no le deja desconectar ni ajustar
+        // su PC desde la web (sí desde el ícono del Agente). Lo que el servidor niega no se ofrece: se dice cómo hacerlo.
+        await Fiscontable.perfil().catch(() => null);
+        const revision = Fiscontable.esRevision();
         const modo = document.getElementById("texto-modo");
         modo.className = "text-xs mb-4 text-emerald-700";
         modo.hidden = true;
@@ -90,11 +94,11 @@ async function cargar(forzar) {
                     </div>
                     <div class="flex gap-2">
                         ${a.aprobado ? "" : `<button type="button" data-aprobar="${esc(a.id)}" class="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg py-1 px-3">Sí, es mi PC</button>`}
-                        <button type="button" data-quitar="${esc(a.id)}" data-nombre="${esc(a.nombre)}" class="text-xs text-slate-500 hover:text-red-600 border border-gray-200 rounded-lg py-1 px-3">${a.aprobado ? "Desconectar" : "No fui yo: desconectar"}</button>
+                        ${revision ? "" : `<button type="button" data-quitar="${esc(a.id)}" data-nombre="${esc(a.nombre)}" class="text-xs text-slate-500 hover:text-red-600 border border-gray-200 rounded-lg py-1 px-3">${a.aprobado ? "Desconectar" : "No fui yo: desconectar"}</button>`}
                     </div>
                 </div>
                 ${a.aprobado ? "" : '<p class="text-xs text-amber-800 mt-1">No recibe solicitudes hasta que la apruebes. Si no la reconoces, desconéctala.</p>'}
-                ${ajustesPc(a)}
+                ${revision ? '<p class="text-xs text-slate-500 mt-2">Cuenta de revisión: para pausarla o desconectarla usa el menú del ícono de Fiscontable Agente en esa PC.</p>' : ajustesPc(a)}
             </li>`).join("") + "</ul>";
     } catch (e) { lista.textContent = e.message; }
 }
@@ -142,7 +146,7 @@ async function guardarPc(b) {
         desde: caja.querySelector('[data-campo="desde"]').value, hasta: caja.querySelector('[data-campo="hasta"]').value,
         todos_los_tramites: true, copia_local: true, solo_presente: false,       // lo de fábrica: procesa todo y guarda copia
     };
-    // El modo sin conexión viene de fábrica según la licencia: solo se manda si la persona lo cambió
+    // El modo sin conexión viene apagado (9-dic-2026); la licencia dice si se puede encender. Solo se manda si la persona lo cambió
     if (casilla.checked !== casilla.defaultChecked) datos.boveda = casilla.checked;
     b.disabled = true; b.textContent = "Guardando…";
     try {
@@ -246,6 +250,23 @@ document.getElementById("lista").addEventListener("click", async (ev) => {
     if (!(await Fiscontable.preguntar(`¿Desconectar "${b.dataset.nombre}"? Dejará de procesar tus solicitudes hasta que la vuelvas a conectar.`))) return;
     try { await api(`/api/agentes/${b.dataset.quitar}`, { method: "DELETE" }); alerta("ok", "Listo: esa PC quedó desconectada."); cargar(true); }
     catch (e) { alerta("error", e.message); }
+});
+
+// 11-dic-2026 («Conecta tu PC»): lo que el servidor niega no se ofrece. Sin código para esta persona (venció, solo consulta,
+// «Ver como»), «Pedir código» no sale y se dice por qué; la cuenta de revisión de Microsoft Store usa su código de revisión.
+Fiscontable.perfil().then(p => {
+    if (!p || p._error) return;
+    const boton = document.getElementById("btn-codigo"), nota = document.getElementById("ag-codigo-nota");
+    if (Fiscontable.esRevision()) {
+        boton.hidden = true;
+        document.getElementById("ag-codigo-texto").textContent = "Usa el código de revisión de las notas para certificación.";
+        nota.textContent = "Cuenta de revisión: no hace falta pedir otro código aquí.";
+        nota.hidden = false;
+    } else if (!Fiscontable.puedeConectarPc()) {
+        boton.hidden = true;
+        nota.textContent = Fiscontable.motivoSinCodigo();
+        nota.hidden = false;
+    }
 });
 
 document.getElementById("btn-actualizar").addEventListener("click", () => cargar(true));

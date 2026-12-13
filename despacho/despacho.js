@@ -130,7 +130,9 @@
         partes.push(m.modulos === null ? "todos los módulos" : m.modulos.length + (m.modulos.length === 1 ? " módulo" : " módulos"));
         if (m.agregar_propio) partes.push("registra empresas");
         if (m.solo_lectura) partes.push("solo consulta");
-        if (m.sin_conexion) partes.push("su PC trabaja sin conexión");
+        if (m.sin_conexion) partes.push("puede usar el modo sin conexión");
+        if (m.presentar_diot) partes.push("presenta la DIOT en ceros");          // 9-dic-2026 (pase 51)
+        if (m.crear_envios) partes.push("crea envíos por correo");
         return partes.join(" · ");
     }
 
@@ -509,6 +511,10 @@
         $("dp-personal").checked = !!m.personal;
         $("dp-lectura").checked = !!m.solo_lectura;
         $("dp-sin-conexion").checked = !!m.sin_conexion;
+        // 9-dic-2026 (pase 51): apagados de fábrica. Del titular llegan prendidos (puede todo); si se le cambia el papel, arrancan
+        // apagados (revisión de Fable: un titular que pasa a miembro no se queda con los dos)
+        $("dp-diot").checked = m.papel !== "titular" && !!m.presentar_diot;
+        $("dp-envios").checked = m.papel !== "titular" && !!m.crear_envios;
         $("dp-suspender").checked = m.estado === "suspendido";
         $("dp-modal-error").hidden = true;
         pintarMiEspacio();
@@ -526,6 +532,7 @@
         document.querySelector('#dp-modal [data-pest="modulos"]').hidden = titular;
         if (titular && document.querySelector('#dp-modal [data-pest="modulos"]').getAttribute("aria-selected") === "true") mostrarPestana("despacho");
         $("dp-agregar").closest("label").hidden = $("dp-lectura").closest("label").hidden = $("dp-sin-conexion").closest("label").hidden = titular;
+        $("dp-campo-diot").hidden = $("dp-campo-envios").hidden = titular;          // el titular ya puede las dos
         $("dp-empresas-caja").hidden = document.querySelector('input[name="dp-emp"]:checked').value !== "algunas";
         $("dp-modulos").hidden = document.querySelector('input[name="dp-mod"]:checked').value !== "algunos";
     }
@@ -544,6 +551,8 @@
             cuerpo.agregar = $("dp-agregar").checked;
             cuerpo.solo_lectura = $("dp-lectura").checked;
             cuerpo.sin_conexion = $("dp-sin-conexion").checked;
+            cuerpo.presentar_diot = $("dp-diot").checked;
+            cuerpo.crear_envios = $("dp-envios").checked;
         }
         if (!$("dp-mi-tope-caja").hidden) {               // Mi espacio: tope por persona (vacío = el de fábrica del despacho)
             var tope = $("dp-tope").value.trim(), maximo = parseInt($("dp-tope").max, 10);

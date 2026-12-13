@@ -1842,6 +1842,20 @@
             if (!vistos[x.receptor_rfc] && x.receptor_rfc !== "XAXX010101000") { vistos[x.receptor_rfc] = 1; opciones.push('<option value="' + esc(x.receptor_rfc + " · " + x.receptor_nombre) + '"></option>'); }
         });
         $("lista-receptores").innerHTML = opciones.join("");
+        refrescarSelector();
+    }
+
+    /* 9-dic-2026 (revisión de Fable del pase 51): si «Elegir receptor» se abrió antes de que llegaran los receptores, la lista se
+       quedaba con el alto de «Todavía no hay receptores guardados.»; al llegar se pinta otra vez y se mide sin la búsqueda (lo
+       escrito se respeta) */
+    function refrescarSelector() {
+        if ($("sel-cliente-panel").hidden) return;
+        var b = $("r-buscar"), escrito = b.value;
+        b.value = "";
+        fijarAlto($("sel-cliente-lista"), false);
+        pintarSelector();
+        fijarAlto($("sel-cliente-lista"));
+        if (escrito) { b.value = escrito; pintarSelector(); }
     }
 
     function ponerReceptor(r, guardado) {
@@ -1868,10 +1882,20 @@
         return lista;
     }
 
+    /* 9-dic-2026 (pase 51, el dueño: «una ventana abierta NUNCA cambia de tamaño mientras se usa»): la lista de un selector con
+       buscador se queda con el alto con el que abrió (el de su contenido, hasta su tope de 300 px); al buscar no se encoge y «Nadie
+       coincide» sale en ese mismo espacio. Con «alto» = false la suelta (al cerrar). */
+    function fijarAlto(lista, alto) {
+        if (!lista) return;
+        lista.style.height = "";
+        if (alto !== false && lista.getClientRects().length) lista.style.height = getComputedStyle(lista).height;
+    }
+
     function abrirSelector(abrir) {
         var panel = $("sel-cliente-panel");
         panel.hidden = !abrir;
-        if (abrir) { $("r-buscar").value = ""; pintarSelector(); setTimeout(function () { $("r-buscar").focus(); }, 30); }
+        fijarAlto($("sel-cliente-lista"), false);
+        if (abrir) { $("r-buscar").value = ""; pintarSelector(); fijarAlto($("sel-cliente-lista")); setTimeout(function () { $("r-buscar").focus(); }, 30); }
     }
 
     function pintarSelector() {
@@ -1990,6 +2014,7 @@
         $("lista-facturas").innerHTML = F.emitidas.filter(function (x) { return x.tipo !== "P" && x.estado !== "cancelado"; })
             .map(function (x) { return '<option value="' + esc(x.uuid) + '">' + esc((x.serie ? x.serie + "-" : "") + x.folio + " · " + x.receptor_nombre + " · " + dinero(x.total)) + "</option>"; }).join("");
         pintarEmitidas();
+        refrescarSelector();
     }
 
     function pintarEmitidas() {
@@ -3620,7 +3645,8 @@
             var sel = b.closest(".fa-xm-sel"), panel = sel.querySelector(".fa-selector__panel"), abrir = panel.hidden;
             $("xm-preguntas").querySelectorAll(".fa-xm-sel .fa-selector__panel").forEach(function (x) { x.hidden = true; });
             panel.hidden = !abrir;
-            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
+            fijarAlto(sel.querySelector("[data-xm-lista]"), false);
+            if (abrir) { sel.querySelector("[data-xm-buscar]").value = ""; listaXm(sel); fijarAlto(sel.querySelector("[data-xm-lista]")); setTimeout(function () { sel.querySelector("[data-xm-buscar]").focus(); }, 30); }
             return;
         }
         if ((b = t.closest("[data-xm-elegir]"))) {

@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612082230">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612082230">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612082230">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612131723">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612131723">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612131723">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612082230"></script>
-<script src="/assets/js/barra.js?v=202612082230"></script>
+<script src="/assets/js/nucleo.js?v=202612131723"></script>
+<script src="/assets/js/barra.js?v=202612131723"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -707,7 +707,7 @@
 </dialog>
 
 <!-- Importar productos de XML -->
-<dialog id="dlg-importar" class="fa-dialogo fa-dialogo--grande">
+<dialog id="dlg-importar" class="fa-dialogo fa-dialogo--grande fa-dialogo--fija">
     <div class="fa-dialogo__cuerpo">
         <h2 id="im-titulo">Productos encontrados</h2>
         <p class="fa-nota" id="im-resumen"></p>
@@ -842,7 +842,7 @@
 </dialog>
 
 <!-- Copiar otra factura -->
-<dialog id="dlg-copiar" class="fa-dialogo fa-dialogo--ancho">
+<dialog id="dlg-copiar" class="fa-dialogo fa-dialogo--ancho fa-dialogo--fija">
     <div class="fa-dialogo__cuerpo">
         <h2>Copiar otra factura</h2>
         <p class="fa-nota">Se copian el receptor, el pago y los conceptos para timbrar una nueva igual. Puede ser una emitida aquí o cualquier CFDI de Administración de XML de esta empresa (emitido o recibido).</p>
@@ -857,7 +857,7 @@
 </dialog>
 
 <!-- Mis timbres -->
-<dialog id="dlg-timbres" class="fa-dialogo fa-dialogo--ancho">
+<dialog id="dlg-timbres" class="fa-dialogo fa-dialogo--ancho fa-dialogo--fija" style="--fa-alto:600px">
     <div class="fa-dialogo__cuerpo">
         <h2>Mis timbres</h2>
         <div id="timbres-cuerpo"><p class="fa-nota">Cargando…</p></div>
@@ -868,11 +868,11 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202612082230"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612082230"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202612082230"></script>
-<script src="/assets/js/comun/compartir.js?v=202612082230"></script>
-<script src="/assets/js/comun/buscar-empresas.js?v=202612082230"></script>
-<script src="/herramientas/facturar/facturar.js?v=202612082230"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612131723"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612131723"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612131723"></script>
+<script src="/assets/js/comun/compartir.js?v=202612131723"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612131723"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612131723"></script>
 </body>
 </html>

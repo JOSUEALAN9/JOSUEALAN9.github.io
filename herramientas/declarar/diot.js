@@ -3,7 +3,8 @@
  * de Declaraciones a Declarar (/herramientas/declarar/); mismo flujo, mismo permiso y mismo backend (/api/declaraciones/diot/*).
  * La ventana: revisar (lo que bloquea y lo que avisa, con las facturas con IVA pagadas en el mes y «Presentar en ceros de todos
  * modos») → confirmar (tabla + «Revisé la vista previa» + PIN) → avance del robot (una por una, en el servidor). Solo la ve
- * quien puede presentar (titular y administrador).
+ * quien puede presentar (titular, administrador o, desde el 9-dic-2026, quien tenga el permiso en Mi despacho › Equipo; lo dice
+ * el servidor en «permitido»).
  * 3-dic-2026 (pase 48 R): con las recibidas del mes sin revisar completas contra la lista del SAT, la empresa no se puede y trae
  * «Descargar el mes» (la acción de Descarga masiva), «Descargando…» y, al terminar, «Volver a revisar».
  * 4-dic-2026 (pase 48 U, el dueño: «de todos modos, siempre»): eso ya no bloquea: es un aviso más (con «Presentar en ceros de

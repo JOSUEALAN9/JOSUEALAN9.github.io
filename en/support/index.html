@@ -18,12 +18,12 @@
     <meta property="og:image" content="https://fiscontable.app/assets/marca/compartir.png">
     <meta property="og:locale" content="en_US">
     <meta name="twitter:card" content="summary_large_image">
-    <link rel="icon" href="/assets/marca/favicon.svg?v=202612082230" type="image/svg+xml">
-    <link rel="alternate icon" href="/assets/marca/favicon.ico?v=202612082230">
-    <link rel="apple-touch-icon" href="/assets/marca/apple-touch-icon.png?v=202612082230">
+    <link rel="icon" href="/assets/marca/favicon.svg?v=202612131723" type="image/svg+xml">
+    <link rel="alternate icon" href="/assets/marca/favicon.ico?v=202612131723">
+    <link rel="apple-touch-icon" href="/assets/marca/apple-touch-icon.png?v=202612131723">
     <link rel="preload" href="/assets/fuentes/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/assets/css/marca.css?v=202612082230">
-    <link rel="stylesheet" href="/assets/css/sitio.css?v=202612082230">
+    <link rel="stylesheet" href="/assets/css/marca.css?v=202612131723">
+    <link rel="stylesheet" href="/assets/css/sitio.css?v=202612131723">
 </head>
 <body class="st st--texto">
 <a class="st-saltar" href="#contenido">Skip to content</a>
@@ -63,7 +63,9 @@
         <h2 id="agente">Fiscontable Agent</h2>
         <p>While the Agent is running, your account's requests (tax status certificate, 32-D compliance opinion,
            returns, tax mailbox review and invoices from the SAT portal) run <b>from your PC</b>, with your internet connection
-           and your browser, and the result appears on the web as usual. It also keeps a copy in <code>Documents\Fiscontable</code>.</p>
+           (it does not use or automate a browser for these procedures), and the result appears on the web as usual. It also keeps a copy in <code>Documents\Fiscontable</code>.</p>
+        <p>To upload XML files from your PC, drop them (loose or in a ZIP) in <code>Documents\Fiscontable\Subir</code>: the Agent checks it
+           every 20 seconds, uploads them to your account and removes them from that folder.</p>
         <p>You need a Fiscontable account and 64-bit Windows 10 or 11. If your PC is off, procedures run on the server as usual.</p>
         
         <h2 id="instalar">Install and connect it</h2>
@@ -84,7 +86,7 @@
         
         <h2 id="preguntas">Agent FAQ</h2>
         <details><summary>Is it safe? What can the Agent see?</summary>
-            <p>Your PC calls the server; nobody connects into your PC and no port is opened. The e.firma arrives encrypted for your PC only, for each procedure, and is deleted when it ends unless you use offline mode. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/en/privacy/#agente">Privacy notice</a>.</p></details>
+            <p>Your PC calls the server; nobody connects into your PC and no port to the internet is opened. The e.firma arrives encrypted for your PC only, for each procedure, is used only in memory (never written to a file) and is deleted when it ends. It is kept on your PC, encrypted with your Windows account (DPAPI), only if you turn on <b>offline mode</b> (it is off by default) under Conectar esta PC → Ajustes de esta PC; in a firm, a member needs the firm owner's permission. It only reads the tax mailbox: it never opens a pending notification. More detail in the <a href="/privacy/#agente">Privacy notice</a>.</p></details>
         <details><summary>Windows or my company's antivirus shows a warning</summary>
             <p>With the web installer, Windows may show "Unknown publisher": it is a warning, not an error. The Agent only connects to <code>api.fiscontable.app</code> over HTTPS and to the SAT portals.</p></details>
         <details><summary>Where do documents end up?</summary>
@@ -95,7 +97,7 @@
             <p>Icon menu → <b>Desconectar esta PC</b>, or from the web under Conectar esta PC. To remove it: Settings → Apps → Fiscontable Agente → Uninstall. Your copies in Documents are not deleted.</p></details>
         
         <h2 id="contacto">Contact</h2>
-        <p>Contact us <span data-contacto></span> or call <span data-telefono></span>. We are available Monday to Friday
+        <p>Contact us <span data-contacto="soporte"></span> or call <span data-telefono></span>. We are available Monday to Friday
            from 9:00 to 15:00 Cancún time, except holidays. Inside Fiscontable you can also use <b>Informar un error</b> (report a problem) in the
            menu with your name. Support is provided in Spanish; we can also answer in English.</p>
         <p>For plans and licenses: <a href="mailto:ventas@fiscontable.app">ventas@fiscontable.app</a>.</p>
@@ -104,7 +106,7 @@
 <footer class="st-pie">
     <div class="st-contenedor st-pie__dentro">
         <div class="st-pie__marca">
-            <a href="/en/" class="st-pie__logo"><img src="/assets/marca/fiscontable-logo-app-oscuro.svg?v=202612082230" alt="Fiscontable" width="128" height="34"></a>
+            <a href="/en/" class="st-pie__logo"><img src="/assets/marca/fiscontable-logo-app-oscuro.svg?v=202612131723" alt="Fiscontable" width="128" height="34"></a>
             <p>Every client's SAT paperwork, in order.</p>
         </div>
         <nav aria-label="Product"><b>Product</b>
@@ -112,14 +114,14 @@
         <nav aria-label="Account"><b>Account</b>
             <a href="/login">Sign in</a><a href="/en/#registro">Request a demo</a><a href="/login#licencia">Activate a license</a><a href="/en/support/">Help and support</a></nav>
         <nav aria-label="Legal"><b>Legal</b>
-            <a href="/en/privacy/">Privacy notice</a><a href="/en/terms/">Terms and conditions</a><a href="/en/cookies/">Cookies</a></nav>
+            <a href="/privacy/">Privacy notice</a><a href="/en/terms/">Terms and conditions</a><a href="/en/cookies/">Cookies</a></nav>
     </div>
     <div class="st-contenedor"><div class="st-pie__base">
         <span>© 2026 Fiscontable. Made in Mexico.</span>
         <a class="st-pie__idioma" href="/soporte/" hreflang="es" lang="es">Español</a>
     </div></div>
 </footer>
-<script src="/assets/js/contacto-publico.js?v=202612082230"></script>
-<script src="/assets/js/sitio.js?v=202612082230"></script>
+<script src="/assets/js/contacto-publico.js?v=202612131723"></script>
+<script src="/assets/js/sitio.js?v=202612131723"></script>
 </body>
 </html>
