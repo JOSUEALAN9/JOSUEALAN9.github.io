@@ -43,7 +43,7 @@
     }
 
     function aviso(texto, tipo) {
-        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, tipo === "ok" ? true : tipo ? false : undefined)) return; 
+        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, tipo === "ok" ? true : tipo ? false : undefined, true)) return; 
         var a = $("aviso");
         a.textContent = texto || "";
         a.className = "fa-aviso" + (tipo ? " fa-aviso--" + tipo : "");

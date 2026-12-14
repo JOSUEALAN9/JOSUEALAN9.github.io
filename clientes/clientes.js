@@ -1240,8 +1240,8 @@ function pintarResumenFicha(cliente) {
             : chip(cliente.efirma_guardada, "e.firma", "Falta su e.firma", 'data-ir-ficha="accesos" data-enfocar="efirma"')) +
         chip(cliente.ciec_guardada, "Contraseña SAT", "Sin contraseña SAT", 'data-ir-ficha="accesos" data-enfocar="ciec"') +
         chip(!!(cliente.domicilio && cliente.domicilio.calle), "Domicilio fiscal", "Falta domicilio fiscal", 'data-ir-ficha="general"') +
-        chip(tieneDoc(cliente, "csf"), "Constancia del mes", "Sin constancia del mes", `onclick="location.href='/herramientas/constancias/?rfc=${r}'"`) +
-        chip(tieneDoc(cliente, "opinion"), "Opinión del mes", "Sin opinión del mes", `onclick="location.href='/herramientas/opinion/?rfc=${r}'"`);
+        chip(tieneDoc(cliente, "csf"), "Constancia del mes", "Sin constancia del mes", `data-ir-pagina="/herramientas/constancias/?rfc=${r}"`) +
+        chip(tieneDoc(cliente, "opinion"), "Opinión del mes", "Sin opinión del mes", `data-ir-pagina="/herramientas/opinion/?rfc=${r}"`);
     document.getElementById("ficha-aviso-accesos").hidden = !!cliente.efirma_guardada || !puedeGuardarEfirma;
 }
 
@@ -1497,6 +1497,10 @@ document.addEventListener("click", (e) => {
     // Solo las pestañas de la ficha (las filas y tarjetas de clientes también llevan data-ficha, con su RFC)
     const t = e.target.closest(".ficha-tabs [data-ficha]");
     if (t) { ponerFicha(t.dataset.ficha); return; }
+    // 14-dic-2026 (auditoría de seguridad): estos dos botones llevaban el código en el propio botón (onclick); así la web no
+    // puede prohibir el código en línea en su política de contenido. Ahora llevan a dónde van y aquí se atiende el clic.
+    const pagina = e.target.closest("[data-ir-pagina]");
+    if (pagina) { location.href = pagina.dataset.irPagina; return; }
     const ir = e.target.closest("[data-ir-ficha]");
     if (ir) { ponerFicha(ir.dataset.irFicha); if (ir.dataset.enfocar) enfocarAcceso(ir.dataset.enfocar); return; }
     if (e.target.closest("#btn-reemplazar-efirma")) {
@@ -2445,6 +2449,15 @@ async function entregarEmpresa(rfc) {
     if (hecho) { mostrarAlerta("success", `Listo: ${c.alias || rfc} se entrega cuando la otra persona la acepte.`); pintarTraspasos(); }
 }
 
+// «¿Dónde las recibes?» de la ventana de recibir empresas: al cambiar de cuenta, el renglón de abajo dice dónde quedarán
+// (14-dic-2026, auditoría de seguridad: antes iba como código en el propio selector, onchange)
+document.addEventListener("change", (e) => {
+    const sel = e.target;
+    if (!sel || sel.id !== "ent-cuenta" || sel.tagName !== "SELECT") return;
+    const dlg = sel.closest("dialog"), quedan = dlg && dlg.querySelector("#ent-quedan"), op = sel.selectedOptions[0];
+    if (quedan && op) quedan.innerHTML = op.dataset.quedan || "";
+});
+
 async function aceptarEntrega(id) {
     const d = (document.getElementById("cli-traspasos")._entregas) || await apiJson("/api/empresas/entregas");
     const x = (d.recibidas || []).find(e => e.id === id);
@@ -2459,8 +2472,7 @@ async function aceptarEntrega(id) {
     }, { titulo: "Recibir " + x.empresas.length + " empresa(s) de " + x.quien, boton: "Recibir",
          resumen: Fiscontable.resumenPresentacion({ aviso: "Pasan con todo su historial:", filas: x.nombres.map(n => ({ nombre: n.nombre, detalle: n.rfc })),
                                                     pie: "Nada se mueve hasta que escribas tu PIN. Puede tardar unos minutos: pasa todo su historial." }) +
-            (cuentas.length > 1 ? '<label class="ui-campo"><span class="ui-etiqueta">¿Dónde las recibes?</span><select class="ui-input" id="ent-cuenta" ' +
-                'onchange="this.closest(\'dialog\').querySelector(\'#ent-quedan\').innerHTML=this.selectedOptions[0].dataset.quedan">' +
+            (cuentas.length > 1 ? '<label class="ui-campo"><span class="ui-etiqueta">¿Dónde las recibes?</span><select class="ui-input" id="ent-cuenta">' +
                 cuentas.map((c, i) => `<option value="${esc(c.cuenta)}"${i ? "" : " selected"} data-quedan="${esc(quedan(c))}">${esc(c.nombre)}</option>`).join("") + "</select></label>"
                 : `<input type="hidden" id="ent-cuenta" value="${esc(cuentas[0].cuenta)}">`) +
             `<p class="fc-identidad__aviso cli-ent-quedan" id="ent-quedan">${quedan(cuentas[0])}</p>` });

@@ -6619,8 +6619,15 @@
         esDeBien: esDeBien,
         // 26-nov-2026: la caja de avisos propia de un módulo: si lo que dice salió bien (bien=true, o sin decir y el texto lo
         // parece), se esconde la caja y sale el aviso verde que se quita solo; si no, la caja sigue como estaba. → true si lo tomó
-        avisoBien: function (caja, html, bien) {
-            var d = document.createElement("div"); d.innerHTML = html || ""; var t = (d.textContent || "").trim();
+        // 14-dic-2026 (auditoría de seguridad): para leer el texto, lo que llegaba se metía como HTML en un elemento suelto
+        // (innerHTML) y un «<img onerror>» dentro del texto SÍ se ejecutaba, aunque el elemento nunca se pintara. Facturar, ISN,
+        // Impuestos estatales y Listas del SAT pasan texto sin escapar (el nombre de un producto o de una empresa, el mensaje
+        // de un error): ahora avisan que es texto (esTexto) y no se interpreta; el HTML de los demás se lee en un documento
+        // aparte que no carga imágenes ni ejecuta nada (DOMParser).
+        avisoBien: function (caja, html, bien, esTexto) {
+            var t = String(html == null ? "" : html);
+            if (!esTexto) { try { t = new DOMParser().parseFromString(t, "text/html").body.textContent || ""; } catch (e) { t = t.replace(/<[^>]*>/g, ""); } }
+            t = t.trim();
             if (!t || bien === false || !(bien === true || esDeBien(t))) return false;
             if (caja) caja.hidden = true;
             listo(t);
