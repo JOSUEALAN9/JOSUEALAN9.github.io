@@ -172,12 +172,20 @@
     // Para captcha.js: ¿este trámite arrancó solo con la guardada? (entonces ofrece «Usar otra contraseña»)
     function fueDirecto(jobId) { return !!(jobId && directos[jobId]); }
 
-    // captcha.js ya detuvo ese intento: la ventana, con el campo para escribir otra
-    function escribirOtra(jobId) {
+    // (revisión del 14-dic) Los trabajos que arrancó el MISMO clic (Declaraciones con la DIOT arranca dos): «Usar otra
+    // contraseña» los detiene todos, para que el segundo no siga con la guardada ni saque su captcha encima de la ventana
+    function hermanos(jobId) {
+        var o = directos[jobId];
+        return o ? Object.keys(directos).filter(function (j) { return directos[j] === o; }) : [];
+    }
+
+    // captcha.js ya intentó detener esos trabajos: la ventana, con el campo para escribir otra (y el aviso si no se pudo)
+    function escribirOtra(jobId, aviso) {
         var o = directos[jobId];
         if (!o) return;
-        delete directos[jobId];
+        hermanos(jobId).forEach(function (j) { delete directos[j]; });
         ventana(Object.assign({}, o, { escribir: true }));
+        if (aviso) error(aviso);
     }
 
     function ventana(o) {
@@ -244,5 +252,5 @@
     }
 
     window.FcConContrasena = { abrir: abrir, cerrar: cerrar, respaldo: respaldo, pedir: pedir, estado: estado, apartar: apartar,
-                               usarGuardada: usarGuardada, fueDirecto: fueDirecto, escribirOtra: escribirOtra };
+                               usarGuardada: usarGuardada, fueDirecto: fueDirecto, hermanos: hermanos, escribirOtra: escribirOtra };
 })();

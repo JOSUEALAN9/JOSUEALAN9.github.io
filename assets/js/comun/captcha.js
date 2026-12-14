@@ -185,9 +185,17 @@
                 // «Detener») y abre la ventana para escribirla
                 otraContrasena: window.FcConContrasena && FcConContrasena.fueDirecto && FcConContrasena.fueDirecto(c.ref) ? async function () {
                     V.enviados[c.id] = 1;
-                    if (c.ref) await pedir("/api/trabajos/" + encodeURIComponent(c.ref) + "/cancelar", { method: "POST" });
-                    document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: c.ref, rfc: c.rfc } }));
-                    FcConContrasena.escribirOtra(c.ref);
+                    // (revisión del 14-dic) se detienen todos los del mismo clic; si alguno no se pudo detener, la ventana
+                    // se abre igual, con el aviso (antes el error se perdía y la persona se quedaba sin nada en pantalla)
+                    var refs = FcConContrasena.hermanos ? FcConContrasena.hermanos(c.ref) : [c.ref], fallo = "";
+                    await Promise.all(refs.map(async function (ref) {
+                        try {
+                            await pedir("/api/trabajos/" + encodeURIComponent(ref) + "/cancelar", { method: "POST" });
+                            delete V.jobs[ref];
+                            document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: ref, rfc: c.rfc } }));
+                        } catch (e) { fallo = "No se pudo detener el intento con la contraseña guardada (" + ((e && e.message) || "sin respuesta") + "). Si vuelve a salir su captcha, usa «Detener el trámite»."; }
+                    }));
+                    FcConContrasena.escribirOtra(c.ref, fallo);
                 } : null,
                 // 3-dic-2026 (pase 48 L): la imagen nueva llega como otro captcha (otro id) en la siguiente vuelta
                 otro: c.otro ? async function () {

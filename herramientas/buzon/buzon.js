@@ -348,12 +348,14 @@
                     return;
                 }
                 clearInterval(reloj);
-                E.ciecJob = null; pintarRevisarUna();
+                // 14-dic-2026 (pase 53): con «Usar otra contraseña» este trámite se cancela y ya corre otro: no se suelta
+                // el botón del nuevo
+                if (E.ciecJob === jobId) { E.ciecJob = null; pintarRevisarUna(); }
                 if (t.estado === "completado") aviso(de + esc(t.progreso || "Listo."), "ok");
                 else if (t.estado !== "cancelado") { E.avisoCiec = true; aviso(de + esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error"); }
                 await cargarPanel();
                 if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
-            } catch (e) { clearInterval(reloj); E.ciecJob = null; pintarRevisarUna(); }
+            } catch (e) { clearInterval(reloj); if (E.ciecJob === jobId) { E.ciecJob = null; pintarRevisarUna(); } }
         }, 3000);
     }
 
