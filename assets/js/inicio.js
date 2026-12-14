@@ -484,10 +484,11 @@
         if (!p || arrancado) { if (!p) { cargando.pasos = cargando.vista = false; descubrir(); } return; }
         arrancado = true;
         recientes();
-        if (/@fiscontable\.invalid$/.test(p.correo || "") || p.viendo_como) descubrir("pasos");
+        // 14-dic-2026: la cuenta de revisión ya no es «.invalid» (es demok31@fiscontable.app): la dice el servidor (es_revision)
+        var revision = p.es_revision === true || /^demok31@fiscontable\.app$/i.test(p.correo || "");
+        if (revision || p.viendo_como) descubrir("pasos");
         // Cuenta de revisión (Microsoft Store): en vez de «Configura tu cuenta», el recorrido «Conecta tu PC», que empieza solo
         // (barra.js, programarConectaPc; 11-dic-2026: antes era un recorrido por la pantalla)
-        var revision = /@fiscontable\.invalid$/.test(p.correo || "");
         if (revision) {
             /* nada aquí: lo hace la barra */
         } else if (!p.viendo_como) {
