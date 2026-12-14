@@ -6185,7 +6185,7 @@
        Honesto: solo resalta lo que esa persona tiene en pantalla; a quien el servidor no le da códigos (venció, solo consulta,
        «Ver como») el paso del código se explica sin resaltar, y a la cuenta de revisión no se le pide un código: ya tiene el suyo. */
     var LLAVE_CONECTA = "fc-conecta-pc:";
-    function esRevision(p) { return !!(p && (p.es_revision === true || /^revision-tienda@fiscontable\.invalid$/i.test(p.correo || ""))); }
+    function esRevision(p) { return !!(p && (p.es_revision === true || /^demok31@fiscontable\.app$/i.test(p.correo || ""))); }
     // ¿El servidor le da un código para conectar una PC? (modulos/agente/router.py, pedir_codigo; «Ver como» tampoco)
     function puedeConectarPc(p) {
         p = p || perfilActual;
