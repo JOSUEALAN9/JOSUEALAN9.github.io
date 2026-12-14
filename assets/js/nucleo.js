@@ -15,7 +15,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "202612132213";
+    var VERSION = "202612140739";
     // www.fiscontable.app → fiscontable.app: una sola dirección (la sesión y las preferencias guardadas son por dirección)
     if (location.hostname === "www.fiscontable.app") {
         location.replace("https://fiscontable.app" + location.pathname + location.search + location.hash);
@@ -442,10 +442,16 @@
         return porFechas ? { anio: null, meses: null, desde: est.desde || null, hasta: est.hasta || null }
             : { anio: est.anio || null, meses: (est.meses || []).join(",") || null, desde: null, hasta: null };
     }
+    // 14-dic-2026 (auditoría de seguridad): lo que llega en la dirección solo cuenta si tiene la forma de un año, un mes o una
+    // fecha. Antes «anio» pasaba tal cual a los cuadros del periodo, que lo pintaban sin escapar: un enlace a esta misma web
+    // con «?anio=<img onerror=…>» ejecutaba código con la sesión de quien lo abría.
     function periodoDeUrl() {
-        var q = new URLSearchParams(location.search);
-        if (q.get("anio")) return { anio: q.get("anio"), meses: (q.get("meses") || "").split(",").filter(function (m) { return /^\d\d$/.test(m); }) };
-        if (q.get("desde") || q.get("hasta")) return { desde: q.get("desde") || "", hasta: q.get("hasta") || "" };
+        var q = new URLSearchParams(location.search), fecha = /^\d{4}-\d\d-\d\d$/;
+        var anio = q.get("anio") || "", desde = q.get("desde") || "", hasta = q.get("hasta") || "";
+        if (/^\d{4}$/.test(anio)) return { anio: anio, meses: (q.get("meses") || "").split(",").filter(function (m) { return /^(0[1-9]|1[0-2])$/.test(m); }) };
+        if (!fecha.test(desde)) desde = "";
+        if (!fecha.test(hasta)) hasta = "";
+        if (desde || hasta) return { desde: desde, hasta: hasta };
         return null;
     }
 

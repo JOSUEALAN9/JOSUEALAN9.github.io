@@ -22,6 +22,13 @@
     var LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     var DOCE = CORTO.map(function (_, i) { return String(i + 1).padStart(2, "0"); });
     function dmy(iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; }
+    // 14-dic-2026 (auditoría de seguridad): el año, los meses y las fechas pueden venir de la dirección de la página. Aquí solo
+    // entra lo que tiene su forma (lo demás es como no haber elegido) y, además, lo que se pinta va escapado.
+    var ES_ANIO = /^\d{4}$/, ES_MES = /^(0[1-9]|1[0-2])$/, ES_FECHA = /^\d{4}-\d\d-\d\d$/;
+    function esc(v) {
+        return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function fechaLimpia(v) { v = String(v || ""); return ES_FECHA.test(v) ? v : ""; }
 
     function crear(cfg) {
         var raiz = cfg.contenedor;
@@ -55,7 +62,7 @@
                     (Object.keys(E.conteos).length ? " · " + n.toLocaleString("es-MX") + " XML" : "");
                 if (general && !(ms.length === 1 && E.anio + "-" + ms[0] === general)) t += " (general: " + CORTO[+general.slice(5, 7) - 1] + " " + general.slice(0, 4) + ")";
             }
-            $("resumen").innerHTML = '<span class="xml-periodo__resumen-et">Periodo</span><b>' + t + '</b><span class="xml-periodo__resumen-acc">' + (plegado ? "Cambiar" : "Ocultar") + "</span>";
+            $("resumen").innerHTML = '<span class="xml-periodo__resumen-et">Periodo</span><b>' + esc(t) + '</b><span class="xml-periodo__resumen-acc">' + (plegado ? "Cambiar" : "Ocultar") + "</span>";
             $("resumen").setAttribute("aria-expanded", String(!plegado));
         }
         function plegar(si, recordar) {
@@ -73,7 +80,7 @@
             var anios = Object.keys(porAnio).sort().reverse();
             $("anios").innerHTML = anios.length ? anios.map(function (a) {
                 return '<button type="button" class="xml-mes xml-mes--todo' + (E.anio === a ? " xml-mes--activo" : "") + (porAnio[a] ? "" : " xml-mes--cero") +
-                    '" data-anio="' + a + '" aria-pressed="' + (E.anio === a) + '">' + a + "<small>" + porAnio[a].toLocaleString("es-MX") + "</small></button>";
+                    '" data-anio="' + esc(a) + '" aria-pressed="' + (E.anio === a) + '">' + esc(a) + "<small>" + porAnio[a].toLocaleString("es-MX") + "</small></button>";
             }).join("") : '<span class="xml-tenue">Todavía no hay XML.</span>';
             if (!E.anio) { $("meses").innerHTML = '<span class="xml-tenue">Elige un año.</span>'; return; }
             var total = DOCE.reduce(function (s, mm) { return s + (E.conteos[E.anio + "-" + mm] || 0); }, 0);
@@ -82,7 +89,7 @@
                 DOCE.map(function (mm, i) {
                     var n = E.conteos[E.anio + "-" + mm] || 0, on = E.meses.has(mm);
                     return '<button type="button" class="xml-mes' + (on ? " xml-mes--activo" : "") + (n ? "" : " xml-mes--cero") +
-                        '" data-mes="' + mm + '" aria-pressed="' + on + '" title="' + LARGO[i] + " " + E.anio + '">' + CORTO[i] + "<small>" + n.toLocaleString("es-MX") + "</small></button>";
+                        '" data-mes="' + mm + '" aria-pressed="' + on + '" title="' + LARGO[i] + " " + esc(E.anio) + '">' + CORTO[i] + "<small>" + n.toLocaleString("es-MX") + "</small></button>";
                 }).join("");
         }
 
@@ -136,10 +143,14 @@
             poner: function (v) {
                 limpiarFechas(); E.anio = ""; E.meses = new Set();
                 pendiente = false; clearTimeout(espera);
-                if (v && (v.desde || v.hasta)) {
-                    E.fechas = { desde: v.desde || "", hasta: v.hasta || "" };
+                var desde = v ? fechaLimpia(v.desde) : "", hasta = v ? fechaLimpia(v.hasta) : "";
+                if (desde || hasta) {
+                    E.fechas = { desde: desde, hasta: hasta };
                     $("desde").value = E.fechas.desde; $("hasta").value = E.fechas.hasta; $("quitar").hidden = false;
-                } else if (v && v.anio) { E.anio = v.anio; E.meses = new Set(v.meses || []); }
+                } else if (v && ES_ANIO.test(String(v.anio || ""))) {
+                    E.anio = String(v.anio);
+                    E.meses = new Set((v.meses || []).map(String).filter(function (m) { return ES_MES.test(m); }));
+                }
                 raiz.classList.toggle("xml-periodo--plegado", hayEleccion() && plegadoGuardado());
                 pintar();
             },
