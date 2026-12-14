@@ -5,7 +5,8 @@
  * fc-enlace-chico y el renglón de error de la ventana del captcha (revisión del 2-dic); solo .fc-ciec-respaldo es nuevo:
  *
  *   FcConContrasena.abrir({ rfc, nombre, que, nota, guardada, enviar(ciec) -> Promise<[job_id]> , alEmpezar(jobs) })
- *       Pide la contraseña (o usa la guardada de la empresa), manda el trámite con enviar() y vigila sus captchas
+ *       Pide la contraseña (o, desde el 14-dic-2026, con la guardada de la empresa arranca SIN esta ventana: directo al
+ *       captcha), manda el trámite con enviar() y vigila sus captchas
  *       (assets/js/comun/captcha.js: la MISMA ventana del captcha). La contraseña escrita no se queda en la pantalla.
  *   FcConContrasena.respaldo(caja, { rfc, tramite, texto, abrir }) -> Promise
  *       CIEC de respaldo: si la e.firma de la empresa falla (no está, vencida, revocada o el SAT la rechazó: lo dice el
@@ -138,19 +139,60 @@
         }
     }
 
+    /* 14-dic-2026 (el dueño: «la ventana, solo si no tengo contraseña; de ahí me debe salir directo el captcha»): con la
+       contraseña guardada de la empresa (y sin marca de rechazo del SAT) no se enseña esta ventana: se manda el trámite con
+       la guardada y sale directo el captcha. «Usar otra contraseña» queda en la ventana del captcha (captcha.js), que detiene
+       ese intento y abre esta ventana para escribirla. Sin guardada, con rechazo, si no se pudo saber o si el trámite no
+       arrancó: esta ventana, como antes (con el motivo). */
+    var arrancando = false, directos = {};
+
     function abrir(o) {
+        o = o || {};
+        if (o.guardada && o.rfc && !o.escribir) { directo(o); return; }
+        ventana(o);
+    }
+
+    async function directo(o) {
+        if (arrancando) return;                          // doble clic: ya va uno
+        arrancando = true;
+        try {
+            var e = await estado(o.rfc);
+            if (!e || !e.guardada || e.rechazada) { ventana(o); return; }
+            var jobs;
+            try { jobs = (await o.enviar(null)) || []; }
+            catch (err) { ventana(o); error((err && err.message) || "No se pudo empezar."); return; }
+            jobs.forEach(function (j) { if (j) directos[j] = o; });
+            if (window.FcCaptcha && jobs.length) FcCaptcha.vigilar(jobs);
+            if (o.alEmpezar) o.alEmpezar(jobs);
+        } finally {
+            arrancando = false;
+        }
+    }
+
+    // Para captcha.js: ¿este trámite arrancó solo con la guardada? (entonces ofrece «Usar otra contraseña»)
+    function fueDirecto(jobId) { return !!(jobId && directos[jobId]); }
+
+    // captcha.js ya detuvo ese intento: la ventana, con el campo para escribir otra
+    function escribirOtra(jobId) {
+        var o = directos[jobId];
+        if (!o) return;
+        delete directos[jobId];
+        ventana(Object.assign({}, o, { escribir: true }));
+    }
+
+    function ventana(o) {
         armar();
         actual = o || {};
         q("#ciec-sub").textContent = (actual.nombre || actual.rfc || "") + (actual.que ? " · " + actual.que : "");
         q("#ciec-nota").textContent = actual.nota || "El SAT pide un captcha. Solo consulta.";
         q("#ciec-rechazada").hidden = true;
-        escribir(!actual.guardada);
+        escribir(!actual.guardada || !!actual.escribir);
         q("#ciec-valor").value = "";
         q("#ciec-entrar").disabled = false;
         q("#ciec-entrar").textContent = "Entrar con contraseña";
         error("");
         if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
-        (actual.guardada ? q("#ciec-entrar") : q("#ciec-valor")).focus();
+        (actual.guardada && !actual.escribir ? q("#ciec-entrar") : q("#ciec-valor")).focus();
         if (actual.rfc) revisarGuardada(actual);          // (M2) ¿se puede guardar? ¿el SAT rechazó la guardada?
     }
 
@@ -202,5 +244,5 @@
     }
 
     window.FcConContrasena = { abrir: abrir, cerrar: cerrar, respaldo: respaldo, pedir: pedir, estado: estado, apartar: apartar,
-                               usarGuardada: usarGuardada };
+                               usarGuardada: usarGuardada, fueDirecto: fueDirecto, escribirOtra: escribirOtra };
 })();
