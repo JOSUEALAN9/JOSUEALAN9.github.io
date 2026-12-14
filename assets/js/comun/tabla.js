@@ -15,6 +15,9 @@
  *   t.ponerFilas(filas)    filas ya filtradas; el orden por columna lo hace la tabla
  *   t.filas()              las filas en el orden en que se ven
  *   t.columnas() / t.ponerColumnas([{clave, ancho}])
+ *   t.ponerPredeterminadas([claves])  las de fábrica vigentes (pase 53: las cambia el administrador); lo que este navegador
+ *                         recuerda guarda la huella de las de fábrica con que se armó («tabla:<id>:fab») para no confundir
+ *                         «no movió nada» con «son suyas»
  *   t.orden()             {clave, dir} de la columna por la que se ordena (10-dic-2026, pase 52: el Excel de Retenciones sale igual)
  *   t.seleccion            Set con las claves seleccionadas
  *   t.abrirPanelColumnas()
@@ -71,10 +74,29 @@
         function colPorClave(k) { return T.catalogo.find(function (c) { return c.clave === k; }); }
         function anchoDefecto(c) { return anchoClave[c.clave] || ANCHO_TIPO[c.tipo] || 150; }
         function deFabrica() { return T.predeterminadas.filter(colPorClave).map(function (k) { return { clave: k, ancho: 0 }; }); }
-        function guardarCols() { guardarLocal("tabla:" + o.id + ":cols", T.cols); guardarLocal("tabla:" + o.id + ":vista", T.vista); if (o.alCambiarColumnas) o.alCambiarColumnas(); }
+        // 14-dic-2026 (pase 53): las de fábrica las puede cambiar el administrador para todas las cuentas. Junto a lo que este
+        // navegador recuerda va la huella de las de fábrica con las que se armó («:fab»): así se sabe si la persona las movió.
+        function firmaDe(cols) { return (cols || []).map(function (c) { return c && c.clave; }).join("|"); }
+        function guardarCols() {
+            guardarLocal("tabla:" + o.id + ":cols", T.cols); guardarLocal("tabla:" + o.id + ":vista", T.vista);
+            guardarLocal("tabla:" + o.id + ":fab", firmaDe(deFabrica()));
+            if (o.alCambiarColumnas) o.alCambiarColumnas();
+        }
+        /* Lo recordado en la vista «Fiscontable» que es idéntico a las de fábrica con que se armó (la persona no movió nada) y
+           esas cambiaron: las nuevas, con los anchos que ya tenía. Si movió, quitó o agregó algo, se respeta lo suyo; lo de
+           antes de esta versión (sin huella) también. */
+        function alDiaConFabrica(local, vistaLocal) {
+            var fab = leerLocal("tabla:" + o.id + ":fab");
+            if (!Array.isArray(local) || typeof fab !== "string" || (vistaLocal && vistaLocal !== "Fiscontable")) return local;
+            if (fab === firmaDe(deFabrica()) || firmaDe(local) !== fab) return local;
+            var anchos = {};
+            local.forEach(function (c) { if (c && c.clave) anchos[c.clave] = c.ancho || 0; });
+            return deFabrica().map(function (c) { return { clave: c.clave, ancho: anchos[c.clave] || 0 }; });
+        }
 
         function prepararColumnas(predeterminadaGuardada) {
             var local = leerLocal("tabla:" + o.id + ":cols");
+            if (local) local = alDiaConFabrica(local, leerLocal("tabla:" + o.id + ":vista") || "");
             var cols = local || (predeterminadaGuardada && predeterminadaGuardada.columnas) || deFabrica();
             T.vista = local ? (leerLocal("tabla:" + o.id + ":vista") || "") : (predeterminadaGuardada ? predeterminadaGuardada.nombre : "");
             T.cols = cols.filter(function (c) { return colPorClave(c.clave); });
@@ -351,6 +373,19 @@
                 guardarCols(); pintar(); if (!panel.hidden) pintarPanel();
             },
             marcarVista: function (nombre) { T.vista = nombre || ""; guardarCols(); },
+            /* (pase 53) las de fábrica vigentes llegaron otra vez del servidor (p. ej. al cambiar de periodo): «Regresar a la
+               vista Fiscontable» usa estas. Si la tabla estaba en «Fiscontable» sin mover nada, pasa a las nuevas; si no, se
+               queda como está. true si cambió lo que se ve. */
+            ponerPredeterminadas: function (lista) {
+                var antes = firmaDe(deFabrica()), sinMover = (!T.vista || T.vista === "Fiscontable") && firmaDe(T.cols) === antes;
+                T.predeterminadas = (lista || []).slice();
+                if (!sinMover || firmaDe(deFabrica()) === antes || !deFabrica().length) return false;
+                var anchos = {};
+                T.cols.forEach(function (c) { anchos[c.clave] = c.ancho || 0; });
+                T.cols = deFabrica().map(function (c) { return { clave: c.clave, ancho: anchos[c.clave] || 0 }; });
+                guardarCols(); pintar(); if (!panel.hidden) pintarPanel();
+                return true;
+            },
             limpiarSeleccion: function () { T.seleccion.clear(); pintarFilas(true); pintar(); avisarSeleccion(); },
             abrirPanelColumnas: function () { panel.hidden = false; pintarPanel(); if (o.alAbrirPanel) o.alAbrirPanel(pExtra); },
             panelExtra: function () { return pExtra; },

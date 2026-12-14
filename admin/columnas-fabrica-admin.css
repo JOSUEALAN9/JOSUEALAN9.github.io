@@ -1,0 +1,43 @@
+/* admin/columnas-fabrica-admin.css — Sistema › Columnas de fábrica (solo admin, 14-dic-2026, pase 53). Prefijo cfa-.
+   Las listas usan los estilos del panel «Columnas» de la tabla (herramientas/xml/xml.css: xml-lista, xml-grupo, xml-disp);
+   aquí solo el acomodo. Las dos listas tienen alto fijo: agregar, quitar o buscar no mueve la página. */
+#columnas-fabrica-admin [hidden] { display: none !important; }
+.cfa-cabeza { margin-bottom: 16px; }
+.cfa-titulo { margin: 0; font-size: 16px; font-weight: 800; color: rgb(var(--g-900)); }
+.cfa-nota { margin: 4px 0 0; font-size: 13px; color: rgb(var(--g-600)); max-width: 760px; }
+.cfa-elegir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.cfa-select { min-width: 0; max-width: 100%; width: 520px; }
+.cfa-estado { font-size: 12px; color: rgb(var(--g-600)); min-height: 16px; }
+.cfa-estado--cambiada { color: rgb(var(--av-600)); font-weight: 600; }
+.cfa-viejas { margin-top: 12px; font-size: 13px; }
+.cfa-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.cfa-caja { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cfa-caja__cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cfa-caja__cabeza h4 { margin: 0; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--g-600)); }
+.cfa-n { font-weight: 600; color: rgb(var(--g-500)); }
+.cfa-tenue { font-size: 12px; color: rgb(var(--g-500)); font-weight: 400; }
+.cfa-lista { list-style: none; margin: 0; padding: 0; height: 432px; max-height: none; overflow: auto; }
+.cfa-lista li { cursor: grab; }
+.cfa-col { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.cfa-col__nombre { overflow-wrap: anywhere; }
+.cfa-col__grupo { font-size: 12px; color: rgb(var(--g-500)); overflow-wrap: anywhere; }
+.cfa-col__botones { display: flex; flex: none; gap: 2px; margin-left: auto; }
+.cfa-lista li .cfa-col__botones button { margin-left: 0; width: 28px; height: 28px; border-radius: 6px; font-size: 14px; color: rgb(var(--g-600)); }
+.cfa-lista li .cfa-col__botones button:hover:not(:disabled) { background: rgb(var(--g-100)); color: rgb(var(--g-900)); }
+.cfa-lista li .cfa-col__botones button:disabled { opacity: .3; cursor: default; }
+.cfa-lista li .cfa-col__botones button:focus-visible { outline: 2px solid rgb(var(--ac-600)); outline-offset: 1px; }
+.cfa-buscar { width: 100%; }
+.cfa-disp { height: 388px; overflow: auto; border: 1px solid rgb(var(--g-200)); border-radius: 10px; }
+.cfa-vacio { margin: 0; padding: 12px; font-size: 13px; color: rgb(var(--g-500)); }
+.cfa-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.cfa-regresar { margin-left: auto; }
+.cfa-msj { flex-basis: 100%; min-height: 18px; font-size: 13px; color: rgb(var(--g-600)); }
+.cfa-msj--ok { color: rgb(var(--ok-600)); }
+.cfa-msj--mal { color: rgb(var(--er-600)); }
+@media (max-width: 760px) {
+    .cfa-cuerpo { grid-template-columns: minmax(0, 1fr); }
+    .cfa-lista { height: 320px; }
+    .cfa-disp { height: 280px; }
+    .cfa-select { width: 100%; }
+    .cfa-regresar { margin-left: 0; }
+}

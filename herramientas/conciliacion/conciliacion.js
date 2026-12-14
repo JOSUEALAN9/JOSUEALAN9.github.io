@@ -43,7 +43,8 @@
         lado: leer("lado") || "emitidos", datos: null, regla: leer("regla") || "dof", movsPorFactura: {},
         estado: "", tarjeta: null, rapidos: {}, av: {}, busqueda: "", tablas: {}, filtradas: [], facturaAbierta: null,
         vistas: null, inicial: {}, vistaSel: {}, puedeCompartir: false, enDespacho: false, f2: null,
-        hojasCat: {}, hojasSel: {}          // 1-dic-2026: las hojas del «Reporte completo» (catálogo por lado y vista; lo marcado sin guardar)
+        hojasCat: {}, hojasSel: {},         // 1-dic-2026: las hojas del «Reporte completo» (catálogo por lado y vista; lo marcado sin guardar)
+        fab: {}                             // 14-dic-2026 (pase 53): por lado, la huella de las de fábrica con que se armó la tabla
     };
 
     /* ============================================================ utilidades */
@@ -254,6 +255,7 @@
             t.tabla.iniciarColumnas(null);
         }
         if (!t.lista) { t.lista = true; vistaAlAbrir(); }
+        else if (E.fab[E.lado] !== firmaFabrica()) fabricaCambio();
         if (baseActual() === "formato2" && !f2Listo()) await pedirF2();
         mostrarTabla();
     }
@@ -372,7 +374,25 @@
         if (!hojasCambiaron() && E.hojasSel[E.lado].length) E.hojasSel[E.lado] = null;          // regresó a las de la vista
         recordar(); pintarVistas();
     }
-    function recordar() { guardar("vista3:" + E.lado, { sel: selActual(), cambios: columnasCambiaron(), hojas: E.hojasSel[E.lado] || null }); }
+    /* 14-dic-2026 (pase 53): las columnas de la vista «Fiscontable» las puede cambiar el administrador para todas las cuentas.
+       Lo que este navegador recuerda lleva la huella de las de fábrica con las que se armó («fab»): quien sigue en «Fiscontable»
+       sin haber movido nada ve las nuevas; quien movió, quitó o agregó columnas conserva lo suyo. */
+    function firmaFabrica() { return ((E.datos && E.datos.predeterminadas) || []).join("|"); }
+    function recordar() {
+        guardar("vista3:" + E.lado, { sel: selActual(), cambios: columnasCambiaron(), hojas: E.hojasSel[E.lado] || null,
+                                      fab: E.fab[E.lado] || firmaFabrica() });
+    }
+    /* Llegaron otras de fábrica con la página abierta (el administrador las cambió y se volvió a pedir el periodo): la tabla
+       las toma si estaba en «Fiscontable» tal cual venía; si la persona ya había movido algo, se queda con lo suyo. */
+    function fabricaCambio() {
+        var t = E.tablas[E.lado].tabla, antes = E.fab[E.lado];
+        E.fab[E.lado] = firmaFabrica();
+        if (!t) return;
+        var sinMover = selActual().tipo === "fiscontable" && firma(t.columnas()) === antes;
+        if (t.ponerPredeterminadas) t.ponerPredeterminadas(E.datos.predeterminadas);
+        if (sinMover && baseActual() === "fiscontable") t.aplicarVista({ columnas: columnasDeVista(selActual()), nombre: nombreVistaActual() });
+        pintarVistas();
+    }
     function alCambiarColumnas() { recordar(); pintarVistas(); }
 
     /* Al abrir un lado: lo que este navegador recuerda; si no, «Abrir siempre con esta vista» (de la persona); si no,
@@ -388,6 +408,12 @@
             cambios = !v && !!localStorage.getItem("tabla:conc-" + E.lado + ":cols") && !ini;          // lo acomodado antes, sin nombre
         }
         if (s.tipo === "guardada" && !vistaGuardada(s.id)) { s = { tipo: "fiscontable" }; cambios = false; }
+        // (pase 53) «con cambios» que eran, tal cual, las de fábrica con que se armó (y esas ya cambiaron), o que ya son las de
+        // fábrica de hoy (tabla.js las puso al día con su propia huella): no son suyas
+        var deLaTabla = E.tablas[E.lado].tabla ? firma(E.tablas[E.lado].tabla.columnas()) : null;
+        if (cambios && s.tipo === "fiscontable" && deLaTabla !== null &&
+            (deLaTabla === firmaFabrica() || (local && typeof local.fab === "string" && local.fab !== firmaFabrica() && deLaTabla === local.fab))) cambios = false;
+        E.fab[E.lado] = firmaFabrica();
         E.vistaSel[E.lado] = s;
         E.hojasSel[E.lado] = local && Array.isArray(local.hojas) && local.sel === s ? local.hojas : null;          // lo marcado sin guardar
         if (!cambios && baseActual() === "fiscontable") E.tablas[E.lado].tabla.aplicarVista({ columnas: columnasDeVista(s), nombre: nombreVistaActual() });
