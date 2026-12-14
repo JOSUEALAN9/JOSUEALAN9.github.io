@@ -77,6 +77,8 @@ async function cargar(forzar) {
         // su PC desde la web (sí desde el ícono del Agente). Lo que el servidor niega no se ofrece: se dice cómo hacerlo.
         await Fiscontable.perfil().catch(() => null);
         const revision = Fiscontable.esRevision();
+        // 14-dic-2026: a la cuenta de revisión tampoco se le anuncia «versión … disponible»: esa es la del instalador propio, y
+        // su Agente (el de Microsoft Store) se actualiza desde la Tienda.
         const modo = document.getElementById("texto-modo");
         modo.className = "text-xs mb-4 text-emerald-700";
         modo.hidden = true;
@@ -89,7 +91,7 @@ async function cargar(forzar) {
                     <div>
                         <span class="inline-block w-2 h-2 rounded-full mr-1 ${a.conectado && a.aprobado ? "bg-emerald-500" : a.aprobado ? "bg-gray-300" : "bg-amber-500"}"></span>
                         <b class="text-slate-800">${esc(a.nombre)}</b> ${estadoPc(a)}
-                        <div class="text-xs text-slate-400">${esc(a.sistema || "")}${a.version ? " · agente " + esc(a.version) : ""}${d.instalador && a.version && masNueva(d.instalador.version, a.version)
+                        <div class="text-xs text-slate-400">${esc(a.sistema || "")}${a.version ? " · agente " + esc(a.version) : ""}${!revision && d.instalador && a.version && masNueva(d.instalador.version, a.version)
                             ? ` <span class="text-amber-700 font-bold">· versión ${esc(d.instalador.version)} disponible</span>` : ""}${a.ip ? " · red " + esc(a.ip) : ""} · conectada ${esc(haceCuanto(a.creado))}</div>
                     </div>
                     <div class="flex gap-2">
