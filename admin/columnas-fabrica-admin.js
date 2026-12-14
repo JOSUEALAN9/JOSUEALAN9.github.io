@@ -194,38 +194,49 @@
 
     function ponerTabla(t) {
         E.tablas = E.tablas.map(function (x) { return x.clave === t.clave ? t : x; });
-        E.cols = t.vigentes.slice();
+        if (t.clave === E.clave) E.cols = t.vigentes.slice();          // (revisión) lo que contestó el servidor es de SU tabla
         pintarCabeza(); pintarListas();
+    }
+
+    /* (revisión del 14-dic) Mientras el servidor guarda o regresa no se cambia de tabla ni se tocan las listas: la respuesta
+       caía sobre la tabla que estuviera elegida en ese momento (las columnas de una, pintadas como de otra y con «Guardar»
+       prendido), y lo movido a media petición se perdía sin aviso. */
+    function ocupar(si) {
+        E.ocupado = !!si;
+        var sel = document.getElementById("cfa-tabla"), cuerpo = caja.querySelector(".cfa-cuerpo");
+        if (sel) sel.disabled = E.ocupado;
+        if (cuerpo) cuerpo.inert = E.ocupado;
+        ["cfa-descartar", "cfa-regresar"].forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = E.ocupado; });
     }
 
     async function guardar() {
         var t = tabla(), b = document.getElementById("cfa-guardar");
-        if (!t || !conCambios()) return;
-        E.ocupado = true; b.disabled = true; mensaje("Guardando…");
+        if (!t || !conCambios() || E.ocupado) return;
+        ocupar(true); b.disabled = true; mensaje("Guardando…");
         try {
             var d = await api("/api/admin/columnas-fabrica/" + encodeURIComponent(t.clave),
                               { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ columnas: E.cols }) });
-            E.ocupado = false;
+            ocupar(false);
             ponerTabla(d.tabla);
             mensaje(d.tabla.cambiada ? "Guardado. Las cuentas lo ven al abrir o actualizar la pantalla." : "Guardado: son las de Fiscontable original.");
         } catch (e) {
-            E.ocupado = false; mensaje(e.message, true); pintarListas();
+            ocupar(false); mensaje(e.message, true); pintarListas();
         }
     }
 
     async function regresar() {
         var t = tabla();
-        if (!t || !t.cambiada) return;
+        if (!t || !t.cambiada || E.ocupado) return;
         if (!(await Fiscontable.preguntar("¿Regresar «" + t.nombre + "» a las de Fiscontable original? Todas las cuentas con la vista «Fiscontable» las verán así.",
                                           { si: "Regresar" }))) return;
-        var b = document.getElementById("cfa-regresar");
-        b.disabled = true; mensaje("Regresando…");
+        if (E.ocupado) return;
+        ocupar(true); document.getElementById("cfa-guardar").disabled = true; mensaje("Regresando…");
         try {
             var d = await api("/api/admin/columnas-fabrica/" + encodeURIComponent(t.clave), { method: "DELETE" });
+            ocupar(false);
             ponerTabla(d.tabla);
             mensaje("Regresó a las de Fiscontable original.");
-        } catch (e) { mensaje(e.message, true); }
-        b.disabled = false;
+        } catch (e) { ocupar(false); mensaje(e.message, true); pintarListas(); }
     }
 
     async function cargar() {

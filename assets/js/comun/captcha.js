@@ -193,7 +193,14 @@
                             await pedir("/api/trabajos/" + encodeURIComponent(ref) + "/cancelar", { method: "POST" });
                             delete V.jobs[ref];
                             document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: ref, rfc: c.rfc } }));
-                        } catch (e) { fallo = "No se pudo detener el intento con la contraseña guardada (" + ((e && e.message) || "sin respuesta") + "). Si vuelve a salir su captcha, usa «Detener el trámite»."; }
+                        } catch (e) {
+                            // (segunda revisión del 14-dic) si ese trabajo ya había terminado (el servidor contesta «Este trabajo
+                            // ya terminó.»), no queda nada vivo con la guardada: no es una falla y no se avisa
+                            var vivo = true;
+                            try { vivo = (await pedir("/api/trabajos/" + encodeURIComponent(ref))).estado === "procesando"; } catch (e2) { vivo = true; }
+                            if (!vivo) { delete V.jobs[ref]; return; }
+                            fallo = "No se pudo detener el intento con la contraseña guardada (" + ((e && e.message) || "sin respuesta") + "). Si vuelve a salir su captcha, usa «Detener el trámite».";
+                        }
                     }));
                     FcConContrasena.escribirOtra(c.ref, fallo);
                 } : null,
