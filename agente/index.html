@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Conectar esta PC | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612131723">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612131723">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612132213">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612132213">
     <style>
     .ag-cabeza { display: block; }
     .ag-cabeza p { margin: 4px 0 0; font-size: var(--t-14); color: rgb(var(--g-600)); }
@@ -25,8 +25,8 @@
 <body class="min-h-screen flex flex-col">
 
     <div id="app-header" data-modulo="agente" data-titulo="Conectar esta PC" data-migas=""></div>
-<script src="/assets/js/nucleo.js?v=202612131723"></script>
-<script src="/assets/js/barra.js?v=202612131723"></script>
+<script src="/assets/js/nucleo.js?v=202612132213"></script>
+<script src="/assets/js/barra.js?v=202612132213"></script>
 
     <main class="flex-grow w-full mod-pagina mod-pagina--angosta" style="max-width:860px">
 
@@ -45,13 +45,13 @@
         <section class="bg-white rounded-xl card-elevated border border-gray-200 p-5 mb-5">
             <h2 class="text-sm font-bold text-slate-800">Conectar en 3 pasos</h2>
             <ol class="ag-pasos mt-3">
-                <li id="ag-paso-instalar"><span>Instala Fiscontable Agente en la PC con Windows.</span>
+                <li id="ag-paso-instalar"><span id="ag-instalar-texto">Instala Fiscontable Agente en la PC con Windows.</span>
                     <div class="flex flex-wrap items-center gap-2 mt-2">
                         <button type="button" id="btn-instalador" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-4 rounded-lg transition" disabled>Descargar para Windows</button>
                         <span id="texto-instalador" class="text-xs text-slate-500"></span>
                         <a href="fiscontable://abrir" class="text-xs font-bold text-emerald-700 hover:underline">Abrir el Agente</a>
                     </div>
-                    <small class="block text-xs text-slate-500 mt-1">Si Windows muestra «Windows protegió su PC», elige Más información → Ejecutar de todas formas.</small></li>
+                    <small id="ag-instalar-nota" class="block text-xs text-slate-500 mt-1">Si Windows muestra «Windows protegió su PC», elige Más información → Ejecutar de todas formas.</small></li>
                 <li id="ag-paso-codigo"><span id="ag-codigo-texto">Pide un código (vigente 2 minutos).</span>
                     <div class="flex flex-wrap items-center gap-3 mt-2">
                         <button type="button" id="btn-codigo" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold py-2 px-4 rounded-lg transition">Pedir código</button>
@@ -75,6 +75,6 @@
         </section>
     </main>
 
-<script src="/agente/agente.js?v=202612131723"></script>
+<script src="/agente/agente.js?v=202612132213"></script>
 </body>
 </html>
