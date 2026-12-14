@@ -258,6 +258,10 @@ Fiscontable.perfil().then(p => {
     if (!p || p._error) return;
     const boton = document.getElementById("btn-codigo"), nota = document.getElementById("ag-codigo-nota");
     if (Fiscontable.esRevision()) {
+        // 14-dic-2026: quien revisa ya instaló el Agente desde Microsoft Store. No se le ofrece el instalador propio
+        // ni el consejo de «Ejecutar de todas formas» (eso es solo para FiscontableAgente-Setup.exe).
+        document.getElementById("ag-instalar-texto").textContent = "Ya está instalado desde Microsoft Store: ábrelo desde el menú Inicio de Windows (Fiscontable Agente).";
+        for (const id of ["btn-instalador", "texto-instalador", "ag-instalar-nota"]) document.getElementById(id).style.display = "none";
         boton.hidden = true;
         document.getElementById("ag-codigo-texto").textContent = "Usa el código de revisión de las notas para certificación.";
         nota.textContent = "Cuenta de revisión: no hace falta pedir otro código aquí.";
