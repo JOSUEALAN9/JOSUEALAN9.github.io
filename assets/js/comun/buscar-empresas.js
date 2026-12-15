@@ -21,7 +21,13 @@
  *       texto: function (fila) {},     // lo que se busca de cada fila (de fábrica: data-buscar; en una tabla, la primera celda
  *                                      //   con texto: nombre y RFC; en lo demás, todo su texto)
  *       antes: elemento,               // la barra va antes de este (de fábrica, antes de la tabla o de la lista)
- *       dentro: true,                  // o la barra va adentro, al principio (menús que se vuelven a pintar)
+ *       dentro: true,                  // o la barra va adentro, al principio: un MENÚ desplegable que se vuelve a pintar al abrir
+ *                                      //   (15-dic-2026, el dueño: «ponle el buscador a los dos menús, como en administración»):
+ *                                      //   «lista» es la caja del menú (la que se desplaza). Se llama a poner() cada vez que el
+ *                                      //   menú se pinta abierto y entonces: el foco va al buscador (en computadora), el alto con
+ *                                      //   el que abrió se queda mientras se busca (regla del 8-dic; se vuelve a medir al cambiar
+ *                                      //   el ancho), Enter elige la primera que coincide, ↓ baja a las empresas y ↑/↓ se mueven
+ *                                      //   entre las que se ven (↑ en la primera regresa al buscador). Esc lo cierra el módulo.
  *       entrada: input,                // o se usa un buscador que ya existe (unificar), sin crear otro
  *       casillas: "[data-marca]",      // las casillas de marcar de cada fila (para el contador y la del encabezado)
  *       todas: input,                  // la casilla del encabezado: marcada, vacía o con rayita según las que se ven
@@ -29,7 +35,7 @@
  *       clave: "dt",                   // recuerda lo escrito si la lista se vuelve a crear (otra tabla con la misma clave)
  *       umbral: 8, alFiltrar: function (b) {}
  *   });
- *   b.aplicar() · b.visibles() · b.filtrando() · b.limpiar() · b.entrada
+ *   b.aplicar() · b.visibles() · b.filtrando() · b.limpiar() · b.entrada · b.fijar() (menú: vuelve a medir y fijar su alto)
  *   FcBuscarEmpresas.fuera(el)   ¿el elemento quedó oculto por la búsqueda? (la del encabezado actúa solo sobre las que se ven)
  *   FcBuscarEmpresas.normalizar(t) · FcBuscarEmpresas.coincide(busqueda, texto)   para las listas que filtran sus datos
  */
@@ -54,6 +60,11 @@
         return fila.textContent;
     }
     function fuera(el) { return !!(el && el.closest && el.closest("." + FUERA)); }
+    // en un menú, lo que se elige de una fila: la fila misma si es botón o enlace; si no (una fila con «Borrar»), su primer botón
+    function botonDe(fila) {
+        if (!fila) return null;
+        return fila.matches("button, a[href]") ? fila : fila.querySelector("button, a[href]");
+    }
     function nuevaCuenta() {
         var c = document.createElement("span");
         c.className = "fc-bus__cuenta"; c.setAttribute("role", "status"); c.setAttribute("aria-live", "polite");
@@ -75,13 +86,15 @@
             entrada = barra.querySelector("input");
             cuenta = barra.appendChild(nuevaCuenta());
             if (op.dentro) {
-                // en un menú: el clic en el buscador no lo cierra (los menús se cierran con cualquier clic fuera de un botón) y
-                // Enter elige la primera que coincide
+                // en un menú: el clic en el buscador no lo cierra (los menús se cierran con cualquier clic fuera de un botón),
+                // Enter elige la primera que coincide y ↓ baja a ella
                 barra.addEventListener("click", function (e) { e.stopPropagation(); });
                 entrada.addEventListener("keydown", function (e) {
-                    if (e.key !== "Enter") return;
-                    var v = ctl.visibles()[0];
-                    if (v) { e.preventDefault(); v.click(); }
+                    if (e.key !== "Enter" && e.key !== "ArrowDown") return;
+                    var v = botonDe(ctl.visibles()[0]);
+                    if (!v) return;
+                    e.preventDefault();
+                    if (e.key === "Enter") v.click(); else v.focus();
                 });
             }
         } else {
@@ -174,15 +187,45 @@
         lista.addEventListener("change", luego);
         if (op.todas) op.todas.addEventListener("change", luego);
         if (op.todas) op.todas.addEventListener("click", luego);
+
+        /* (15-dic-2026) Menú («dentro»): el alto con el que abrió se queda mientras se busca (el dueño, 8-dic: una ventana abierta
+           nunca cambia de tamaño); se mide con todas a la vista, también al cambiar el ancho o girar el teléfono con algo escrito
+           (lección 2 de docs/LECCIONES_REVISION.md). Y las flechas entre las empresas que se ven (como el menú de la barra). */
+        var menu = !!op.dentro && propia;
+        function seVe() { return lista.isConnected && !!lista.getClientRects().length; }
+        function fijar() {
+            if (!menu || !vivo) return;
+            lista.style.height = "";
+            if (!seVe()) return;
+            var q = entrada.value;
+            if (q) { entrada.value = ""; aplicar(); }
+            lista.style.height = getComputedStyle(lista).height;
+            if (q) { entrada.value = q; aplicar(); }
+        }
+        function alCambiarAncho() { if (seVe()) fijar(); }
+        function flechas(e) {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp" || e.target === entrada) return;     // ↓ en el buscador ya bajó a la primera
+            var bs = ctl.visibles().map(botonDe).filter(Boolean), i = bs.indexOf(document.activeElement);
+            if (i === -1) return;
+            e.preventDefault();
+            var sig = bs[i + (e.key === "ArrowDown" ? 1 : -1)];
+            if (sig) sig.focus(); else if (e.key === "ArrowUp") entrada.focus();
+        }
+        if (menu) {
+            window.addEventListener("resize", alCambiarAncho);
+            lista.addEventListener("keydown", flechas);
+        }
         var ctl = {
             entrada: entrada, barra: barra,
             aplicar: aplicar,
+            fijar: fijar,
             filtrando: function () { return !!normalizar(entrada.value) && !entrada.classList.contains(FUERA); },
             visibles: function () { return filas().filter(function (f) { return !f.classList.contains(FUERA); }); },
             limpiar: function () { entrada.value = ""; aplicar(); },
             quitar: function () {
                 vivo = false; clearTimeout(reloj); obs.disconnect(); entrada.removeEventListener("input", alEscribir); entrada.removeEventListener("keydown", sinEnviar); lista.removeEventListener("change", luego);
                 if (op.todas) { op.todas.removeEventListener("change", luego); op.todas.removeEventListener("click", luego); }
+                if (menu) { window.removeEventListener("resize", alCambiarAncho); lista.removeEventListener("keydown", flechas); lista.style.height = ""; }
                 if (propia && barra.parentNode) barra.parentNode.removeChild(barra);
                 filas().forEach(function (f) { f.classList.remove(FUERA); });
                 delete lista._fcBus;
@@ -190,6 +233,14 @@
         };
         lista._fcBus = ctl;
         aplicar();
+        if (menu && seVe()) {
+            fijar();
+            // el foco al buscador al abrir (en computadora: en el celular no se abre el teclado encima del menú). Si mientras cargaban
+            // las empresas la persona ya estaba escribiendo en otro campo, no se lo quita (lección 64)
+            var a = document.activeElement;
+            var libre = !a || lista.contains(a) || !(a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+            if (!barra.hidden && libre && window.innerWidth > 700) try { entrada.focus({ preventScroll: true }); } catch (e) { /* sin foco */ }
+        }
         return ctl;
     }
 

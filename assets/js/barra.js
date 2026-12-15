@@ -4584,7 +4584,9 @@
         })();
     }
     function buscadorChip(lista) {
-        if (!lista || lista.querySelector(".fc-ce__buscar")) return;
+        // (15-dic-2026) el menú que ya trae el buscador común (comun/buscar-empresas.js en modo menú: Retenciones y Administración
+        // de XML) no lleva este otro encima
+        if (!lista || lista.querySelector(".fc-ce__buscar") || lista._fcBus) return;
         var items = lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]");
         if (items.length < 2) return;
         var q = document.createElement("input");
