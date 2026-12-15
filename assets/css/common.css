@@ -2708,6 +2708,9 @@ dialog .fc-bus__cuenta, [role="dialog"] .fc-bus__cuenta { min-height: 28px; }
 /* 15-dic-2026 (el dueño: «ponle el buscador a los dos menús»): en los menús de empresa (Retenciones, Administración de XML) el
    aviso va debajo del buscador y «Quitar búsqueda» es un botón chico, no un renglón del menú (.xml-menu__lista button) */
 .fc-bus--menu .fc-bus__cuenta { padding: 0 4px; }
+/* (revisión del 15-dic-2026) el menú tiene 6 px de relleno y lo pegajoso se queda en la orilla de adentro: por esa franja de 6 px
+   se asomaban, encima del buscador, los renglones que iban subiendo. La barra tapa también el relleno de arriba. */
+.xml-menu__lista > .fc-bus--menu { top: -6px; margin-top: -6px; padding-top: 12px; }
 .xml-menu__lista .fc-bus--menu .fc-bus__quitar { display: inline-flex; width: auto; height: 28px; padding: 0 var(--e-2); border-radius: var(--r-control);
     font-size: var(--t-12); font-weight: 600; color: rgb(var(--ac-700)); }
 .xml-menu__lista .fc-bus--menu .fc-bus__quitar:hover { background: rgb(var(--ac-50)); }

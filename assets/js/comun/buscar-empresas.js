@@ -26,8 +26,9 @@
  *                                      //   «lista» es la caja del menú (la que se desplaza). Se llama a poner() cada vez que el
  *                                      //   menú se pinta abierto y entonces: el foco va al buscador (en computadora), el alto con
  *                                      //   el que abrió se queda mientras se busca (regla del 8-dic; se vuelve a medir al cambiar
- *                                      //   el ancho), Enter elige la primera que coincide, ↓ baja a las empresas y ↑/↓ se mueven
- *                                      //   entre las que se ven (↑ en la primera regresa al buscador). Esc lo cierra el módulo.
+ *                                      //   el ancho), Enter elige la primera que coincide (solo con algo escrito: con el buscador
+ *                                      //   vacío no elige nada), ↓ baja a las empresas y ↑/↓ se mueven entre las que se ven (↑ en
+ *                                      //   la primera regresa al buscador). Esc lo cierra el módulo.
  *       entrada: input,                // o se usa un buscador que ya existe (unificar), sin crear otro
  *       casillas: "[data-marca]",      // las casillas de marcar de cada fila (para el contador y la del encabezado)
  *       todas: input,                  // la casilla del encabezado: marcada, vacía o con rayita según las que se ven
@@ -88,9 +89,17 @@
             if (op.dentro) {
                 // en un menú: el clic en el buscador no lo cierra (los menús se cierran con cualquier clic fuera de un botón),
                 // Enter elige la primera que coincide y ↓ baja a ella
+                // (revisión del 15-dic-2026) · Enter solo elige con algo escrito: el foco llega solo al buscador al abrir, y un Enter
+                //   con el buscador vacío cambiaba la empresa activa a la primera de la lista sin haberla elegido nadie;
+                // · antes de mirar cuál es «la primera» se aplica lo escrito: el filtro va 80 ms atrás de las teclas, y escribir
+                //   «gam» y Enter de corrido elegía la primera de lo que se veía ANTES de la última letra (otra empresa);
+                // · a medio componer una letra (teclados con acentos o de otros idiomas), Enter es de quien compone.
                 barra.addEventListener("click", function (e) { e.stopPropagation(); });
                 entrada.addEventListener("keydown", function (e) {
                     if (e.key !== "Enter" && e.key !== "ArrowDown") return;
+                    if (e.isComposing || e.keyCode === 229) return;
+                    clearTimeout(reloj); aplicar();
+                    if (e.key === "Enter" && !ctl.filtrando()) return;
                     var v = botonDe(ctl.visibles()[0]);
                     if (!v) return;
                     e.preventDefault();
@@ -141,7 +150,10 @@
             t.checked = n > 0 && (n === cs.length || lleno);
             t.indeterminate = n > 0 && n < cs.length && !lleno;
         }
-        var ultimo = null, html = "", vivo = true;
+        var ultimo = null, html = "", vivo = true, reloj = null;
+        // (menú) mientras se mide el alto con todas a la vista, lo escrito no cuenta; el campo no se toca (ni su cursor)
+        var midiendo = false;
+        function escrito() { return midiendo ? "" : entrada.value; }
         function aplicar() {
             if (!vivo || !lista.isConnected) return;
             colocar();
@@ -150,8 +162,8 @@
             if (propia) barra.hidden = !mostrar && !(op.casillas && total);
             entrada.hidden = false;
             entrada.classList.toggle(FUERA, !mostrar);     // con 8 o menos, sin buscador (el contador de marcadas sí)
-            var q = entrada.value;
-            if (op.clave) recuerdo[op.clave] = q;
+            var q = escrito();
+            if (op.clave && !midiendo) recuerdo[op.clave] = q;
             var vistas = [];
             fs.forEach(function (f) {
                 var si = coincide(q, (op.texto || textoDe)(f));
@@ -173,7 +185,6 @@
             if (op.alFiltrar && firma !== ultimo) { ultimo = firma; op.alFiltrar(ctl); }
             pintarTodas(vistas);                         // por si el módulo la tocó al filtrar
         }
-        var reloj = null;
         function alEscribir() { clearTimeout(reloj); reloj = setTimeout(aplicar, 80); }
         function luego() { clearTimeout(reloj); reloj = setTimeout(aplicar, 0); }
         entrada.addEventListener("input", alEscribir);
@@ -197,10 +208,12 @@
             if (!menu || !vivo) return;
             lista.style.height = "";
             if (!seVe()) return;
-            var q = entrada.value;
-            if (q) { entrada.value = ""; aplicar(); }
+            // con algo escrito se mide como si no lo hubiera (todas a la vista) y se vuelve a filtrar; el campo no se toca: vaciarlo y
+            // volverlo a llenar le movía el cursor al final a quien escribía (revisión del 15-dic-2026)
+            var q = !!normalizar(entrada.value);
+            if (q) { midiendo = true; try { aplicar(); } finally { midiendo = false; } }
             lista.style.height = getComputedStyle(lista).height;
-            if (q) { entrada.value = q; aplicar(); }
+            if (q) aplicar();
         }
         function alCambiarAncho() { if (seVe()) fijar(); }
         function flechas(e) {
@@ -219,7 +232,7 @@
             entrada: entrada, barra: barra,
             aplicar: aplicar,
             fijar: fijar,
-            filtrando: function () { return !!normalizar(entrada.value) && !entrada.classList.contains(FUERA); },
+            filtrando: function () { return !!normalizar(escrito()) && !entrada.classList.contains(FUERA); },
             visibles: function () { return filas().filter(function (f) { return !f.classList.contains(FUERA); }); },
             limpiar: function () { entrada.value = ""; aplicar(); },
             quitar: function () {
