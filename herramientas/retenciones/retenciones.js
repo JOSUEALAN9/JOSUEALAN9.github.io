@@ -1124,23 +1124,32 @@
             m(g.iva_retenido) + '</td><td class="xml-num">' + m(g.ieps_retenido) + '</td><td class="xml-num"><b>' + m(g.monto_retenido) + "</b></td>"; };
         var cab = '<th class="xml-num">Operación</th><th class="xml-num">ISR</th><th class="xml-num">IVA</th><th class="xml-num">IEPS</th><th class="xml-num">Total retenido</th>';
         var plural = quien === "Retenedor" ? "retenedores" : "receptores";
+        // 15-dic-2026 (revisión del pase 53): el papel suma el impuesto deducido del tipo de pago; lo dice arriba y en cada renglón
+        var nDed = Number(p.deducidas) || 0, nNoc = Number(p.no_coinciden) || 0;
+        var notaImp = (nDed ? nDed.toLocaleString("es-MX") + " retención(es) con un impuesto deducido del tipo de pago (su XML no dice el impuesto). " : "") +
+            (nNoc ? nNoc.toLocaleString("es-MX") + " retención(es) con un impuesto que no coincide con su tipo de pago. " : "");
+        var ded = function (g) {
+            var n = Number(g.deducidas) || 0;
+            return n ? ' <span class="rt-sub rt-papel__ded" data-papel-deducidas>' + n.toLocaleString("es-MX") + " con impuesto deducido del tipo de pago</span>" : "";
+        };
         $("papel").innerHTML = '<h2 id="rt-papel-titulo">Por mes · ' + esc(p.anio) + "</h2>" +
             '<p class="rt-papel__nota" data-globo-en="#rt-papel-titulo" data-globo-nombre="Para qué sirve el papel de trabajo">' + (E.lado === "recibida"
                 ? "Lo que le retuvieron a la empresa, para acreditarlo en la declaración del mes y en la anual."
                 : "Lo que la empresa retuvo a terceros, para enterarlo en la declaración del mes.") + " Toca un mes para ver el detalle por " + quien.toLowerCase() + ". Es el año del periodo elegido.</p>" +
+            (notaImp ? '<p class="rt-papel__nota rt-papel__nota--imp" data-papel-nota-imp>' + esc(notaImp) + "Ábrelas en Comprobantes para ver cuál es.</p>" : "") +
             '<div class="rt-papel__caja"><table><thead><tr><th>Periodo</th><th>' + quien + "es y CFDI</th>" + cab + "</tr></thead><tbody>" +
             p.periodos.map(function (per) {
                 return '<tr data-per="' + esc(per.clave) + '" aria-expanded="false" tabindex="0"><td><b>' + esc(per.nombre) + "</b></td><td>" + per.filas.length + " " +
                     (per.filas.length === 1 ? quien.toLowerCase() : plural) + " · " + per.totales.cantidad + " CFDI</td>" + num(per.totales) + "</tr>" +
                     per.filas.map(function (g) {
                         return '<tr class="rt-papel__det" data-de="' + esc(per.clave) + '" hidden><td>' + esc(g.nombre) + ' <span class="rt-sub">' + esc(g.rfc) +
-                            "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + "</td>" + num(g) + "</tr>";
+                            "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + ded(g) + "</td>" + num(g) + "</tr>";
                     }).join("");
             }).join("") + "</tbody><tfoot><tr><td>Total del año</td><td>" + t.cantidad + " CFDI</td>" + num(t) + "</tr></tfoot></table></div>" +
             "<h2>Por " + quien.toLowerCase() + " en el año</h2>" +
             '<div class="rt-papel__caja"><table><thead><tr><th>' + quien + "</th><th>Concepto</th>" + cab + "</tr></thead><tbody>" +
             (p.por_retenedor || []).map(function (g) {
-                return "<tr><td>" + esc(g.nombre) + ' <span class="rt-sub">' + esc(g.rfc) + "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + "</td>" + num(g) + "</tr>";
+                return "<tr><td>" + esc(g.nombre) + ' <span class="rt-sub">' + esc(g.rfc) + "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + ded(g) + "</td>" + num(g) + "</tr>";
             }).join("") + "</tbody></table></div>" +
             (canc.length ? '<h2>Canceladas ante el SAT · no suman</h2><div class="rt-papel__caja"><table><thead><tr><th>Periodo</th><th>' + quien +
                 "</th><th>Expedida</th><th>Cancelada</th>" + cab + "</tr></thead><tbody>" + canc.map(function (c) {

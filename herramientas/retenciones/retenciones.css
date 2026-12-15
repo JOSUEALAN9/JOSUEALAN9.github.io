@@ -33,6 +33,8 @@
 .rt-papel { display: grid; gap: 18px; min-width: 0; }
 .rt-papel h2 { margin: 0; font-size: var(--t-15, 15px); font-weight: 700; color: rgb(var(--g-900)); }
 .rt-papel__nota { margin: 0; font-size: var(--t-13, 13px); color: rgb(var(--g-600)); }
+.rt-papel__nota--imp { color: rgb(var(--av-600)); overflow-wrap: anywhere; }
+.rt-papel__ded { display: block; }
 .rt-papel__caja { overflow-x: auto; border: 1px solid var(--linea); border-radius: 12px; background: rgb(var(--g-0)); }
 .rt-papel table { width: 100%; border-collapse: collapse; font-size: var(--t-13, 13px); min-width: 720px; }
 .rt-papel th, .rt-papel td { padding: 9px 12px; border-bottom: 1px solid var(--linea); text-align: left; white-space: nowrap; }
