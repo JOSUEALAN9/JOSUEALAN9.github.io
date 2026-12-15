@@ -907,7 +907,10 @@
         if (imps.length) {
             h.push('<div class="det-tarjeta"><h2>Impuestos retenidos</h2><div class="det-scroll"><table class="det-tabla"><thead><tr><th>Impuesto</th><th class="num">Base</th><th>Tipo de pago</th><th class="num">Monto</th></tr></thead><tbody>' +
                 imps.map(function (i) {
-                    return "<tr><td>" + esc(i.nombre || conDesc("impuesto", i.impuesto)) + '</td><td class="num">' + (i.base === null || i.base === undefined ? "—" : "$" + dinero(i.base)) +
+                    // 15-dic-2026 (pase 53): el impuesto que el XML no traía y se dedujo de su tipo de pago, y el que no cuadra con él
+                    var nota = (i.impuesto_origen === "tipo_pago" ? '<span class="rt-det__imp-nota" data-imp-deducido>deducido del tipo de pago</span>' : "") +
+                        (i.aviso ? '<span class="rt-det__imp-nota rt-det__imp-nota--aviso" data-imp-aviso>' + esc(i.aviso) + "</span>" : "");
+                    return "<tr><td>" + esc(i.nombre || conDesc("impuesto", i.impuesto)) + nota + '</td><td class="num">' + (i.base === null || i.base === undefined ? "—" : "$" + dinero(i.base)) +
                         "</td><td>" + esc(i.tipo_pago_desc ? (i.tipo_pago && i.tipo_pago !== i.tipo_pago_desc ? i.tipo_pago + " - " : "") + i.tipo_pago_desc : (i.tipo_pago || "")) +
                         '</td><td class="num">$' + dinero(i.monto) + "</td></tr>";
                 }).join("") + "</tbody></table></div></div>");
