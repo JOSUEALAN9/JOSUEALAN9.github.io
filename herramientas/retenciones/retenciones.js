@@ -184,11 +184,18 @@
             try { E.clientes = await apiJSON("/api/clientes"); } catch (e) { E.clientes = []; }
         }
         var activa = E.empresa ? E.empresa.rfc : null;
-        menu.innerHTML = E.clientes.length ? '<div class="xml-otra__grupo">Tus empresas</div>' + E.clientes.map(function (c) {
-            return '<button type="button" data-rfc="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" +
+        menu.innerHTML = E.clientes.length ? '<div class="xml-otra__grupo" data-grupo>Tus empresas</div>' + E.clientes.map(function (c) {
+            return '<button type="button" data-rfc="' + esc(c.rfc) + '" data-buscar="' + esc([c.alias, c.razon_social, c.rfc].filter(Boolean).join(" ")) + '"' +
+                (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" +
                 esc(c.alias || c.razon_social || c.rfc) + " <span>" + esc(c.rfc) + (c.rfc === activa ? " · empresa activa" : "") + "</span></button>";
         }).join("") : '<p class="xml-otra__nota">Agrega primero tus clientes.</p>' +
             '<div class="xml-separador"></div><button type="button" data-ir="/clientes/">+ Registrar empresa</button>';
+        // 15-dic-2026, el dueño: «ponle el buscador a los dos menús, como en administración»: el buscador común por nombre o RFC
+        // (regla del 4-dic), con el alto fijo mientras se busca, el foco al abrir y Enter/flechas (modo menú de buscar-empresas.js)
+        // (buscando sin ninguna que coincida, el título «Tus empresas» no se queda solo)
+        if (window.FcBuscarEmpresas) FcBuscarEmpresas.poner(menu, { dentro: true, filas: "button[data-rfc]", alFiltrar: function (b) {
+            var g = menu.querySelector("[data-grupo]"); if (g) g.hidden = b.filtrando() && !b.visibles().length;
+        } });
     }
     async function elegirDelMenu(b) {
         $("menu-empresa").hidden = true;
@@ -1237,7 +1244,13 @@
             if (b) accionVista(b.dataset.accion, b.dataset.valor);
         });
         document.addEventListener("click", function (e) { if (!e.target.closest(".xml-menu")) cerrarMenus(null); });
-        document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarMenus(null); });
+        document.addEventListener("keydown", function (e) {
+            if (e.key !== "Escape") return;
+            // (15-dic-2026) Esc desde el buscador o una empresa del menú: el foco regresa a «Empresa ▾» (no se pierde en la página)
+            var enMenu = $("menu-empresa").contains(document.activeElement);
+            cerrarMenus(null);
+            if (enMenu) $("btn-empresa").focus();
+        });
         $("btn-limpiar-sel").addEventListener("click", function () { if (tabla()) tabla().limpiarSeleccion(); pintarSeleccion(); });
         $("btn-excel").addEventListener("click", descargarExcel);
         $("btn-zip").addEventListener("click", descargarZip);
