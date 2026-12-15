@@ -266,16 +266,24 @@
        retención cae en un solo mes). Por periodo de la retención (una constancia anual toca varios meses: sumar meses contaría de
        más) o por fechas (el servidor contó el rango que se cargó, no el que se afinó después) se cuenta aquí, con la misma regla de
        la tabla, en las retenciones de ese lado: las de la última vez que se vio, si cubren lo elegido, o se piden por detrás.
-       null = todavía no se sabe (no se pinta número, como en Administración de XML). */
+       null = todavía no se sabe (no se pinta número, como en Administración de XML).
+       Revisión del 15-dic-2026: (1) lo cargado solo se cuenta si cubre lo elegido: mientras llega otro año no se pinta la cuenta
+       de las retenciones de antes con el periodo nuevo, y el lado que se deja no pierde su número mientras llega el otro;
+       (2) si lo elegido es justo lo que se pidió (fechas iguales, o meses seguidos), la cuenta del otro lado ya vino del
+       servidor con esa misma regla (`conteos`): no se pide otra vez todo ese lado solo para contarlo. */
     function cuentaLado(l) {
-        if (!E.datos || !hayEleccion()) return null;
-        if (l === E.lado && E.cargado && E.cargado.lado === l) return (E.datos.filas || []).filter(enPeriodo).length;
+        var c = E.cargado;
+        if (!E.datos || !c || !hayEleccion() || c.rfc !== E.rfc || c.por !== E.por) return null;
+        if (c.lado === l && cubre(c, l)) return (E.datos.filas || []).filter(enPeriodo).length;
         var ms = E.P.meses();
         if (ms && E.por !== "periodo") {
             var porMes = {};
             (E.datos.meses || []).forEach(function (x) { porMes[x.periodo] = x[l] || 0; });
             return ms.reduce(function (t, p) { return t + (porMes[p] || 0); }, 0);
         }
+        var r = E.P.rango();
+        if (c.hay && c.lado !== l && E.datos.conteos && typeof E.datos.conteos[l] === "number" &&
+            (r.desde || "") === c.desde && (r.hasta || "") === c.hasta && (E.P.porFechas() || E.P.seguidos())) return E.datos.conteos[l];
         var o = E.otro;
         if (cubre(o, l) && o.filas) return o.filas.filter(enPeriodo).length;
         pedirOtroLado(l);
@@ -284,7 +292,8 @@
     // Las retenciones del otro lado, con el mismo periodo y «Periodo por» que la tabla, solo para contar su pestaña
     function pedirOtroLado(l) {
         var c = E.cargado;
-        if (!c || !c.hay || c.lado === l || c.rfc !== E.rfc || c.por !== E.por) return;
+        // Solo con la tabla al día: si va a llegar otra (otro año a medio elegir, otra pestaña), se pediría un periodo que ya no es
+        if (!periodoYaCargado() || c.lado === l) return;
         var o = E.otro;
         if (o && o.rfc === c.rfc && o.lado === l && o.por === c.por && o.desde === c.desde && o.hasta === c.hasta) return;   // ya se pidió (o falló)
         var pedido = { rfc: c.rfc, lado: l, por: c.por, hay: true, desde: c.desde, hasta: c.hasta, filas: null };
@@ -294,7 +303,7 @@
         apiJSON("/api/retenciones/registros" + q).then(function (d) {
             if (E.otro !== pedido) return;
             pedido.filas = d.filas || [];
-            pintarPestanas();
+            if (periodoYaCargado()) pintarPestanas();          // si la tabla va en camino (otro año, otra pestaña), ella las pinta al llegar
         }).catch(function () { /* sin número en esa pestaña; al abrirla se carga como siempre */ });
     }
     function pintarPestanas() {
@@ -591,8 +600,8 @@
         $("avanzados").innerHTML = h.join("");
     }
     function opcionesContadas(lista, k, filas, nombre) {
-        var elegido = E.av[k], vistas = {};
-        var todas = (lista || []).slice();
+        var elegido = E.av[k], vistas = Object.create(null);          // sin los nombres propios de un objeto («constructor»)
+        var todas = (lista || []).filter(function (c) { return c.clave !== ""; });          // sin clave: su valor vacío sería otro «Todas»
         if (elegido && !todas.some(function (c) { return c.clave === elegido; })) todas.push({ clave: elegido });
         return todas.map(function (c) {
             if (vistas[c.clave]) return "";
