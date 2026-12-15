@@ -61,6 +61,8 @@
 .rt-det .det-datos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .rt-det .det-totales { grid-template-columns: 1fr; }
 .rt-det .det-tabla { font-size: 12.5px; }
+.rt-det__imp-nota { display: block; font-size: 11.5px; color: rgb(var(--g-500)); margin-top: 1px; }
+.rt-det__imp-nota--aviso { color: rgb(var(--av-600)); }
 .rt-det .det-tarjeta ul { margin: 0; padding-left: 18px; list-style: disc; font-size: 12.5px; }
 .rt-det .det-tarjeta li { margin: 3px 0; overflow-wrap: anywhere; }
 .rt-det__nodo { font-size: 12px; font-weight: 700; color: rgb(var(--g-700)); margin: 12px 0 6px; }
