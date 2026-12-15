@@ -36,7 +36,7 @@
 
     var ladoUrl = (Q.get("lado") || "").toLowerCase();
     var E = {
-        empresa: null, clientes: null, rfc: null, datos: null, cargado: null, filas: [], nCarga: 0,
+        empresa: null, clientes: null, rfc: null, datos: null, cargado: null, filas: [], nCarga: 0, otro: null,
         lado: ladoUrl === "emitida" || ladoUrl === "emitidas" ? "emitida" : "recibida",
         ver: Q.get("ver") === "papel" ? "papel" : "lista",
         por: Q.get("por") === "periodo" ? "periodo" : "expedicion",
@@ -134,7 +134,7 @@
     }
 
     function arrancarEmpresa() {
-        E.datos = null; E.cargado = null; E.filas = []; E.papel = null;
+        E.datos = null; E.cargado = null; E.filas = []; E.papel = null; E.otro = null;
         E.nPapel++; $("papel").innerHTML = "";          // el papel de la empresa de antes no se queda a la vista
         E.busqueda = ""; $("buscar").value = ""; E.rapidos = {}; E.av = {};
         Object.keys(E.tablas).forEach(function (l) { E.tablas[l].limpiarSeleccion(); });
@@ -207,15 +207,21 @@
         var r = E.P.rango();
         return { desde: r.desde || "", hasta: r.hasta || "" };
     }
-    function periodoYaCargado() {
-        var c = E.cargado, r = E.P.rango();
-        return !!(c && c.hay && c.rfc === E.rfc && c.lado === E.lado && c.por === E.por && hayEleccion() &&
+    // ¿Lo cargado (c: de la tabla o del otro lado) cubre lo elegido ahora? Entonces se afina aquí, sin volver a pedir nada.
+    function cubre(c, lado) {
+        var r = E.P.rango();
+        return !!(c && c.hay && c.rfc === E.rfc && c.lado === lado && c.por === E.por && hayEleccion() &&
                   (!c.desde || (r.desde && r.desde >= c.desde)) && (!c.hasta || (r.hasta && r.hasta <= c.hasta)));
     }
+    function periodoYaCargado() { return cubre(E.cargado, E.lado); }
     function alCambiarPeriodo() {
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
         enlaces();
-        if (periodoYaCargado()) { E.nCarga++; pintarConteos(); pintarPestanas(); aplicar(); if (E.ver === "papel") cargarPapel(); avisarListo(); }
+        if (periodoYaCargado()) {
+            E.nCarga++; pintarConteos(); pintarPestanas(); aplicar(); pintarAvanzados();
+            if (E.ver === "papel") cargarPapel();
+            avisarListo();
+        }
         else cargar();
     }
     function textoPeriodo() { return hayEleccion() ? E.P.texto() : "ningún periodo"; }
@@ -255,6 +261,12 @@
         ((E.datos && E.datos.meses) || []).forEach(function (x) { m[x.periodo] = x[E.lado] || 0; });
         E.P.conteos(m);
     }
+    /* El número de cada pestaña es lo que esa pestaña enseña con lo elegido (lección 10; 15-dic-2026, el dueño aprobó el arreglo):
+       el lado que ves se cuenta en su tabla. El otro, por fecha de expedición y meses, con las cuentas por mes del servidor (cada
+       retención cae en un solo mes). Por periodo de la retención (una constancia anual toca varios meses: sumar meses contaría de
+       más) o por fechas (el servidor contó el rango que se cargó, no el que se afinó después) se cuenta aquí, con la misma regla de
+       la tabla, en las retenciones de ese lado: las de la última vez que se vio, si cubren lo elegido, o se piden por detrás.
+       null = todavía no se sabe (no se pinta número, como en Administración de XML). */
     function cuentaLado(l) {
         if (!E.datos || !hayEleccion()) return null;
         if (l === E.lado && E.cargado && E.cargado.lado === l) return (E.datos.filas || []).filter(enPeriodo).length;
@@ -264,7 +276,26 @@
             (E.datos.meses || []).forEach(function (x) { porMes[x.periodo] = x[l] || 0; });
             return ms.reduce(function (t, p) { return t + (porMes[p] || 0); }, 0);
         }
-        return E.datos.conteos ? E.datos.conteos[l] : null;
+        var o = E.otro;
+        if (cubre(o, l) && o.filas) return o.filas.filter(enPeriodo).length;
+        pedirOtroLado(l);
+        return null;
+    }
+    // Las retenciones del otro lado, con el mismo periodo y «Periodo por» que la tabla, solo para contar su pestaña
+    function pedirOtroLado(l) {
+        var c = E.cargado;
+        if (!c || !c.hay || c.lado === l || c.rfc !== E.rfc || c.por !== E.por) return;
+        var o = E.otro;
+        if (o && o.rfc === c.rfc && o.lado === l && o.por === c.por && o.desde === c.desde && o.hasta === c.hasta) return;   // ya se pidió (o falló)
+        var pedido = { rfc: c.rfc, lado: l, por: c.por, hay: true, desde: c.desde, hasta: c.hasta, filas: null };
+        E.otro = pedido;
+        var q = "?rfc=" + encodeURIComponent(c.rfc) + "&lado=" + ladoApi(l) + (c.desde ? "&desde=" + c.desde : "") + (c.hasta ? "&hasta=" + c.hasta : "") +
+            (c.por === "periodo" ? "&por=periodo" : "");
+        apiJSON("/api/retenciones/registros" + q).then(function (d) {
+            if (E.otro !== pedido) return;
+            pedido.filas = d.filas || [];
+            pintarPestanas();
+        }).catch(function () { /* sin número en esa pestaña; al abrirla se carga como siempre */ });
     }
     function pintarPestanas() {
         var papel = E.ver === "papel";
@@ -338,6 +369,10 @@
         }
         if (yo !== E.nCarga || rfc !== E.rfc || lado !== E.lado) return;
         sinAcceso(false);
+        // Al cambiar de pestaña, lo del lado que se deja sirve para contar su número sin volver a pedirlo
+        var antes = E.cargado;
+        if (E.datos && antes && antes.hay && antes.lado !== lado && antes.rfc === rfc && antes.por === por)
+            E.otro = Object.assign({}, antes, { filas: E.datos.filas || [] });
         E.datos = d;
         E.cargado = { rfc: rfc, lado: lado, por: por, hay: hay, desde: hay ? r.desde : "", hasta: hay ? r.hasta : "" };
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
@@ -539,18 +574,32 @@
         h.push('<label>Estado SAT<select data-av="estado"><option value="">Todos</option>' +
             ["Vigente", "Cancelada", "Sin validar", "No aparece en el SAT"].filter(function (v) { return estados[v] || E.av.estado === v; })
                 .map(function (v) { return opcion(v, v, E.av.estado); }).join("") + "</select></label>");
-        h.push('<label>Clave de retención<select data-av="clave"><option value="">Todas</option>' + (d.claves || []).map(function (c) {
-            return opcion(c.clave, (c.descripcion ? c.clave + " - " + c.descripcion : c.clave) + " (" + c.n + ")", E.av.clave);
-        }).join("") + "</select></label>");
+        // Clave y complemento: cuántas hay en lo que enseña la tabla con el periodo elegido (lección 10; 15-dic-2026, el dueño). Se
+        // cuentan aquí con la misma regla del filtro: si se afinan los meses o las fechas sin volver a cargar, la lista del
+        // servidor sigue siendo la de todo lo cargado. Como «Estado SAT», solo las que hay (o la elegida, aunque quede en 0).
+        h.push('<label>Clave de retención<select data-av="clave"><option value="">Todas</option>' + opcionesContadas(d.claves, "clave", filas, function (c) {
+            return c.descripcion ? c.clave + " - " + c.descripcion : conDescClave(c.clave);
+        }) + "</select></label>");
         h.push('<label>Impuesto retenido<select data-av="impuesto"><option value="">Todos</option>' + Object.keys(IMPUESTOS).map(function (k) {
             return opcion(k, IMPUESTOS[k][0], E.av.impuesto);
         }).join("") + "</select></label>");
-        h.push('<label>Complemento<select data-av="complemento"><option value="">Todos</option>' + (d.complementos || []).map(function (c) {
-            return opcion(c.clave, c.nombre + " (" + c.n + ")", E.av.complemento);
-        }).join("") + "</select></label>");
+        h.push('<label>Complemento<select data-av="complemento"><option value="">Todos</option>' + opcionesContadas(d.complementos, "complemento", filas, function (c) {
+            return c.nombre || nombreComplemento(c.clave);
+        }) + "</select></label>");
         h.push('<label>Total retenido desde<input type="number" step="0.01" data-av="min" placeholder="0.00" value="' + esc(E.av.min || "") + '"></label>');
         h.push('<label>hasta<input type="number" step="0.01" data-av="max" placeholder="sin tope" value="' + esc(E.av.max || "") + '"></label>');
         $("avanzados").innerHTML = h.join("");
+    }
+    function opcionesContadas(lista, k, filas, nombre) {
+        var elegido = E.av[k], vistas = {};
+        var todas = (lista || []).slice();
+        if (elegido && !todas.some(function (c) { return c.clave === elegido; })) todas.push({ clave: elegido });
+        return todas.map(function (c) {
+            if (vistas[c.clave]) return "";
+            vistas[c.clave] = 1;
+            var n = filas.filter(function (f) { return AV[k].pasa(f, c.clave); }).length;
+            return n || c.clave === elegido ? opcion(c.clave, nombre(c) + " (" + n.toLocaleString("es-MX") + ")", elegido) : "";
+        }).join("");
     }
     function pintarFiltrosActivos() {
         var chips = [];
@@ -1001,7 +1050,7 @@
             var texto = (r.nuevas || 0) + " nueva(s)" + (r.duplicadas ? ", " + r.duplicadas + " ya estaban" : "") +
                 (r.ajenas ? ", " + r.ajenas + " de otra empresa" : "") + (r.rechazadas ? ", " + r.rechazadas + " no son retenciones" : "") + ".";
             if (r.nuevas) listo("Ya quedó: " + texto + " Las ves en la tabla si caen en el periodo elegido.", $("btn-subir")); else avisar(texto);
-            E.cargado = null;
+            E.cargado = null; E.otro = null;           // lo subido puede ser del otro lado: su número se vuelve a contar
             await cargar();
         } catch (e) { avisar(e.message); }
         finally { boton.disabled = false; boton.innerHTML = html; $("subir").value = ""; }
