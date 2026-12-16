@@ -6,6 +6,10 @@
  *   Se carga aparte de las demás tarjetas (/api/admin/sistema/servidores, sin ssh): si tarda o falla, no detiene la pantalla.
  * 7-dic-2026 (pase 49 E2, docs/prd/dos_servidores.md etapa 2): arriba de «Última copia a la VPS», la línea «Copia casi al
  *   momento» (copia.copia_viva: estado, etiqueta y detalle que arma el backend; herramientas/servidores/copia_viva.py).
+ * 16-dic-2026 (dos servidores, etapa 3, «el árbitro, solo mirando»): dos renglones a lo ancho, «Árbitro (solo mirando)» (qué
+ *   diría el árbitro de Cloudflare y si coincide con lo que hizo el vigilante: s.arbitro, lo arma modulos/admin/arbitro.py) y,
+ *   si hubo cambios en los últimos 7 días, «Al cambiar de máquina» (con los trámites que la otra tenía a medias). Un backend
+ *   de antes no trae s.arbitro: no se pintan.
  */
 (function () {
     "use strict";
@@ -22,8 +26,9 @@
         return d.toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: ZONA });
     }
     function chip(texto, tono) { return '<span class="srv-chip srv-chip--' + (tono || "gris") + '">' + esc(texto) + "</span>"; }
-    function fila(etiqueta, valor, nota) {
-        return '<div class="srv-fila"><dt>' + esc(etiqueta) + "</dt><dd>" + valor + (nota ? '<small>' + nota + "</small>" : "") + "</dd></div>";
+    function fila(etiqueta, valor, nota, clase) {
+        return '<div class="srv-fila' + (clase ? " " + clase : "") + '"><dt>' + esc(etiqueta) + "</dt><dd>" + valor +
+            (nota ? '<small>' + nota + "</small>" : "") + "</dd></div>";
     }
 
     function pintar(s) {
@@ -54,6 +59,14 @@
             (ll.urgentes_7d ? " · <b>" + esc(ll.urgentes_7d) + " URGENTE(S) en 7 días</b>" : "");
         var sw = function (prendido, nombre) { return '<span class="srv-sw' + (prendido ? " srv-sw--on" : "") + '" aria-label="' + esc(nombre + ": " + (prendido ? "prendido" : "apagado")) + '"><i></i>' + esc(nombre) + "</span>"; };
         var u = s.ultimo_trabajo || {};
+        // 16-dic-2026 (etapa 3): el árbitro, solo mirando
+        var ar = s.arbitro || null;
+        var TONO_ARB = { coinciden: "ok", desfase: "azul", diferencia: "mal", forzado: "gris", aviso_apagado: "azul", sin_arbitro: "aviso",
+                         sin_vigilante: "aviso", sin_senales: "mal", sin_comparar: "gris", sin_instalar: "gris", error: "mal" };
+        var filasArbitro = !ar ? "" :
+            fila("Árbitro (solo mirando)", chip(ar.etiqueta || "No se pudo leer", TONO_ARB[ar.estado] || "gris"), esc(ar.detalle || ""), "srv-fila--ancha") +
+            (ar.al_cambiar && ar.al_cambiar.texto ? fila("Al cambiar de máquina", chip(ar.al_cambiar.cambios + (ar.al_cambiar.cambios === 1 ? " cambio" : " cambios") +
+                " en 7 días", "gris"), esc(ar.al_cambiar.texto), "srv-fila--ancha") : "");
         caja.innerHTML = '<div class="srv-cabeza"><p class="srv-titulo">Servidores</p>' +
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
@@ -66,6 +79,7 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
+            filasArbitro +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();

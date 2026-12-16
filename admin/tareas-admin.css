@@ -114,6 +114,7 @@
 .srv-fila dd small { flex-basis: 100%; font-size: 11px; color: rgb(var(--g-500)); }
 .srv-fila dd small a { color: rgb(var(--g-700)); font-weight: 700; text-decoration: underline; }
 .srv-fila code { font-size: 12px; font-weight: 700; }
+.srv-fila--ancha { grid-column: 1 / -1; }   /* 16-dic-2026: el árbitro y «Al cambiar de máquina» (textos largos), a lo ancho */
 .srv-chip { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgb(var(--g-100)); color: rgb(var(--g-600)); }
 .srv-chip--ok { background: rgb(var(--ok-50, 236 253 245)); color: rgb(var(--ok-700, 4 120 87)); }
 .srv-chip--mal { background: rgb(var(--er-50, 254 242 242)); color: rgb(var(--er-700, 185 28 28)); }
