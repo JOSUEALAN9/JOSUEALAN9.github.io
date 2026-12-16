@@ -688,7 +688,7 @@
         $("nota-deducidas-texto").textContent = (lista.length ? lista.length.toLocaleString("es-MX") + " retención(es) con un impuesto deducido del tipo de pago" : "") +
             (lista.length && noc ? " y " + noc.toLocaleString("es-MX") + " con uno que no coincide con su tipo de pago" : "") +
             (!lista.length && noc ? noc.toLocaleString("es-MX") + " retención(es) con un impuesto que no coincide con su tipo de pago" : "") +
-            (lista.length || noc ? ". Ábrelas para confirmar o cambiar el impuesto." : "");
+            (lista.length || noc ? (E.datos && E.datos.puede_decidir ? ". Ábrelas para confirmar o cambiar el impuesto." : ". Ábrelas para ver cuál es.") : "");
         b.hidden = !lista.length || !(E.datos && E.datos.puede_decidir);
         b.textContent = lista.length === 1 ? "Confirmar la deducida" : "Confirmar las " + lista.length.toLocaleString("es-MX") + " deducidas";
         b.dataset.n = String(lista.length);
@@ -711,7 +711,7 @@
                 { rfc: rfc, lado: ladoApi(lado), uuids: lista.map(function (f) { return f.uuid; }), esperadas: n })).json();
             listo("Listo: " + (r.retenciones === 1 ? "1 retención confirmada." : (r.retenciones || n).toLocaleString("es-MX") + " retenciones confirmadas."));
         } catch (e) { avisar(e.message); }
-        finally { E.confirmando = false; }
+        finally { E.confirmando = false; pintarNotaDeducidas(); }          // si entre tanto se cambió de empresa, el botón no se queda apagado
         trasDecidir(rfc);
     }
     /* Cuántas no se han revisado ante el SAT (23-nov-2026): su estado lo trae la lista de la madrugada */
@@ -1003,7 +1003,9 @@
             await enviarJSON("POST", "/api/retenciones/impuesto", cuerpoPet);
         } catch (err) {
             avisar(err.message);
-            if (err.estado === 409) pintarDetalle(fila, cuerpo, { rfc: rfc });          // lo que vio ya no es lo que hay
+            // lo que vio ya no es lo que hay: se vuelve a pedir, pero solo si el panel sigue en ESA retención (si ya pasó a otra con
+            // las flechas, esta respuesta no le pinta encima la de antes: lección 90)
+            if (err.estado === 409) { if (PEDIDO.uuid === cuerpoPet.uuid && raiz.isConnected) pintarDetalle(fila, cuerpo, { rfc: rfc }); trasDecidir(rfc); }
             else { botones.forEach(function (x) { x.disabled = false; }); b.classList.remove("ui-btn--cargando"); }
             return;
         }
@@ -1320,7 +1322,12 @@
                 clave: g.clave || "", anio: String(p.anio), esperadas: n })).json();
             var m = r.retenciones || n;
             listo("Listo: " + (m === 1 ? "1 retención de este " + quien + " confirmada." : m.toLocaleString("es-MX") + " retenciones de este " + quien + " confirmadas."));
-        } catch (e) { avisar(e.message); todos.forEach(function (x) { x.disabled = false; }); return; }
+        } catch (e) {
+            avisar(e.message);
+            // 409: la cuenta del botón ya no es la de ahora; el papel se vuelve a pedir (si no, el mismo botón fallaría siempre)
+            if (e.estado === 409) trasDecidir(rfc); else todos.forEach(function (x) { x.disabled = false; });
+            return;
+        }
         trasDecidir(rfc);
     }
     function abrirMes(ev) {
