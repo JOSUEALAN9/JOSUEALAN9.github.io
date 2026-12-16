@@ -700,7 +700,7 @@
         var lista = pendientesQueSeVen(), n = lista.length, rfc = E.rfc, lado = E.lado;
         if (!n || String(n) !== b.dataset.n) return;
         var ok = await Fiscontable.confirmar({ titulo: n === 1 ? "¿Confirmar el impuesto deducido de 1 retención?" : "¿Confirmar el impuesto deducido de " + n.toLocaleString("es-MX") + " retenciones?",
-            texto: "Se queda el impuesto que se dedujo de su tipo de pago y la marca se quita de la tabla, el Excel, el papel de trabajo y el PDF. " +
+            texto: "Se queda el impuesto que se dedujo de su tipo de pago y la marca se quita de la tabla, el Excel y el papel de trabajo (el PDF sigue diciendo lo del XML). " +
                 "Nada se manda al SAT. Puedes deshacerlo en el detalle de cada una.", si: n === 1 ? "Confirmar" : "Confirmar las " + n.toLocaleString("es-MX") });
         if (!ok || rfc !== E.rfc || lado !== E.lado || E.cargando) return;
         // La cuenta viaja con la acción: si entre tanto cambió lo que se ve, no se confirma otra cosa
@@ -1311,7 +1311,7 @@
         var n = Number(g.deducidas) || 0, rfc = E.rfc, lado = E.lado, yo = E.nPapel, quien = E.lado === "recibida" ? "retenedor" : "receptor";
         var ok = await Fiscontable.confirmar({ titulo: "¿Confirmar el impuesto deducido de " + (n === 1 ? "1 retención" : n.toLocaleString("es-MX") + " retenciones") + "?",
             texto: "De " + (g.nombre || g.rfc) + " (" + g.rfc + ") en " + p.anio + ". Se queda el impuesto que se dedujo de su tipo de pago y la marca se quita " +
-                "del papel de trabajo, el Excel, la tabla y el PDF. Nada se manda al SAT. Puedes deshacerlo en el detalle de cada una.",
+                "del papel de trabajo, el Excel y la tabla (el PDF sigue diciendo lo del XML). Nada se manda al SAT. Puedes deshacerlo en el detalle de cada una.",
             si: n === 1 ? "Confirmar" : "Confirmar las " + n.toLocaleString("es-MX") });
         if (!ok || yo !== E.nPapel || rfc !== E.rfc || lado !== E.lado) return;          // el papel cambió mientras tanto: no se aplica a otro
         // Mientras va la petición, ningún «Confirmar todas» del papel decide (lección 88)
