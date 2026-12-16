@@ -969,10 +969,11 @@
     }
     function botonesImpuesto(i, idx) {
         var nombre = NOMBRE_IMP[i.impuesto] || i.nombre || "";
-        var titulo = i.decidir.marca === "deducido" ? "Se queda " + nombre + " y la marca se quita"
-            : "Vale el del XML (" + nombre + ") y el aviso se quita";
+        // 16-dic-2026 (el dueño: «el PDF siempre el del XML»): lo dice también aquí, junto a «Ver PDF», no solo en «Confirmar todas»
+        var titulo = (i.decidir.marca === "deducido" ? "Se queda " + nombre + " y la marca se quita"
+            : "Vale el del XML (" + nombre + ") y el aviso se quita") + " de la tabla, el Excel y el papel de trabajo; el PDF sigue diciendo lo del XML";
         return '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-imp-accion="confirmar" data-imp-i="' + idx + '" title="' + esc(titulo) + '">Confirmar</button>' +
-            '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-imp-accion="cambiar" data-imp-i="' + idx + '" title="Elegir ISR, IVA o IEPS">Cambiar</button>';
+            '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-imp-accion="cambiar" data-imp-i="' + idx + '" title="Elegir ISR, IVA o IEPS (el PDF sigue diciendo lo del XML)">Cambiar</button>';
     }
     function opcionesCambiar(i, idx) {
         var del = i.decidir.del_tipo_pago, noCoincide = i.decidir.marca === "no_coincide";
