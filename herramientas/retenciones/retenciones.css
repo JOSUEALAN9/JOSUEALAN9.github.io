@@ -16,6 +16,9 @@
 .rt-cifra--total b { font-size: 16px; }
 .rt-cifra--tenue b { color: rgb(var(--g-500)); }
 .rt-nota { margin: -4px 0 10px; font-size: 12.5px; color: rgb(var(--g-600)); }
+.rt-nota--imp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: rgb(var(--av-600)); overflow-wrap: anywhere; min-width: 0; }
+.rt-nota--imp[hidden] { display: none; }
+.rt-papel__conf { margin-left: 6px; font-size: 12px; }
 .rt-marco { position: relative; }
 /* Sin acceso a la empresa (403 del servidor): solo el aviso; ni pestañas, ni totales, ni la barra de la tabla */
 .rt-sin-acceso .rt-fila-seg, .rt-sin-acceso .xml-toolbar, .rt-sin-acceso .xml-pie, .rt-sin-acceso .rt-cifras { display: none !important; }
@@ -65,6 +68,15 @@
 .rt-det .det-tabla { font-size: 12.5px; }
 .rt-det__imp-nota { display: block; font-size: 11.5px; color: rgb(var(--g-500)); margin-top: 1px; }
 .rt-det__imp-nota--aviso { color: rgb(var(--av-600)); }
+/* 16-dic-2026: «Confirmar» / «Cambiar» junto al impuesto deducido (o que no coincide) y, ya decidido, quién y cuándo en gris */
+.rt-imp-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.rt-imp-acc .ui-btn { white-space: nowrap; }
+.rt-imp-acc__a { font-size: 11.5px; color: rgb(var(--g-500)); }
+.rt-imp-dec { display: block; margin-top: 2px; font-size: 11.5px; color: rgb(var(--g-500)); white-space: normal; overflow-wrap: anywhere; }
+.rt-imp-dec__deshacer { font-size: 11.5px; padding: 0; margin-left: 2px; }
+/* en la computadora los dos botones caben en un renglón; en el celular bajan uno bajo otro (la tabla no se ensancha) */
+@media (min-width: 641px) { .rt-det .det-tabla td:first-child { min-width: 184px; } }
+.rt-imp-acc .ui-btn--28 { padding: 0 10px; }
 .rt-det .det-tarjeta ul { margin: 0; padding-left: 18px; list-style: disc; font-size: 12.5px; }
 .rt-det .det-tarjeta li { margin: 3px 0; overflow-wrap: anywhere; }
 .rt-det__nodo { font-size: 12px; font-weight: 700; color: rgb(var(--g-700)); margin: 12px 0 6px; }

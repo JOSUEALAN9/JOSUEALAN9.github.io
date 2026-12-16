@@ -15,6 +15,9 @@
  * Se pide UNA vez la pestaña y el periodo (/api/retenciones/registros); buscar y filtrar pasa aquí, sin volver a pedir nada.
  * Permisos: el servidor responde 403 si la empresa no es de esta persona («Solo estas»); subir y compartir llevan data-fc-cambia
  * (en solo consulta se apagan solos, barra.js).
+ * 16-dic-2026 (el dueño): «Confirmar» / «Cambiar» / «Deshacer» del impuesto deducido del tipo de pago (o que no coincide) en el
+ * detalle, «Confirmar todas» por retenedor en el papel y «Confirmar las N deducidas» de lo que se ve; solo si el servidor lo
+ * acepta (puede_decidir en /registros, /detalle y /papel). Rutas: POST /api/retenciones/impuesto y /api/retenciones/impuestos/confirmar.
  */
 (function () {
     "use strict";
@@ -361,6 +364,7 @@
         var lado = E.lado, rfc = E.rfc, por = E.por, hay = hayEleccion(), r = rango();
         var yo = ++E.nCarga;
         $("conteo-filas").textContent = "Cargando…";
+        E.cargando = true; pintarNotaDeducidas();           // la cuenta del botón «Confirmar» espera a la lista nueva (lección 32)
         mostrarCarga();
         if (!E.tablas[lado] || !E.cargado || E.cargado.rfc !== rfc) estado("cargando", hay ? "Cargando las retenciones de " + periodoCorto() + "…" : "Cargando…");
         var q = "?rfc=" + encodeURIComponent(rfc) + "&lado=" + ladoApi(lado) + (r.desde ? "&desde=" + r.desde : "") + (r.hasta ? "&hasta=" + r.hasta : "") +
@@ -369,6 +373,7 @@
         try { d = await apiJSON("/api/retenciones/registros" + q); }
         catch (e) {
             if (yo !== E.nCarga) return;
+            E.cargando = false;
             E.CARGA.quitar();
             $("conteo-filas").textContent = "No se pudo cargar.";
             E.datos = null; E.cargado = null; E.filas = [];
@@ -384,6 +389,7 @@
             return;
         }
         if (yo !== E.nCarga || rfc !== E.rfc || lado !== E.lado) return;
+        E.cargando = false;
         sinAcceso(false);
         // Al cambiar de pestaña, lo del lado que se deja sirve para contar su número sin volver a pedirlo
         var antes = E.cargado;
@@ -488,14 +494,18 @@
 
     /* ============================================================ filtrar */
     var RAPIDOS = [["canceladas", "Canceladas"], ["sinvalidar", "Sin validar"], ["noaparece", "No aparece en el SAT"], ["complemento", "Con complemento"],
-                   ["relacionados", "Con relacionados"], ["extranjero", "Receptor extranjero"]];
+                   ["relacionados", "Con relacionados"], ["extranjero", "Receptor extranjero"],
+                   // 16-dic-2026: las que tienen un impuesto por confirmar (deducido del tipo de pago o que no coincide con él)
+                   ["deducido", "Impuesto deducido"], ["nocoincide", "Impuesto que no coincide"]];
     var PRUEBA = {
         canceladas: function (f) { return !!f._cancelada; },
         sinvalidar: function (f) { return (f.estado_sat || "Sin validar") === "Sin validar"; },
         noaparece: function (f) { return f.estado_sat === "No aparece en el SAT"; },
         complemento: function (f) { return !!f.complementos; },
         relacionados: function (f) { return !!f.cfdi_relacionados; },
-        extranjero: function (f) { return f.receptor_nacionalidad === "Extranjero"; }
+        extranjero: function (f) { return f.receptor_nacionalidad === "Extranjero"; },
+        deducido: function (f) { return (Number(f._deducidas) || 0) > 0; },
+        nocoincide: function (f) { return (Number(f._no_coincide) || 0) > 0; }
     };
     var IMPUESTOS = { isr: ["ISR", "isr_retenido"], iva: ["IVA", "iva_retenido"], ieps: ["IEPS", "ieps_retenido"] };
     function nombresConocidos() {
@@ -648,6 +658,7 @@
     /* ============================================================ totales */
     function cifra(t, v, clase) { return '<div class="rt-cifra' + (clase ? " " + clase : "") + '"><small>' + t + "</small><b>" + v + "</b></div>"; }
     function pintarCifras() {
+        pintarNotaDeducidas();
         if (E.ver === "papel") return;
         if (!E.datos || !hayEleccion()) { $("cifras").innerHTML = ""; notaEstado(0); return; }
         var t = { cantidad: 0, canceladas: 0, sin_validar: 0, monto_operacion: 0, isr_retenido: 0, iva_retenido: 0, ieps_retenido: 0, monto_retenido: 0 };
@@ -664,6 +675,44 @@
             cifra("Total retenido", "$" + dinero(t.monto_retenido), "rt-cifra--total") +
             (t.canceladas ? cifra("Canceladas (no suman)", t.canceladas.toLocaleString("es-MX"), "rt-cifra--tenue") : "");
         notaEstado(t.sin_validar);
+    }
+    /* 16-dic-2026: cuántas de las que se ven traen un impuesto deducido del tipo de pago (o que no coincide con él) sin confirmar
+       (la misma regla que el filtro «Impuesto deducido»: lección 10) y «Confirmar las N» (solo confirma; con la cuenta que se ve:
+       si ya no son esas, el servidor no hace nada). Solo a quien el servidor se lo acepta (puede_decidir). */
+    function pendientesQueSeVen() { return E.filas.filter(function (f) { return (Number(f._deducidas) || 0) > 0; }); }
+    function pintarNotaDeducidas() {
+        var p = $("nota-deducidas"), b = $("btn-confirmar-deducidas");
+        var lista = E.ver === "papel" || !E.datos || !hayEleccion() ? [] : pendientesQueSeVen();
+        var noc = E.ver === "papel" || !E.datos || !hayEleccion() ? 0 : E.filas.filter(function (f) { return (Number(f._no_coincide) || 0) > 0; }).length;
+        p.hidden = !lista.length && !noc;
+        $("nota-deducidas-texto").textContent = (lista.length ? lista.length.toLocaleString("es-MX") + " retención(es) con un impuesto deducido del tipo de pago" : "") +
+            (lista.length && noc ? " y " + noc.toLocaleString("es-MX") + " con uno que no coincide con su tipo de pago" : "") +
+            (!lista.length && noc ? noc.toLocaleString("es-MX") + " retención(es) con un impuesto que no coincide con su tipo de pago" : "") +
+            (lista.length || noc ? ". Ábrelas para confirmar o cambiar el impuesto." : "");
+        b.hidden = !lista.length || !(E.datos && E.datos.puede_decidir);
+        b.textContent = lista.length === 1 ? "Confirmar la deducida" : "Confirmar las " + lista.length.toLocaleString("es-MX") + " deducidas";
+        b.dataset.n = String(lista.length);
+        b.disabled = !!E.cargando || !!E.confirmando;
+    }
+    async function confirmarQueSeVen() {
+        var b = $("btn-confirmar-deducidas");
+        if (b.disabled || !E.rfc) return;
+        var lista = pendientesQueSeVen(), n = lista.length, rfc = E.rfc, lado = E.lado;
+        if (!n || String(n) !== b.dataset.n) return;
+        var ok = await Fiscontable.confirmar({ titulo: n === 1 ? "¿Confirmar el impuesto deducido de 1 retención?" : "¿Confirmar el impuesto deducido de " + n.toLocaleString("es-MX") + " retenciones?",
+            texto: "Se queda el impuesto que se dedujo de su tipo de pago y la marca se quita de la tabla, el Excel, el papel de trabajo y el PDF. " +
+                "Nada se manda al SAT. Puedes deshacerlo en el detalle de cada una.", si: n === 1 ? "Confirmar" : "Confirmar las " + n.toLocaleString("es-MX") });
+        if (!ok || rfc !== E.rfc || lado !== E.lado || E.cargando) return;
+        // La cuenta viaja con la acción: si entre tanto cambió lo que se ve, no se confirma otra cosa
+        if (pendientesQueSeVen().length !== n) { avisar("Lo que ves cambió mientras confirmabas: revisa la cuenta y vuelve a intentar."); return; }
+        E.confirmando = true; pintarNotaDeducidas();
+        try {
+            var r = await (await enviarJSON("POST", "/api/retenciones/impuestos/confirmar",
+                { rfc: rfc, lado: ladoApi(lado), uuids: lista.map(function (f) { return f.uuid; }), esperadas: n })).json();
+            listo("Listo: " + (r.retenciones === 1 ? "1 retención confirmada." : (r.retenciones || n).toLocaleString("es-MX") + " retenciones confirmadas."));
+        } catch (e) { avisar(e.message); }
+        finally { E.confirmando = false; }
+        trasDecidir(rfc);
     }
     /* Cuántas no se han revisado ante el SAT (23-nov-2026): su estado lo trae la lista de la madrugada */
     function notaEstado(n) {
@@ -870,23 +919,105 @@
     }
     function dato(etq, val) { return val === null || val === undefined || val === "" ? "" : '<div class="det-dato"><span>' + esc(etq) + "</span><strong>" + esc(val) + "</strong></div>"; }
     function sello(txt, tono) { return '<span class="xml-sello xml-sello--' + tono + '">' + esc(txt) + "</span>"; }
-    var PEDIDO = { uuid: null };
-    async function pintarDetalle(fila, cuerpo) {
-        var uuid = fila.uuid, rfc = E.rfc;
+    var PEDIDO = { uuid: null, n: 0 };
+    // otra: al repintar después de confirmar o cambiar (sin el esqueleto de «Cargando…» y quedándose donde estaba)
+    async function pintarDetalle(fila, cuerpo, otra) {
+        var uuid = fila.uuid, rfc = otra ? otra.rfc : E.rfc, yo = ++PEDIDO.n;
         PEDIDO.uuid = uuid;
-        cuerpo.innerHTML = '<div class="rt-det"><div class="rt-det__cargando" aria-busy="true"><p class="xml-tenue">Cargando la retención…</p>' +
+        if (!otra) cuerpo.innerHTML = '<div class="rt-det"><div class="rt-det__cargando" aria-busy="true"><p class="xml-tenue">Cargando la retención…</p>' +
             '<span class="ui-skel" style="width:70%"></span><span class="ui-skel" style="width:90%"></span><span class="ui-skel" style="width:55%"></span></div></div>';
         var d;
         try { d = await apiJSON("/api/retenciones/detalle?rfc=" + encodeURIComponent(rfc) + "&uuid=" + encodeURIComponent(uuid)); }
         catch (e) {
-            if (PEDIDO.uuid !== uuid) return;
+            if (yo !== PEDIDO.n) return;
             cuerpo.innerHTML = '<div class="rt-det"><div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>No se pudo abrir la retención</b><span>" + esc(e.message) + "</span></div></div>";
             return;
         }
-        if (PEDIDO.uuid !== uuid) return;
+        if (yo !== PEDIDO.n) return;
+        var arriba = otra ? cuerpo.scrollTop : 0;
         cuerpo.innerHTML = '<div class="rt-det">' + htmlDetalle(d, rfc) + "</div>";
+        if (otra) cuerpo.scrollTop = arriba;
         var bx = cuerpo.querySelector("[data-bajar-xml]");
         if (bx) bx.addEventListener("click", function () { bajar(base() + "/xml/" + encodeURIComponent(uuid), uuid + ".xml", bx); });
+        var raiz = cuerpo.querySelector(".rt-det");
+        raiz.addEventListener("click", function (e) { clicImpuesto(e, d, rfc, fila, cuerpo, raiz); });
+    }
+
+    /* ---- Confirmar o cambiar el impuesto deducido (16-dic-2026, el dueño: «¿hay manera de confirmar o cambiar lo deducido?
+       Para que no salga esa marca»). Junto a cada impuesto deducido del tipo de pago, o que no coincide con él: «Confirmar» (se
+       queda) y «Cambiar» (ISR, IVA o IEPS); lo decidido dice quién y cuándo, con «Deshacer». Solo a quien el servidor se lo va a
+       aceptar (d.puede_decidir: no en solo consulta, «Ver como» ni la cuenta de revisión). Nada va al SAT. */
+    var NOMBRE_IMP = { "001": "ISR", "002": "IVA", "003": "IEPS" };
+    function cuandoCorto(iso) {
+        var f = new Date(iso);
+        if (isNaN(f.getTime())) return "";
+        return f.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) + ", " +
+            f.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+    }
+    function htmlDecision(i, idx, puede) {
+        var dec = i.decision, por = i.decidir;
+        if (dec) {
+            var que = dec.accion === "cambiar" ? "Cambiado a " + (NOMBRE_IMP[i.impuesto] || i.nombre || i.impuesto) : "Confirmado";
+            var cuando = dec.cuando ? cuandoCorto(dec.cuando) : "";
+            return '<span class="rt-imp-dec" data-imp-decision="' + esc(dec.accion) + '">' + esc(que + (dec.quien ? " por " + dec.quien : "") + (cuando ? " el " + cuando : "")) +
+                (puede ? ' <button type="button" class="xml-enlace rt-imp-dec__deshacer" data-imp-accion="deshacer" data-imp-i="' + idx + '">Deshacer</button>' : "") + "</span>";
+        }
+        if (!por) return "";
+        var h = por.xml_cambio ? '<span class="rt-det__imp-nota" data-imp-xml-cambio>Su XML cambió desde que se confirmó: revísalo otra vez.</span>' : "";
+        if (!puede) return h;
+        return h + '<span class="rt-imp-acc" data-imp-acciones="' + idx + '">' + botonesImpuesto(i, idx) + "</span>";
+    }
+    function botonesImpuesto(i, idx) {
+        var nombre = NOMBRE_IMP[i.impuesto] || i.nombre || "";
+        var titulo = i.decidir.marca === "deducido" ? "Se queda " + nombre + " y la marca se quita"
+            : "Vale el del XML (" + nombre + ") y el aviso se quita";
+        return '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-imp-accion="confirmar" data-imp-i="' + idx + '" title="' + esc(titulo) + '">Confirmar</button>' +
+            '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-imp-accion="cambiar" data-imp-i="' + idx + '" title="Elegir ISR, IVA o IEPS">Cambiar</button>';
+    }
+    function opcionesCambiar(i, idx) {
+        var del = i.decidir.del_tipo_pago, noCoincide = i.decidir.marca === "no_coincide";
+        return '<span class="rt-imp-acc__a">Cambiar a</span>' + ["001", "002", "003"].filter(function (k) { return k !== i.impuesto; }).map(function (k) {
+            var cola = noCoincide && k === del ? " (tipo de pago)" : "";
+            return '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-imp-accion="elegir" data-imp-a="' + k + '" data-imp-i="' + idx + '"' +
+                (cola ? ' title="El impuesto que dice su tipo de pago"' : "") + ">" + NOMBRE_IMP[k] + cola + "</button>";
+        }).join("") + '<button type="button" class="xml-enlace" data-imp-accion="volver" data-imp-i="' + idx + '">Cancelar</button>';
+    }
+    async function clicImpuesto(e, d, rfc, fila, cuerpo, raiz) {
+        var b = e.target.closest("[data-imp-accion]");
+        if (!b || b.disabled) return;
+        var idx = Number(b.dataset.impI), i = ((d.retencion || {}).impuestos || [])[idx], accion = b.dataset.impAccion;
+        if (!i) return;
+        var caja = raiz.querySelector('[data-imp-acciones="' + idx + '"]');
+        if (accion === "cambiar" && caja) { caja.innerHTML = opcionesCambiar(i, idx); var p = caja.querySelector("button"); if (p) p.focus(); return; }
+        if (accion === "volver" && caja) { caja.innerHTML = botonesImpuesto(i, idx); var c = caja.querySelector("button"); if (c) c.focus(); return; }
+        var info = i.decision || i.decidir;
+        if (!info) return;
+        var cuerpoPet = { rfc: rfc, uuid: (d.retencion || {}).uuid || fila.uuid, indice: idx, huella: info.huella,
+            accion: accion === "elegir" ? "cambiar" : accion };
+        if (accion === "elegir") cuerpoPet.impuesto = b.dataset.impA;
+        // Mientras va la petición, nada más del detalle decide (lección 88): los demás botones también se apagan
+        var botones = [].slice.call(raiz.querySelectorAll("[data-imp-accion]"));
+        botones.forEach(function (x) { x.disabled = true; });
+        b.classList.add("ui-btn--cargando");
+        try {
+            await enviarJSON("POST", "/api/retenciones/impuesto", cuerpoPet);
+        } catch (err) {
+            avisar(err.message);
+            if (err.estado === 409) pintarDetalle(fila, cuerpo, { rfc: rfc });          // lo que vio ya no es lo que hay
+            else { botones.forEach(function (x) { x.disabled = false; }); b.classList.remove("ui-btn--cargando"); }
+            return;
+        }
+        var nombre = NOMBRE_IMP[cuerpoPet.impuesto || i.impuesto] || i.nombre || "";
+        listo(cuerpoPet.accion === "deshacer" ? "Listo: regresó a como se leyó del XML." : cuerpoPet.accion === "cambiar"
+            ? "Listo: ahora cuenta como " + nombre + "." : "Listo: se queda " + nombre + ".");
+        if (PEDIDO.uuid === cuerpoPet.uuid && raiz.isConnected) pintarDetalle(fila, cuerpo, { rfc: rfc });
+        trasDecidir(rfc);
+    }
+    // La tabla, sus totales y el papel de trabajo se vuelven a pedir: suman con lo elegido y ya no cuentan la marca
+    function trasDecidir(rfc) {
+        if (rfc !== E.rfc) return;
+        E.otro = null;
+        cargar();
     }
     function htmlDetalle(d, rfc) {
         var r = d.retencion || {}, f = d.fila || {}, h = [];
@@ -922,10 +1053,11 @@
             '<tr class="det-gran"><td>Total retenido</td><td>$' + dinero(r.monto_retenido) + "</td></tr></tbody></table></div>");
         if (imps.length) {
             h.push('<div class="det-tarjeta"><h2>Impuestos retenidos</h2><div class="det-scroll"><table class="det-tabla"><thead><tr><th>Impuesto</th><th class="num">Base</th><th>Tipo de pago</th><th class="num">Monto</th></tr></thead><tbody>' +
-                imps.map(function (i) {
+                imps.map(function (i, k) {
                     // 15-dic-2026 (pase 53): el impuesto que el XML no traía y se dedujo de su tipo de pago, y el que no cuadra con él
                     var nota = (i.impuesto_origen === "tipo_pago" ? '<span class="rt-det__imp-nota" data-imp-deducido>deducido del tipo de pago</span>' : "") +
-                        (i.aviso ? '<span class="rt-det__imp-nota rt-det__imp-nota--aviso" data-imp-aviso>' + esc(i.aviso) + "</span>" : "");
+                        (i.aviso ? '<span class="rt-det__imp-nota rt-det__imp-nota--aviso" data-imp-aviso>' + esc(i.aviso) + "</span>" : "") +
+                        htmlDecision(i, k, !!d.puede_decidir);          // 16-dic-2026: confirmar, cambiar o deshacer
                     return "<tr><td>" + esc(i.nombre || conDesc("impuesto", i.impuesto)) + nota + '</td><td class="num">' + (i.base === null || i.base === undefined ? "—" : "$" + dinero(i.base)) +
                         "</td><td>" + esc(i.tipo_pago_desc ? (i.tipo_pago && i.tipo_pago !== i.tipo_pago_desc ? i.tipo_pago + " - " : "") + i.tipo_pago_desc : (i.tipo_pago || "")) +
                         '</td><td class="num">$' + dinero(i.monto) + "</td></tr>";
@@ -1084,6 +1216,7 @@
         pintarPestanas();
         $("papel").hidden = E.ver !== "papel";
         $("vista-lista").hidden = E.ver === "papel";
+        pintarNotaDeducidas();
         Fiscontable.url({ ver: E.ver === "papel" ? "papel" : null });
     }
     function cambiarVer(ver) {
@@ -1135,15 +1268,17 @@
         var nDed = Number(p.deducidas) || 0, nNoc = Number(p.no_coinciden) || 0;
         var notaImp = (nDed ? nDed.toLocaleString("es-MX") + " retención(es) con un impuesto deducido del tipo de pago (su XML no dice el impuesto). " : "") +
             (nNoc ? nNoc.toLocaleString("es-MX") + " retención(es) con un impuesto que no coincide con su tipo de pago. " : "");
-        var ded = function (g) {
+        var ded = function (g, extra) {
             var n = Number(g.deducidas) || 0;
-            return n ? ' <span class="rt-sub rt-papel__ded" data-papel-deducidas>' + n.toLocaleString("es-MX") + " con impuesto deducido del tipo de pago</span>" : "";
+            return n ? ' <span class="rt-sub rt-papel__ded" data-papel-deducidas>' + n.toLocaleString("es-MX") + " con impuesto deducido del tipo de pago" + (extra || "") + "</span>" : "";
         };
         $("papel").innerHTML = '<h2 id="rt-papel-titulo">Por mes · ' + esc(p.anio) + "</h2>" +
             '<p class="rt-papel__nota" data-globo-en="#rt-papel-titulo" data-globo-nombre="Para qué sirve el papel de trabajo">' + (E.lado === "recibida"
                 ? "Lo que le retuvieron a la empresa, para acreditarlo en la declaración del mes y en la anual."
                 : "Lo que la empresa retuvo a terceros, para enterarlo en la declaración del mes.") + " Toca un mes para ver el detalle por " + quien.toLowerCase() + ". Es el año del periodo elegido.</p>" +
-            (notaImp ? '<p class="rt-papel__nota rt-papel__nota--imp" data-papel-nota-imp>' + esc(notaImp) + "Ábrelas en Comprobantes para ver cuál es.</p>" : "") +
+            (notaImp ? '<p class="rt-papel__nota rt-papel__nota--imp" data-papel-nota-imp>' + esc(notaImp) + (p.puede_decidir && nDed
+                ? "Confírmalas en el renglón de su " + quien.toLowerCase() + " («Confirmar todas») o ábrelas en Comprobantes para cambiar el impuesto.</p>"
+                : "Ábrelas en Comprobantes para ver cuál es.</p>") : "") +
             '<div class="rt-papel__caja"><table><thead><tr><th>Periodo</th><th>' + quien + "es y CFDI</th>" + cab + "</tr></thead><tbody>" +
             p.periodos.map(function (per) {
                 return '<tr data-per="' + esc(per.clave) + '" aria-expanded="false" tabindex="0"><td><b>' + esc(per.nombre) + "</b></td><td>" + per.filas.length + " " +
@@ -1155,8 +1290,11 @@
             }).join("") + "</tbody><tfoot><tr><td>Total del año</td><td>" + t.cantidad + " CFDI</td>" + num(t) + "</tr></tfoot></table></div>" +
             "<h2>Por " + quien.toLowerCase() + " en el año</h2>" +
             '<div class="rt-papel__caja"><table><thead><tr><th>' + quien + "</th><th>Concepto</th>" + cab + "</tr></thead><tbody>" +
-            (p.por_retenedor || []).map(function (g) {
-                return "<tr><td>" + esc(g.nombre) + ' <span class="rt-sub">' + esc(g.rfc) + "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + ded(g) + "</td>" + num(g) + "</tr>";
+            (p.por_retenedor || []).map(function (g, k) {
+                // 16-dic-2026: «Confirmar todas» de ese retenedor (solo confirma; con su cuenta: si ya no son esas, no se hace nada)
+                var conf = p.puede_decidir && Number(g.deducidas) > 0 && g.rfc
+                    ? ' <button type="button" class="xml-enlace rt-papel__conf" data-confirmar-ret="' + k + '" title="Se queda el impuesto que se dedujo de su tipo de pago">Confirmar todas</button>' : "";
+                return "<tr><td>" + esc(g.nombre) + ' <span class="rt-sub">' + esc(g.rfc) + "</span></td><td>" + esc(g.concepto || ("Clave " + g.clave)) + " · " + g.cantidad + ded(g, conf) + "</td>" + num(g) + "</tr>";
             }).join("") + "</tbody></table></div>" +
             (canc.length ? '<h2>Canceladas ante el SAT · no suman</h2><div class="rt-papel__caja"><table><thead><tr><th>Periodo</th><th>' + quien +
                 "</th><th>Expedida</th><th>Cancelada</th>" + cab + "</tr></thead><tbody>" + canc.map(function (c) {
@@ -1164,6 +1302,26 @@
                         "</span></td><td>" + esc(fecha(c.fecha_exp).slice(0, 10)) + "</td><td>" + esc(c.fecha_cancelacion ? fecha(c.fecha_cancelacion).slice(0, 10) : "—") + "</td>" + num(c) + "</tr>";
                 }).join("") + "</tbody></table></div>" : "");
         if (Fiscontable.globos) Fiscontable.globos($("papel"));
+    }
+    async function confirmarRetenedor(b) {
+        var p = E.papel, g = p && (p.por_retenedor || [])[Number(b.dataset.confirmarRet)];
+        if (!g || b.disabled || !E.rfc) return;
+        var n = Number(g.deducidas) || 0, rfc = E.rfc, lado = E.lado, yo = E.nPapel, quien = E.lado === "recibida" ? "retenedor" : "receptor";
+        var ok = await Fiscontable.confirmar({ titulo: "¿Confirmar el impuesto deducido de " + (n === 1 ? "1 retención" : n.toLocaleString("es-MX") + " retenciones") + "?",
+            texto: "De " + (g.nombre || g.rfc) + " (" + g.rfc + ") en " + p.anio + ". Se queda el impuesto que se dedujo de su tipo de pago y la marca se quita " +
+                "del papel de trabajo, el Excel, la tabla y el PDF. Nada se manda al SAT. Puedes deshacerlo en el detalle de cada una.",
+            si: n === 1 ? "Confirmar" : "Confirmar las " + n.toLocaleString("es-MX") });
+        if (!ok || yo !== E.nPapel || rfc !== E.rfc || lado !== E.lado) return;          // el papel cambió mientras tanto: no se aplica a otro
+        // Mientras va la petición, ningún «Confirmar todas» del papel decide (lección 88)
+        var todos = [].slice.call($("papel").querySelectorAll("[data-confirmar-ret]"));
+        todos.forEach(function (x) { x.disabled = true; });
+        try {
+            var r = await (await enviarJSON("POST", "/api/retenciones/impuestos/confirmar", { rfc: rfc, lado: ladoApi(lado), contraparte: g.rfc,
+                clave: g.clave || "", anio: String(p.anio), esperadas: n })).json();
+            var m = r.retenciones || n;
+            listo("Listo: " + (m === 1 ? "1 retención de este " + quien + " confirmada." : m.toLocaleString("es-MX") + " retenciones de este " + quien + " confirmadas."));
+        } catch (e) { avisar(e.message); todos.forEach(function (x) { x.disabled = false; }); return; }
+        trasDecidir(rfc);
     }
     function abrirMes(ev) {
         var tr = ev.target.closest("tr[data-per]");
@@ -1253,12 +1411,15 @@
         });
         $("btn-limpiar-sel").addEventListener("click", function () { if (tabla()) tabla().limpiarSeleccion(); pintarSeleccion(); });
         $("btn-excel").addEventListener("click", descargarExcel);
+        $("btn-confirmar-deducidas").addEventListener("click", confirmarQueSeVen);
         $("btn-zip").addEventListener("click", descargarZip);
         $("btn-subir").addEventListener("click", function () { if (!this.disabled) $("subir").click(); });
         $("subir").addEventListener("change", function () { subir(this.files); });
         $("papel").addEventListener("click", function (e) {
             if (e.target.closest("[data-reintentar-carga]")) { cargar(); return; }
             if (e.target.closest("[data-reintentar-papel]")) { cargarPapel(); return; }
+            var cr = e.target.closest("[data-confirmar-ret]");
+            if (cr) { confirmarRetenedor(cr); return; }
             abrirMes(e);
         });
         $("papel").addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.closest("tr[data-per]")) { e.preventDefault(); abrirMes(e); } });
