@@ -12,6 +12,10 @@
  *   de antes no trae s.arbitro: no se pintan.
  * 17-dic-2026 (etapa 4, «el permiso manda»): el renglón se llama como diga el backend (s.arbitro.titulo: «Árbitro (manda)» o
  *   «Árbitro (solo mirando)») y tiene tres estados más: con_permiso, espera y sin_permiso.
+ * 17-dic-2026 (etapa 5, «la VPS toma todo»): con s.arbitro.toma_todo (solo con el permiso mandando), el renglón «La VPS toma todo»
+ *   (prendido/apagado, si la VPS atiende con todo y qué espera a la Vostro), «La Vostro» (al día: jala la base de la VPS; lo que solo
+ *   tenía ella) y «Regreso a la Vostro» (solo, o el botón «Regresar ya» con el PIN del administrador, solo en la VPS con todo). La copia
+ *   casi al momento tiene un estado más: «Jalando de la VPS». Un backend de antes no trae toma_todo: no se pinta.
  */
 (function () {
     "use strict";
@@ -35,7 +39,7 @@
 
     function pintar(s) {
         var a = s.atiende || {}, c = s.copia || {}, v = s.version || {}, luz = s.corriente || {}, ll = s.llave || {}, i = s.interruptores || {};
-        var tonoAtiende = a.clave === "vostro" ? "ok" : a.clave === "vps_trabaja" ? "azul" : "aviso";
+        var tonoAtiende = a.clave === "vostro" ? "ok" : (a.clave === "vps_trabaja" || a.clave === "vps_todo") ? "azul" : "aviso";
         var copia = c.error ? chip("No se pudo leer", "mal")
             : !c.instalado ? chip("Sin copias automáticas", "aviso")
             : c.copiando ? chip("Copiando ahora…", "azul")
@@ -44,7 +48,7 @@
         // 7-dic-2026 (pase 49 E2): la copia casi al momento (cada 10 s); si no está instalada, lo dice en gris. En la VPS (o con
         // un backend de antes) no viene: no se pinta el renglón
         var cv = c.copia_viva || {};
-        var TONO_VIVA = { al_dia: "ok", atrasada: "mal", detenida: "mal", pausada: "azul", apagada: "gris", sin_instalar: "gris" };
+        var TONO_VIVA = { al_dia: "ok", atrasada: "mal", detenida: "mal", pausada: "azul", apagada: "gris", sin_instalar: "gris", jala: "azul" };
         var viva = cv.etiqueta ? chip(cv.etiqueta, TONO_VIVA[cv.estado] || "gris") : chip("No se pudo leer", "mal");
         var notaViva = esc(cv.detalle || cv.texto || "");
         var notaCopia = c.fallos ? esc(c.fallos + " intento(s) fallido(s): " + (c.ultimo_error || "")) : (c.nota ? esc(c.nota) : "Hora del centro");
@@ -70,6 +74,15 @@
             fila(ar.titulo || "Árbitro (solo mirando)", chip(ar.etiqueta || "No se pudo leer", TONO_ARB[ar.estado] || "gris"), esc(ar.detalle || ""), "srv-fila--ancha") +
             (ar.al_cambiar && ar.al_cambiar.texto ? fila("Al cambiar de máquina", chip(ar.al_cambiar.cambios + (ar.al_cambiar.cambios === 1 ? " cambio" : " cambios") +
                 " en 7 días", "gris"), esc(ar.al_cambiar.texto), "srv-fila--ancha") : "");
+        // 17-dic-2026 (etapa 5): la VPS toma todo
+        var tt = (ar && ar.toma_todo) || null;
+        var TONO_TT = { apagado: "gris", listo: "ok", vps_todo: "azul", sin_llave: "mal", error: "mal" };
+        var TONO_VOS = { al_dia: "ok", atrasada: "aviso", sin_senales: "mal" };
+        var filasTodo = !tt ? "" :
+            fila("La VPS toma todo", chip(tt.etiqueta || "—", TONO_TT[tt.estado] || "gris"), esc(tt.detalle || ""), "srv-fila--ancha") +
+            (tt.vostro ? fila("La Vostro", chip(tt.vostro.etiqueta || "—", TONO_VOS[tt.vostro.estado] || "gris"), esc(tt.vostro.detalle || ""), "srv-fila--ancha") : "") +
+            (tt.regreso ? fila("Regreso a la Vostro", (tt.boton ? '<button type="button" class="srv-btn" id="srv-regresar">Regresar ya</button>' : chip("En curso", "azul")),
+                esc(tt.regreso), "srv-fila--ancha") : "");
         caja.innerHTML = '<div class="srv-cabeza"><p class="srv-titulo">Servidores</p>' +
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
@@ -82,13 +95,32 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filasArbitro +
+            filasArbitro + filasTodo +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
             var b = document.querySelector('#sub-sistema [data-sub="tareas"]');
             if (b) b.click();
             setTimeout(function () { var x = document.querySelector("[data-vps-trabaja]"); if (x) x.scrollIntoView({ block: "center" }); }, 600);
+        });
+        var btnReg = document.getElementById("srv-regresar");
+        if (btnReg) btnReg.addEventListener("click", async function (ev) {
+            var b = ev.currentTarget, m = document.getElementById("srv-msj");
+            b.disabled = true;
+            try {
+                var hecho = await Fiscontable.confirmarIdentidad("regresar_vostro", async function (conf) {
+                    var r = await fetch(API + "/api/admin/sistema/servidores/regresar", { method: "POST", credentials: "include",
+                        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmacion: conf }) });
+                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                    var d = await r.json();
+                    m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
+                    return d;
+                }, { titulo: "Regresar ya a la Vostro", boton: "Regresar ya",
+                     resumen: "<p>Sin esperar la hora ni a que nadie esté trabajando: la VPS deja de escribir, espera lo que está en curso y " +
+                         "le pasa el servicio a la Vostro en cuanto esté al día. Habrá un minuto de «Reconectando…» para todos.</p>" });
+                if (hecho) setTimeout(cargar, 5000);
+            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+            b.disabled = false;
         });
         document.getElementById("srv-copiar").addEventListener("click", async function (ev) {
             var b = ev.currentTarget, m = document.getElementById("srv-msj");
