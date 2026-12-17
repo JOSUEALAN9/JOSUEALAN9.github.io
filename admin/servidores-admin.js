@@ -10,6 +10,8 @@
  *   diría el árbitro de Cloudflare y si coincide con lo que hizo el vigilante: s.arbitro, lo arma modulos/admin/arbitro.py) y,
  *   si hubo cambios en los últimos 7 días, «Al cambiar de máquina» (con los trámites que la otra tenía a medias). Un backend
  *   de antes no trae s.arbitro: no se pintan.
+ * 17-dic-2026 (etapa 4, «el permiso manda»): el renglón se llama como diga el backend (s.arbitro.titulo: «Árbitro (manda)» o
+ *   «Árbitro (solo mirando)») y tiene tres estados más: con_permiso, espera y sin_permiso.
  */
 (function () {
     "use strict";
@@ -62,9 +64,10 @@
         // 16-dic-2026 (etapa 3): el árbitro, solo mirando
         var ar = s.arbitro || null;
         var TONO_ARB = { coinciden: "ok", desfase: "azul", diferencia: "mal", forzado: "gris", aviso_apagado: "azul", sin_arbitro: "aviso",
-                         sin_vigilante: "aviso", sin_senales: "mal", sin_comparar: "gris", sin_instalar: "gris", error: "mal" };
+                         sin_vigilante: "aviso", sin_senales: "mal", sin_comparar: "gris", sin_instalar: "gris", error: "mal",
+                         con_permiso: "ok", espera: "azul", sin_permiso: "mal" };
         var filasArbitro = !ar ? "" :
-            fila("Árbitro (solo mirando)", chip(ar.etiqueta || "No se pudo leer", TONO_ARB[ar.estado] || "gris"), esc(ar.detalle || ""), "srv-fila--ancha") +
+            fila(ar.titulo || "Árbitro (solo mirando)", chip(ar.etiqueta || "No se pudo leer", TONO_ARB[ar.estado] || "gris"), esc(ar.detalle || ""), "srv-fila--ancha") +
             (ar.al_cambiar && ar.al_cambiar.texto ? fila("Al cambiar de máquina", chip(ar.al_cambiar.cambios + (ar.al_cambiar.cambios === 1 ? " cambio" : " cambios") +
                 " en 7 días", "gris"), esc(ar.al_cambiar.texto), "srv-fila--ancha") : "");
         caja.innerHTML = '<div class="srv-cabeza"><p class="srv-titulo">Servidores</p>' +
