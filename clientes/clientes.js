@@ -592,6 +592,10 @@ function indicadores(c) {
         ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma revocada según el SAT: no se usa en ningún trámite · clic para ver o subir otra" aria-label="e.firma revocada según el SAT. Abrir para subir otra">e.firma revocada</button>`
               : `<span class="cli-ind cli-ind--mal" title="e.firma revocada según el SAT: no se usa en ningún trámite" aria-label="e.firma revocada según el SAT">e.firma revocada</span>`)
         // 18-dic-2026: detenida (el SAT volvió a rechazar el acceso): lo automático no la usa hasta la nueva o «Intentar de nuevo»
+        // (revisión) con solo un trámite detenido (el SAT la acepta en lo demás) se dice eso, no «e.firma detenida»
+        : c.efirma_detenida && serviciosDetenidos(c).length
+        ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="El SAT rechaza la e.firma en ${esc(serviciosDetenidos(c).join(", "))}: solo ese trámite automático está detenido · clic para intentar de nuevo" aria-label="Trámite detenido: ${esc(serviciosDetenidos(c).join(", "))}. Abrir para intentar de nuevo">Trámite detenido</button>`
+              : `<span class="cli-ind cli-ind--mal" title="El SAT rechaza la e.firma en ${esc(serviciosDetenidos(c).join(", "))}: solo ese trámite automático está detenido" aria-label="Trámite detenido: ${esc(serviciosDetenidos(c).join(", "))}">Trámite detenido</span>`)
         : c.efirma_detenida
         ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa · clic para intentar de nuevo o subir otra" aria-label="e.firma detenida. Abrir para intentar de nuevo o subir otra">e.firma detenida</button>`
               : `<span class="cli-ind cli-ind--mal" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa" aria-label="e.firma detenida">e.firma detenida</span>`)
@@ -1185,6 +1189,11 @@ function pintarEfirmaFicha(cliente, conservarMensaje) {
 
 /* e.firma revocada según el SAT (core/efirma_bloqueo.py en el servidor): no se usa en ningún trámite hasta que suban otra
    o «Volver a comprobar» (una vez por hora, con confirmación) encuentre que el SAT sí la acepta. */
+function serviciosDetenidos(cliente) {
+    const d = cliente && cliente.efirma_detenida;
+    return (d && Array.isArray(d.servicios) ? d.servicios : []).filter(Boolean);
+}
+
 function pintarBloqueoEfirma(cliente) {
     const caja = document.getElementById("efirma-bloqueo"), b = cliente.efirma_bloqueo, d = !b && cliente.efirma_detenida;
     caja.hidden = !(b || d) || !cliente.efirma_guardada;
@@ -1197,8 +1206,11 @@ function pintarBloqueoEfirma(cliente) {
     if (d) {
         /* 18-dic-2026: el SAT volvió a rechazar el acceso después de la pausa de 24 h (core/efirma_bloqueo en el servidor): lo
            automático no la usa hasta que suban la nueva o «Intentar de nuevo» (un solo intento, con confirmación) entre. */
-        badge.textContent = "Detenida";
-        document.getElementById("efirma-guardada-texto").textContent = "Lo automático no la usa hasta que subas la nueva o el SAT la acepte.";
+        const soloServicio = serviciosDetenidos(cliente).length > 0;
+        badge.textContent = soloServicio ? "Un trámite detenido" : "Detenida";
+        document.getElementById("efirma-guardada-texto").textContent = soloServicio
+            ? "Solo ese trámite automático está detenido; lo demás sigue."
+            : "Lo automático no la usa hasta que subas la nueva o el SAT la acepte.";
         document.getElementById("efirma-bloqueo-texto").textContent = d.mensaje;
         btn.hidden = true;
         intentar.hidden = soloLectura;
@@ -1251,9 +1263,12 @@ async function comprobarEfirma() {
 
 async function intentarEfirma() {
     const rfc = rfcEnEdicion, btn = document.getElementById("btn-intentar-efirma");
+    const soloServicio = serviciosDetenidos(clientesCache.find(x => x.rfc === rfc)).length > 0;
     const si = await Fiscontable.confirmar({
         titulo: "¿Intentar de nuevo con esta e.firma?",
-        texto: "Se hace un solo intento al SAT ahora. Si entra, todo lo automático de esta empresa se reanuda. Si el SAT la vuelve a rechazar, sigue detenida (y hay que esperar 30 minutos para otro intento).",
+        texto: soloServicio
+            ? "Esta madrugada se hace un solo intento de ese trámite. Si el SAT lo vuelve a rechazar, sigue detenido y se prueba otra vez en una semana."
+            : "Se hace un solo intento al SAT ahora. Si entra, todo lo automático de esta empresa se reanuda. Si el SAT la vuelve a rechazar, sigue detenida (y hay que esperar 30 minutos para otro intento).",
         si: "Sí, intentar de nuevo" });
     if (!si) return;
     btn.disabled = true;
@@ -1281,7 +1296,7 @@ function pintarResumenFicha(cliente) {
     const chip = (ok, si, no, accion) => `<button type="button" class="ficha-chip ${ok ? "ficha-chip--ok" : "ficha-chip--falta"}" ${accion}>${ok ? "✓ " + si : no}</button>`;
     document.getElementById("editar-resumen").innerHTML =
         (cliente.efirma_bloqueo ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">e.firma revocada</button>`
-            : cliente.efirma_detenida ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">e.firma detenida</button>`
+            : cliente.efirma_detenida ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">${serviciosDetenidos(cliente).length ? "Trámite detenido" : "e.firma detenida"}</button>`
             : chip(cliente.efirma_guardada, "e.firma", "Falta su e.firma", 'data-ir-ficha="accesos" data-enfocar="efirma"')) +
         chip(cliente.ciec_guardada, "Contraseña SAT", "Sin contraseña SAT", 'data-ir-ficha="accesos" data-enfocar="ciec"') +
         chip(!!(cliente.domicilio && cliente.domicilio.calle), "Domicilio fiscal", "Falta domicilio fiscal", 'data-ir-ficha="general"') +
