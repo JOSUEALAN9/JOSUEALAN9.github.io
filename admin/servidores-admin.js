@@ -16,6 +16,10 @@
  *   (prendido/apagado, si la VPS atiende con todo y qué espera a la Vostro), «La Vostro» (al día: jala la base de la VPS; lo que solo
  *   tenía ella) y «Regreso a la Vostro» (solo, o el botón «Regresar ya» con el PIN del administrador, solo en la VPS con todo). La copia
  *   casi al momento tiene un estado más: «Jalando de la VPS». Un backend de antes no trae toma_todo: no se pinta.
+ * 18-dic-2026 (el dueño: lo que la Vostro no alcanzó a copiar regresa solo): con s.recuperacion (core/recuperacion.py, solo en la Vostro),
+ *   el renglón «Lo que la Vostro no alcanzó a copiar» (lo que regresó solo la última vez) y, si hay, «Por revisar (N)»: lo que cambió en
+ *   los dos lados y NO se pisó, cada uno con «Regresar este» / «Descartar» (administrador y PIN: «recuperar_renglon»). La lista va en
+ *   una caja de alto fijo con su barra (nada de listas que crecen hacia abajo) y trae a lo más 30; el renglón dice cuántas hay.
  */
 (function () {
     "use strict";
@@ -83,6 +87,31 @@
             (tt.vostro ? fila("La Vostro", chip(tt.vostro.etiqueta || "—", TONO_VOS[tt.vostro.estado] || "gris"), esc(tt.vostro.detalle || ""), "srv-fila--ancha") : "") +
             (tt.regreso ? fila("Regreso a la Vostro", (tt.boton ? '<button type="button" class="srv-btn" id="srv-regresar">Regresar ya</button>' : chip("En curso", "azul")),
                 esc(tt.regreso), "srv-fila--ancha") : "");
+        // 18-dic-2026: lo que la Vostro no alcanzó a copiar antes de caerse
+        var rec = s.recuperacion || null, filasRec = "";
+        if (rec && rec.error) filasRec = fila("Lo que la Vostro no alcanzó a copiar", chip("No se pudo leer", "mal"), esc(rec.error), "srv-fila--ancha");
+        else if (rec) {
+            var ul = rec.ultima || null;
+            filasRec = fila("Lo que la Vostro no alcanzó a copiar",
+                rec.en_curso ? chip("Regresando…", "azul") : !ul ? chip("Sin recuperaciones", "gris") :
+                    ul.estado === "hecha" ? chip("Regresó solo", "ok") : chip("No se pudo (se reintenta sola)", "mal"),
+                ul ? esc((ul.termino ? horaCentro(ul.termino) + " · " : "") + (ul.texto || "") +
+                    (ul.notas && ul.notas.length ? " Notas: " + ul.notas.join("; ") + "." : "") +
+                    " Base de antes: datos/.antes/" + (ul.antes || "") + " (30 días).") : "", "srv-fila--ancha");
+            if (rec.pendientes) {
+                var items = (rec.por_revisar || []).map(function (x) {
+                    return '<li class="srv-rev__item" data-rec="' + esc(x.id) + '"><div class="srv-rev__txt"><b>' + esc(x.descripcion || x.que) + "</b>" +
+                        "<span>" + esc(x.motivo || "") + (x.columnas && x.columnas.length ? " Cambió: " + esc(x.columnas.slice(0, 8).join(", ")) +
+                        (x.columnas.length > 8 ? "…" : "") + "." : "") + "</span></div>" +
+                        '<div class="srv-rev__btns"><button type="button" class="srv-btn" data-rec-accion="regresar">Regresar este</button>' +
+                        '<button type="button" class="srv-btn" data-rec-accion="descartar">Descartar</button></div></li>';
+                }).join("");
+                filasRec += fila("Por revisar (" + rec.pendientes + ")", '<ul class="srv-rev">' + items + "</ul>",
+                    "Cambiaron en la Vostro (antes de caerse) y también en la VPS: no se pisó nada. «Regresar este» pone lo de la Vostro; " +
+                    "«Descartar» deja lo de ahora." + (rec.pendientes > (rec.por_revisar || []).length ? " Se ven las primeras " +
+                    (rec.por_revisar || []).length + "." : ""), "srv-fila--ancha");
+            }
+        }
         caja.innerHTML = '<div class="srv-cabeza"><p class="srv-titulo">Servidores</p>' +
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
@@ -95,13 +124,37 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filasArbitro + filasTodo +
+            filasArbitro + filasTodo + filasRec +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
             var b = document.querySelector('#sub-sistema [data-sub="tareas"]');
             if (b) b.click();
             setTimeout(function () { var x = document.querySelector("[data-vps-trabaja]"); if (x) x.scrollIntoView({ block: "center" }); }, 600);
+        });
+        Array.prototype.forEach.call(caja.querySelectorAll("[data-rec-accion]"), function (b) {
+            b.addEventListener("click", async function (ev) {
+                var boton = ev.currentTarget, m = document.getElementById("srv-msj");
+                var li = boton.closest("[data-rec]"), id = li.getAttribute("data-rec"), accion = boton.getAttribute("data-rec-accion");
+                var que = (li.querySelector("b") || {}).textContent || "";
+                Array.prototype.forEach.call(li.querySelectorAll("button"), function (x) { x.disabled = true; });
+                try {
+                    var hecho = await Fiscontable.confirmarIdentidad("recuperar_renglon", async function (conf) {
+                        var r = await fetch(API + "/api/admin/sistema/servidores/recuperacion/" + encodeURIComponent(id), { method: "POST",
+                            credentials: "include", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ accion: accion, confirmacion: conf }) });
+                        if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                        var d = await r.json();
+                        m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
+                        return d;
+                    }, { titulo: accion === "regresar" ? "Regresar lo de la Vostro" : "Descartar lo de la Vostro",
+                         boton: accion === "regresar" ? "Regresar este" : "Descartar",
+                         resumen: "<p>" + esc(que) + ": " + (accion === "regresar" ? "se pone lo que tenía la Vostro antes de caerse, encima de lo de ahora."
+                             : "se queda lo de ahora; lo de la Vostro sigue en la base de antes 30 días.") + "</p>" });
+                    if (hecho) cargar();
+                } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+                Array.prototype.forEach.call(li.querySelectorAll("button"), function (x) { x.disabled = false; });
+            });
         });
         var btnReg = document.getElementById("srv-regresar");
         if (btnReg) btnReg.addEventListener("click", async function (ev) {
