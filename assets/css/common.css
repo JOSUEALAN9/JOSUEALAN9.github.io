@@ -1931,6 +1931,12 @@ main.fc-recien { animation: fc-recien .35s ease-out; }
 .fc-bloqueo-pantalla__olvide { font-size: var(--t-13); color: rgb(var(--g-600)); text-decoration: underline; text-underline-offset: 3px; }
 .fc-bloqueo-pantalla__olvide:hover { color: rgb(var(--g-900)); }
 html.fc-bloqueada body { overflow: hidden; }
+/* 18-dic-2026: el bloqueo y su aviso previo son <dialog> en la capa superior del navegador (encima de cualquier otra ventana,
+   también de la vista previa de un PDF). Ocupan toda la pantalla con su propio fondo; el ::backdrop no agrega nada. */
+dialog.fc-bloqueo-pantalla, dialog.fc-previo { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+                                              color: inherit; box-sizing: border-box; overflow: auto; }
+dialog.fc-bloqueo-pantalla:not([open]), dialog.fc-previo:not([open]) { display: none; }
+dialog.fc-bloqueo-pantalla::backdrop, dialog.fc-previo::backdrop { background: transparent; }
 /* --- Aviso «Hay una versión nueva» (21-nov-2026): la misma pantalla del bloqueo, con «Actualizar» (barra.js) --- */
 .fc-version-nueva .fc-bloqueo-pantalla__caja h2 { font-size: var(--t-20); line-height: 1.3; }
 .fc-version-nueva .fc-bloqueo-pantalla__caja .ui-btn--primario { min-width: 200px; }
@@ -2554,6 +2560,8 @@ tr[tabindex="0"]:focus-visible, [tabindex="0"]:focus-visible { outline: 2px soli
     font-size: var(--t-14); line-height: 1.4; font-weight: 600; box-shadow: var(--sombra-2); }
 .fc-respaldo-aviso { top: 72px; background: rgb(var(--av-50)); color: rgb(var(--av-600)); border: 1px solid rgb(var(--av-200)); }
 .fc-volvio { bottom: 18px; background: rgb(var(--g-900)); color: rgb(var(--g-0)); }
+/* «Mientras estaba bloqueada, parte de esta página no se actualizó · Recargar» (barra.js, 18-dic-2026): arriba de los letreros de abajo */
+#fc-tras-bloqueo { bottom: calc(18px + var(--letreros-hueco, 0px)); }
 .fc-respaldo-aviso button, .fc-volvio button { flex: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 2px 6px; }
 .fc-respaldo-aviso button { font-size: 18px; line-height: 1; }
 .fc-volvio button:not([aria-label]) { background: rgb(var(--g-0)); color: rgb(var(--g-900)); border-radius: 8px; padding: 5px 10px; }

@@ -15,7 +15,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "202612180954";
+    var VERSION = "202612181327";
     // www.fiscontable.app → fiscontable.app: una sola dirección (la sesión y las preferencias guardadas son por dirección)
     if (location.hostname === "www.fiscontable.app") {
         location.replace("https://fiscontable.app" + location.pathname + location.search + location.hash);
@@ -173,6 +173,14 @@
             var repetible = consulta || !!(opciones && opciones.fcRepetible);
             var deTrabajo = !!(opciones && opciones.fcTrabajo);
             var yo = this, args = arguments, intento = 0, contado = false;
+            // 18-dic-2026 (bloqueo como NetSuite): hace cuánto no tocan la web (barra.js lo lleva; solo pasado un minuto, para no
+            // sumar una consulta previa de CORS a cada clic). El servidor bloquea la sesión con eso aunque la página no lo pida.
+            var quieto = window.Fiscontable && window.Fiscontable.segundosQuieto ? window.Fiscontable.segundosQuieto() : 0;
+            if (quieto > 0) {
+                var cabeceras = new Headers((opciones && opciones.headers) || undefined);
+                cabeceras.set("X-Fc-Quieto", String(quieto));
+                args = [recurso, Object.assign({}, opciones || {}, { headers: cabeceras })];
+            }
             if (deTrabajo) trabajo.vivas++;
             var promesa = new Promise(function (resolver, rechazar) {
                 function cerrar() { if (contado) { contado = false; esperando--; pintar(); } }

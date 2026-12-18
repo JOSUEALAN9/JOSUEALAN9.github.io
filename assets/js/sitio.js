@@ -15,7 +15,9 @@
         nav.addEventListener("click", function (e) { if (e.target.closest("a")) menu(false); });
         document.addEventListener("keydown", function (e) { if (e.key === "Escape" && nav.classList.contains("abierto")) { menu(false); boton.focus(); } });
     }
-    // Con la sesión abierta, «Iniciar sesión» pasa a «Ir a mi tablero» (la página se queda como está).
+    // Con la sesión abierta, «Iniciar sesión» pasa a «Ir a mi tablero» (la página se queda como está). 18-dic-2026: con la sesión
+    // BLOQUEADA por inactividad se queda «Iniciar sesión» (antes decía «Ir a mi tablero» como si nada; el servidor ya no deja
+    // entrar sin PIN o sin volver a iniciar sesión, y la pantalla de entrada lo dice).
     (function () {
         try { if (localStorage.getItem("fc-ya-entro") !== "1") return; } catch (e) { return; }
         // El servidor según el dominio de la página (21-nov-2026: la misma regla general de nucleo.js, sin nombres escritos):
@@ -23,10 +25,16 @@
         var m = /^(?:(www|pruebas)\.)?([a-z0-9-]+\.[a-z][a-z0-9-]*)$/.exec(String(location.hostname || "").toLowerCase());
         var api = (!m || /^(github\.io|pages\.dev|workers\.dev)$/.test(m[2])) ? "https://api.fiscontable.app"
             : "https://" + (m[1] === "pruebas" ? "api-pruebas." : "api.") + m[2];
-        fetch(api + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) {
+        // Mirar si hay sesión no cuenta como actividad: se dice hace cuánto no tocan la web (como nucleo.js, X-Fc-Quieto)
+        var t = 0; try { t = +localStorage.getItem("fc-actividad") || 0; } catch (e) { /* nada */ }
+        var quieto = t ? Math.floor((Date.now() - t) / 1000) : 0;
+        fetch(api + "/api/mi-perfil", { credentials: "include", cache: "no-store", headers: quieto >= 45 ? { "X-Fc-Quieto": String(quieto) } : {} }).then(function (r) {
             if (r.status === 401) { try { localStorage.removeItem("fc-ya-entro"); } catch (e) { /* nada */ } }
-            if (!r.ok) return;
-            document.querySelectorAll("[data-entrar]").forEach(function (a) { a.href = "/inicio/"; a.textContent = a.getAttribute("data-entrar"); });
+            if (!r.ok) return null;
+            return r.json().then(function (p) {
+                if (!p || p.pantalla_bloqueada) return;
+                document.querySelectorAll("[data-entrar]").forEach(function (a) { a.href = "/inicio/"; a.textContent = a.getAttribute("data-entrar"); });
+            }, function () { /* respuesta rara: se queda «Iniciar sesión» */ });
         }, function () { /* sin conexión: se queda «Iniciar sesión» */ });
     })();
     if (barra) {

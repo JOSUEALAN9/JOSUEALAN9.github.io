@@ -22,7 +22,9 @@
     } catch (e) { datos = {}; }
     // ?bloqueo=1: la abrió la pantalla bloqueada por inactividad en otra pestaña; al entrar, esa pestaña se reanuda
     var porBloqueo = q.has("bloqueo");
-    var motivo = porBloqueo ? "bloqueo" : (datos.motivo || q.get("motivo") || "");
+    // ?pin=olvide (18-dic-2026): «¿Olvidaste tu PIN?»; al entrar se queda en Configuración › Seguridad, «Crea tu PIN nuevo»
+    var olvidePin = q.get("pin") === "olvide";
+    var motivo = olvidePin ? "olvide" : porBloqueo ? "bloqueo" : (datos.motivo || q.get("motivo") || "");
     var volver = datos.volver || q.get("volver") || "";
     if (!volver && document.referrer) volver = document.referrer;       // «Iniciar sesión» desde otra página de la web
     if (location.search && history.replaceState) history.replaceState(null, "", location.pathname);   // queda solo …/login
@@ -32,6 +34,7 @@
     // Desde las páginas públicas (portada, ayuda, legales) se entra siempre al tablero
     var publica = /^\/(en\/?)?$|^\/(en\/)?(soporte|support|privacidad|privacy|terminos|terms|cookies)(\/|$)/.test(ruta);
     if (!volver || !ruta || publica || /^\/(login|entrar)(\/|\.html)?$/.test(ruta) || ruta.indexOf("/entrar/") === 0) volver = location.origin + "/inicio/";   // el tablero (la portada es la página pública)
+    if (olvidePin) volver = location.origin + "/configuracion/?seccion=seguridad&sub=olvide";
 
     var quiereLicencia = location.hash === "#licencia";
     var enlace = "";
@@ -42,6 +45,12 @@
     window.addEventListener("hashchange", function () { if (/[#&]enlace=|^#licencia$/.test(location.hash)) location.reload(); });
 
     function $(id) { return document.getElementById(id); }
+    // 18-dic-2026: «¿hay sesión?» no cuenta como actividad: se dice hace cuánto no tocan la web (cabecera X-Fc-Quieto, como nucleo.js)
+    function quieto() {
+        var t = 0; try { t = +localStorage.getItem("fc-actividad") || 0; } catch (e) { /* nada */ }
+        var s = t ? Math.floor((Date.now() - t) / 1000) : 0;
+        return s >= 45 ? { "X-Fc-Quieto": String(s) } : {};
+    }
     var caja = $("en-aviso"), titulo = $("en-titulo"), sub = $("en-sub");
     var TITULOS = {
         access: ["Inicia sesión", ""],
@@ -57,6 +66,7 @@
     var MENSAJES = {
         sesion: ["Tu sesión terminó. Vuelve a iniciar sesión.", ""],
         bloqueo: ["Sesión bloqueada por inactividad.", ""],
+        olvide: ["Inicia sesión para crear tu PIN nuevo.", ""],
         reconectando: ["Reconectando…", ""],
         salio: ["Cerraste sesión.", ""],
         servidor: ["El servicio no está disponible en este momento. Intenta de nuevo en unos minutos.", "alerta"]
@@ -94,11 +104,14 @@
     try { salioAntes = !!localStorage.getItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
     function irVolver() {
         try { sessionStorage.removeItem("fc-entrar"); localStorage.setItem("fc-ya-entro", "1"); localStorage.removeItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
+        // 18-dic-2026: entrar es actividad (la página bloquea al abrirse si la última actividad guardada ya pasó sus minutos)
+        try { localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
         if (porBloqueo) {
             // Quita la marca de bloqueo (las pestañas que esperaban se reanudan) y esta pestaña se cierra sola
             try { localStorage.setItem("fc-actividad", String(Date.now())); localStorage.removeItem("fc-bloqueada"); } catch (e) { /* nada */ }
-            try { window.close(); } catch (e) { /* el navegador no lo permite */ }
-            setTimeout(function () { location.replace(volver); }, 500);
+            // «¿Olvidaste tu PIN?»: esta pestaña se queda para crear el PIN nuevo (las demás se reanudan solas)
+            if (!olvidePin) { try { window.close(); } catch (e) { /* el navegador no lo permite */ } }
+            setTimeout(function () { location.replace(volver); }, olvidePin ? 0 : 500);
             return;
         }
         location.replace(volver);
@@ -110,7 +123,7 @@
         var boton = $("en-entrar");
         boton.href = API + "/auth/entrar?volver=" + encodeURIComponent(volver);
         boton.addEventListener("click", function () {
-            try { sessionStorage.removeItem("fc-entrar"); sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
+            try { sessionStorage.removeItem("fc-entrar"); sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
             boton.setAttribute("aria-busy", "true");
             boton.lastChild.textContent = " Abriendo…";
         });
@@ -119,7 +132,7 @@
         var yaEntro = false, auto = 0;
         try { yaEntro = localStorage.getItem("fc-ya-entro") === "1"; auto = +sessionStorage.getItem("fc-auto-entrar") || 0; } catch (e) { /* sin almacenamiento */ }
         if (motivo === "sesion" && yaEntro && Date.now() - auto > 60000) {
-            try { sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
+            try { sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
             avisar("reconectando");
             boton.setAttribute("aria-busy", "true");
             setTimeout(function () { location.replace(boton.href); }, 700);
@@ -347,18 +360,26 @@
             if (m && (m.propio || (m.revision && q.has("revision")))) {
                 // Con la sesión abierta, /login lleva directo al tablero
                 if (m.propio && !porBloqueo && !quiereLicencia) {
-                    fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" })
-                        .then(function (r) {
-                            if (!r.ok) return;
+                    fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", headers: quieto() })
+                        .then(function (r) { return r.ok ? r.json().then(function (p) { return p || {}; }, function () { return {}; }) : null; })
+                        .then(function (p) {
+                            if (!p) return;
                             // Cerró sesión pero el servidor no se enteró (se cortó la red al salir): se cierra otra vez, no se entra
                             if (salioAntes) { fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include" }).catch(function () {}); return; }
+                            // 18-dic-2026: la sesión está bloqueada por inactividad: no se entra con ella. Se pide iniciar sesión y, al
+                            // entrar, se quita la marca para que las pestañas que esperaban se reanuden (como desde la pantalla bloqueada).
+                            if (p.pantalla_bloqueada) {
+                                porBloqueo = true;
+                                if (!olvidePin) avisar("bloqueo");
+                                return;
+                            }
                             irVolver();
                         }, function () { /* se queda el formulario */ });
                 }
                 // Desde la pantalla bloqueada: si ya hay una sesión NUEVA (distinta de la bloqueada), se continúa sin pedir nada
                 if (m.propio && porBloqueo) {
                     var bloqueada = ""; try { bloqueada = (localStorage.getItem("fc-bloqueada") || "").replace(/^1:/, ""); } catch (e) { /* nada */ }
-                    fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" })
+                    fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", headers: quieto() })
                         .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
                         .then(function (p) { if (p && p._sesion && !p.pantalla_bloqueada && p._sesion !== bloqueada) irVolver(); });
                 }

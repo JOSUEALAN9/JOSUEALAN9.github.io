@@ -401,10 +401,13 @@
         var cabeza = '<h3 class="cf-sub cf-sub--estado">Bloqueo por inactividad ' + estado + "</h3>";
         var min = b.restablecer_min || 15;
         if (modo === "olvide") {
-            // «Olvidé mi PIN»: solo recién entrado con el correo (el servidor lo vuelve a revisar)
+            // «Olvidé mi PIN»: solo recién entrado con el correo (el servidor lo vuelve a revisar). 18-dic-2026: el texto decía
+            // «Disponible 15 minutos después de iniciar sesión» (se leía como «espera 15 minutos») y había un solo campo: un
+            // error al teclear dejaba otra vez sin PIN. Ahora se escribe dos veces, como al crearlo.
             caja.innerHTML = cabeza + (b.puede_restablecer
-                ? '<p class="cf-texto">Crea un PIN nuevo. Disponible ' + min + " minutos después de iniciar sesión.</p>" +
-                  '<div class="cf-campos"><label class="cf-campo"><span>PIN nuevo <i>(4 a 6 números)</i></span><input id="cf-bl-nuevo" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
+                ? '<p class="cf-texto">Crea tu PIN nuevo. Tienes ' + min + " minutos desde que iniciaste sesión para hacerlo; no necesitas el anterior.</p>" +
+                  '<div class="cf-campos"><label class="cf-campo"><span>PIN nuevo <i>(4 a 6 números)</i></span><input id="cf-bl-nuevo" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
+                  '<label class="cf-campo"><span>Escríbelo otra vez</span><input id="cf-bl-nuevo2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
                   '<div class="cf-acciones"><button type="button" class="cf-btn cf-btn--principal" id="cf-bl-rest">Guardar PIN nuevo</button>' +
                   '<button type="button" class="cf-btn" id="cf-bl-cancelar">Cancelar</button><span class="cf-msj"></span></div>'
                 : '<p class="cf-texto">Para crear un PIN nuevo, vuelve a iniciar sesión.</p>' +
@@ -414,27 +417,32 @@
             var otraVez = function () { c.removeChild(caja); pintarBloqueo(c, "normal"); };
             $("cf-bl-cancelar").addEventListener("click", otraVez);
             if ($("cf-bl-reentrar")) $("cf-bl-reentrar").addEventListener("click", async function () {
-                try { localStorage.setItem("fc-olvide-pin", "1"); } catch (e) { /* sin almacenamiento */ }
                 if (perfil.sesion_propia) {
+                    // Al entrar, la pantalla de inicio de sesión regresa aquí («Crea tu PIN nuevo»): lo lleva la dirección
                     try { await fetch(Fiscontable.API + "/publico/cuenta/salir", { method: "POST", credentials: "include" }); } catch (e) { /* igual sigue */ }
-                    window.top.location.href = "/login";
+                    window.top.location.href = "/login?pin=olvide";
                     return;
                 }
+                // Con Cloudflare: al volver a entrar, barra.js abre «Crea tu PIN nuevo» (la marca vale 30 minutos)
+                try { localStorage.setItem("fc-olvide-pin", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
                 window.top.location.href = Fiscontable.API + "/cdn-cgi/access/logout";
             });
             var restablecer = async function (pin) {
                 try {
                     perfil.bloqueo = await enviar("/api/mi-perfil/pin/restablecer", "POST", { pin: pin });
-                    c.removeChild(caja); pintarBloqueo(c, "normal"); aviso(c.lastChild, true, pin ? "PIN nuevo guardado." : "PIN quitado.");
+                    c.removeChild(caja); pintarBloqueo(c, "normal"); aviso(c.lastChild, true, pin ? "PIN nuevo guardado. Con él desbloqueas tu pantalla." : "PIN quitado.");
                 } catch (e) { aviso(caja, false, e.message); }
             };
             if ($("cf-bl-rest")) {
                 setTimeout(function () { caja.scrollIntoView({ block: "center" }); $("cf-bl-nuevo").focus(); }, 80);
-                $("cf-bl-rest").addEventListener("click", function () {
-                    var pin = $("cf-bl-nuevo").value.trim();
-                    if (!pin) { aviso(caja, false, "Escribe el PIN nuevo."); return; }
+                var guardarNuevo = function () {
+                    var pin = $("cf-bl-nuevo").value.trim(), otra = $("cf-bl-nuevo2").value.trim();
+                    if (!pin) { aviso(caja, false, "Escribe el PIN nuevo."); $("cf-bl-nuevo").focus(); return; }
+                    if (pin !== otra) { aviso(caja, false, "Los dos no son iguales. Escríbelos otra vez."); $("cf-bl-nuevo2").select(); return; }
                     restablecer(pin);
-                });
+                };
+                $("cf-bl-rest").addEventListener("click", guardarNuevo);
+                caja.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); guardarNuevo(); } });
             }
             return;
         }

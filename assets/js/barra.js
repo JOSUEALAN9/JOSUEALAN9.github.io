@@ -4880,6 +4880,15 @@
         var real = actividadReal(), trab = +(leerLS(LLAVE_TRABAJO) || 0);
         return trab > real && trab - real <= TOPE_TRABAJO ? trab : real;
     }
+    /* 18-dic-2026 (el dueño: «como NetSuite»): el servidor decide el bloqueo con la última actividad REAL de la sesión. nucleo.js
+       le dice en cada petición hace cuántos segundos no tocan la web (cabecera X-Fc-Quieto, la misma cuenta de aquí: la persona en
+       cualquier pestaña o un trabajo largo); solo cuando pasa de QUIETO_SEG, para no pedirle al navegador una consulta previa
+       (CORS) en cada clic. Sin cabecera, la petición cuenta como de la persona. */
+    var QUIETO_SEG = 45;
+    window.Fiscontable.segundosQuieto = function () {
+        var s = Math.floor((Date.now() - ultimaActividad()) / 1000);
+        return s >= QUIETO_SEG ? s : 0;
+    };
     function marcarActividad() {
         if (bloqueo.activa) return;
         var t = Date.now(), avisando = !!(previo.capa && !previo.capa.hidden);
@@ -4890,21 +4899,79 @@
     /* Aviso previo: un minuto antes de bloquear, una cuenta regresiva. Cualquier movimiento, tecla o el botón la quita y
        todo sigue normal (también si la actividad fue en otra pestaña). */
     var previo = { capa: null, reloj: null }, PREVIO_SEG = 60;
+    /* 18-dic-2026 (el dueño: un PDF abierto se veía ENCIMA de la pantalla bloqueada): el bloqueo y su aviso previo son <dialog>
+       abiertos con showModal(), que van en la «capa superior» del navegador, por encima de cualquier z-index y de las demás
+       ventanas (la vista previa del PDF, Configuración, los avisos). Si otra ventana se abre después (un sondeo, un temporizador),
+       se vuelven a poner arriba al momento; Escape no las cierra y, si algo las cierra, vuelven. Al quitarlas, lo que estaba
+       abierto debajo sigue igual (el PDF, lo escrito). Siguen llevando «hidden» para quien pregunta si están a la vista. */
+    var subiendo = false;
+    function enCapaArriba(capa) {
+        if (!capa || !capa.isConnected || typeof capa.showModal !== "function") return;
+        capa.hidden = false;
+        subiendo = true;
+        try { if (capa.open) capa.close(); capa.showModal(); } catch (e) { /* nada */ }
+        subiendo = false;
+    }
+    function quitarDeArriba(capa) {
+        if (!capa) return;
+        capa.hidden = true;
+        subiendo = true;
+        try { if (capa.open) capa.close(); } catch (e) { /* nada */ }
+        subiendo = false;
+    }
+    function capaArribaViva(capa, activa) {
+        // Escape no la cierra; si algo la cierra mientras debe seguir (el navegador, otro código), vuelve
+        capa.addEventListener("cancel", function (e) { e.preventDefault(); });
+        capa.addEventListener("close", function () {
+            if (subiendo || !activa()) return;
+            setTimeout(function () { if (activa() && !capa.open) enCapaArriba(capa); }, 0);
+        });
+    }
+    function capasArriba() {
+        var b = document.getElementById("fc-bloqueo-pantalla");
+        return [previo.capa && !previo.capa.hidden ? previo.capa : null, bloqueo.activa && b ? b : null].filter(Boolean);
+    }
+    (function () {
+        // Una ventana que se abre DESPUÉS del bloqueo (o del aviso previo) no le queda encima: se vuelven a subir
+        var P = window.HTMLDialogElement && HTMLDialogElement.prototype;
+        if (!P || !P.showModal || P.showModal.__fc) return;
+        var original = P.showModal;
+        P.showModal = function () {
+            var r = original.apply(this, arguments);
+            if (!subiendo) {
+                var yo = this;
+                capasArriba().forEach(function (c) { if (c !== yo) enCapaArriba(c); });
+            }
+            return r;
+        };
+        P.showModal.__fc = true;
+        // Escape con la pantalla bloqueada no hace nada (ni cierra lo de abajo)
+        window.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && bloqueo.activa) { e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+    })();
     function quitarPrevio() {
         if (previo.reloj) { clearInterval(previo.reloj); previo.reloj = null; }
-        if (previo.capa) previo.capa.hidden = true;
+        if (previo.capa && !previo.capa.hidden) quitarDeArriba(previo.capa);
     }
     function mostrarPrevio() {
         if (bloqueo.activa || (previo.capa && !previo.capa.hidden)) return;
         if (!previo.capa) {
-            previo.capa = document.createElement("div");
+            previo.capa = document.createElement("dialog");
             previo.capa.className = "fc-previo"; previo.capa.setAttribute("role", "alertdialog"); previo.capa.setAttribute("aria-live", "assertive");
+            previo.capa.setAttribute("aria-label", "La sesión se va a bloquear"); previo.capa.hidden = true;
             previo.capa.innerHTML = '<div class="fc-previo__caja"><b>La sesión se bloqueará en <span class="fc-previo__reloj" id="fc-previo-reloj">1:00</span></b>' +
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" id="fc-previo-seguir">Continuar</button></div>';
             document.body.appendChild(previo.capa);
             previo.capa.querySelector("#fc-previo-seguir").addEventListener("click", function () { ultimaMarca = 0; marcarActividad(); quitarPrevio(); });
+            // Escape en el aviso = «Continuar» (la persona está ahí)
+            previo.capa.addEventListener("cancel", function (e) { e.preventDefault(); ultimaMarca = 0; marcarActividad(); quitarPrevio(); });
+            previo.capa.addEventListener("close", function () {
+                if (subiendo || previo.capa.hidden || bloqueo.activa) return;
+                setTimeout(function () { if (!previo.capa.hidden && !previo.capa.open && !bloqueo.activa) enCapaArriba(previo.capa); }, 0);
+            });
         }
-        previo.capa.hidden = false;
+        enCapaArriba(previo.capa);
         var paso = function () {
             var ultima = ultimaActividad(), falta = Math.ceil((bloqueo.minutos * 60e3 - (Date.now() - ultima)) / 1000);
             if (bloqueo.activa || falta > PREVIO_SEG) return quitarPrevio();             // hubo actividad (aquí, en otra pestaña o un trabajo largo)
@@ -4917,8 +4984,8 @@
     function capaBloqueo() {
         var capa = document.getElementById("fc-bloqueo-pantalla");
         if (capa) return capa;
-        capa = document.createElement("div");
-        capa.id = "fc-bloqueo-pantalla"; capa.className = "fc-bloqueo-pantalla"; capa.setAttribute("role", "dialog"); capa.setAttribute("aria-modal", "true");
+        capa = document.createElement("dialog");            // en la capa superior del navegador (ver enCapaArriba)
+        capa.id = "fc-bloqueo-pantalla"; capa.className = "fc-bloqueo-pantalla"; capa.hidden = true;
         capa.setAttribute("aria-labelledby", "fc-bl-titulo");
         capa.innerHTML = '<div class="fc-bloqueo-pantalla__caja">' +
             '<span class="fc-marca__sello" id="fc-bl-sello">' + simboloMarca() + "</span>" +
@@ -4931,9 +4998,13 @@
             '<a class="ui-btn ui-btn--secundario" id="fc-bl-salir" href="' + SALIR + '">Volver a entrar</a>' +
             '<a class="fc-bloqueo-pantalla__olvide" id="fc-bl-olvide" href="' + SALIR + '" hidden>¿Olvidaste tu PIN?</a></div>';
         document.body.appendChild(capa);
+        capaArribaViva(capa, function () { return bloqueo.activa; });
         capa.querySelector("#fc-bl-form").addEventListener("submit", function (e) { e.preventDefault(); desbloquear(); });
-        // Al volver a entrar se abre Configuración para poner un PIN nuevo sin el anterior
-        capa.querySelector("#fc-bl-olvide").addEventListener("click", function () { ponerLS(LLAVE_OLVIDE, "1"); });
+        // Con Cloudflare (sin inicio de sesión propio) se sale por su enlace: al volver a entrar se abre «Crea tu PIN nuevo».
+        // Con el inicio de sesión propio lo atiende el clic de «Cerrar sesión» (abajo): otra pestaña, como «Iniciar sesión».
+        capa.querySelector("#fc-bl-olvide").addEventListener("click", function () {
+            if (!(perfilActual && perfilActual.sesion_propia)) ponerLS(LLAVE_OLVIDE, String(Date.now()));
+        });
         return capa;
     }
     function pintarCapa() {
@@ -4958,8 +5029,8 @@
         document.getElementById("fc-bl-olvide").hidden = !con;
         document.getElementById("fc-bl-salir").textContent = "Iniciar sesión";
         document.getElementById("fc-bl-salir").className = "ui-btn " + (con ? "ui-btn--terciario" : "ui-btn--primario");
-        capa.hidden = false;
         document.documentElement.classList.add("fc-bloqueada");
+        if (!capa.open || capa.hidden) enCapaArriba(capa);
         if (con) setTimeout(function () { var i = document.getElementById("fc-bl-pin"); if (i) i.focus(); }, 50);
     }
     function bloquearPantalla(desdeServidor) {
@@ -4989,13 +5060,35 @@
     function quitarCapa() {
         bloqueo.activa = false;
         var capa = document.getElementById("fc-bloqueo-pantalla");
-        if (capa) { capa.hidden = true; document.getElementById("fc-bl-pin").value = ""; document.getElementById("fc-bl-msj").textContent = ""; }
+        if (capa) { quitarDeArriba(capa); document.getElementById("fc-bl-pin").value = ""; document.getElementById("fc-bl-msj").textContent = ""; }
         document.documentElement.classList.remove("fc-bloqueada");
         // Lo que esperaba el desbloqueo (un trabajo largo en pausa, nucleo.js) sigue donde iba
         try { window.dispatchEvent(new CustomEvent("fiscontable:desbloqueo")); } catch (e) { /* nada */ }
     }
-    // Recargar al desbloquear (algo de la página no cargó por el bloqueo) borraría un trabajo largo en pausa: ese sigue solo
-    function recargarAlDesbloquear() { return window.__fcPerdioPorBloqueo && !trabajoAqui(); }
+    // Recargar al desbloquear (algo de la página no cargó por el bloqueo) borraría un trabajo largo en pausa: ese sigue solo.
+    // 18-dic-2026: tampoco se recarga si había una ventana abierta (la vista previa de un PDF) o algo escrito sin guardar: al
+    // desbloquear todo sigue donde estaba y abajo se ofrece «Recargar» por si algo de la página quedó sin actualizar.
+    function algoAbiertoOEscrito() {
+        var abierta = Array.prototype.some.call(document.querySelectorAll("dialog[open]"), function (d) {
+            return d.id !== "fc-bloqueo-pantalla" && d !== previo.capa;
+        });
+        return abierta || hayCambios();
+    }
+    function recargarAlDesbloquear() { return window.__fcPerdioPorBloqueo && !trabajoAqui() && !algoAbiertoOEscrito(); }
+    function avisarSinRecargar() {
+        if (!window.__fcPerdioPorBloqueo || trabajoAqui() || !document.body) return;
+        var caja = document.getElementById("fc-tras-bloqueo");
+        if (caja) return;
+        caja = document.createElement("div");
+        caja.id = "fc-tras-bloqueo"; caja.className = "fc-volvio"; caja.setAttribute("role", "status");
+        var t = document.createElement("span"); t.textContent = "Mientras estaba bloqueada, parte de esta página no se actualizó.";
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "Recargar";
+        b.addEventListener("click", function () { location.reload(); });
+        var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Cerrar");
+        x.addEventListener("click", function () { caja.remove(); });
+        caja.appendChild(t); caja.appendChild(b); caja.appendChild(x);
+        document.body.appendChild(caja);
+    }
     async function desbloquear() {
         var pin = document.getElementById("fc-bl-pin").value.trim(), msj = document.getElementById("fc-bl-msj");
         if (!pin) return;
@@ -5004,9 +5097,11 @@
             var r = await fetch(API + "/api/mi-perfil/pin/desbloquear", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: pin }) });
             if (!r.ok) { msj.textContent = await window.Fiscontable.leerError(r); document.getElementById("fc-bl-pin").select(); return; }
+            ponerLS(LLAVE_ACT, String(Date.now()));          // escribir el PIN es actividad (también para la página que se recarga)
             ponerLS(LLAVE_BLOQ, null); ultimaMarca = 0;
             // Si mientras estaba bloqueada algo de la página no se pudo cargar, se recarga para que no quede a medias
             if (recargarAlDesbloquear()) { window.__fcPerdioPorBloqueo = false; location.reload(); return; }
+            avisarSinRecargar();
             window.__fcPerdioPorBloqueo = false;
             quitarCapa(); marcarActividad();
         } catch (e) { msj.textContent = "No se pudo conectar. Intenta de nuevo."; }
@@ -5042,13 +5137,18 @@
         setTimeout(function () { irALoginPorSalida({ motivo: "inactividad" }); }, 300);
     }
     /* «Iniciar sesión» desde la pantalla bloqueada (inicio de sesión propio): se abre en OTRA pestaña y esta se queda
-       como está. Al entrar allá se quita la marca de bloqueo y todas las pestañas se reanudan donde estaban. */
-    function reingresarEnOtraPestana() {
-        var w = null;
-        try { w = window.open("/login?bloqueo=1", "_blank"); } catch (e) { w = null; }
+       como está. Al entrar allá se quita la marca de bloqueo y todas las pestañas se reanudan donde estaban.
+       18-dic-2026: «¿Olvidaste tu PIN?» hace lo mismo (antes cerraba la sesión en TODAS las pestañas, que se iban a «Cerraste
+       sesión» y perdían lo que tenían); la pestaña nueva dice para qué es y, al entrar, se queda en «Crea tu PIN nuevo». */
+    function reingresarEnOtraPestana(olvide) {
+        var w = null, destino = "/login?bloqueo=1" + (olvide ? "&pin=olvide" : "");
+        try { w = window.open(destino, "_blank"); } catch (e) { w = null; }
         // Solo la primera vez se cierra la sesión bloqueada: si ya se esperaba, la sesión de ahora puede ser la nueva
         if (!bloqueo.esperando) fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
-        if (!w) { location.replace(urlEntrar("sesion")); return; }               // el navegador no dejó abrir la pestaña
+        if (!w) {                                                                  // el navegador no dejó abrir la pestaña
+            try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: "bloqueo", volver: location.href, en: Date.now() })); } catch (e) { /* nada */ }
+            location.replace(destino); return;
+        }
         bloqueo.esperando = true; pintarCapa();
         vigilarNuevaSesion();
     }
@@ -5076,6 +5176,7 @@
     // Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda
     function reanudarTrasBloqueo() {
         if (recargarAlDesbloquear()) { location.reload(); return; }
+        avisarSinRecargar();
         window.__fcPerdioPorBloqueo = false;
         fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
             .then(function (p) {
@@ -5103,8 +5204,12 @@
                 ponerLS(LLAVE_BLOQ, null); ponerLS(LLAVE_ACT, null); quitarCapa();
                 if (!bloqueo.pin) setTimeout(sugerirPin, 600);
             }
-            // Pidió «Olvidé mi PIN» y ya entró de nuevo con su correo: directo a poner uno nuevo
-            if (leerLS(LLAVE_OLVIDE) && bloqueo.pin && b.puede_restablecer && !p.pantalla_bloqueada && !leerLS(LLAVE_BLOQ)) {
+            // Pidió «Olvidé mi PIN» (con Cloudflare: con el inicio de sesión propio lo lleva la dirección, ver login.js) y ya entró
+            // de nuevo con su correo: directo a poner uno nuevo. 18-dic-2026: la marca lleva su hora y vale 30 minutos; antes se
+            // quedaba pegada y, días después, cualquier entrada nueva abría «Crea un PIN nuevo» sin que nadie lo pidiera.
+            var olvide = leerLS(LLAVE_OLVIDE);
+            if (olvide && !(/^\d{13}$/.test(olvide) && Date.now() - (+olvide) < 30 * 60e3)) { ponerLS(LLAVE_OLVIDE, null); olvide = null; }
+            if (olvide && bloqueo.pin && b.puede_restablecer && !p.pantalla_bloqueada && !leerLS(LLAVE_BLOQ)) {
                 ponerLS(LLAVE_OLVIDE, null);
                 setTimeout(function () { abrirConfiguracion("seguridad", "olvide"); }, 600);
             }
@@ -5112,7 +5217,19 @@
         if (bloqueo.activa) pintarCapa();
         if (bloqueo.listo) return;
         bloqueo.listo = true;
-        if (p.pantalla_bloqueada || leerLS(LLAVE_BLOQ)) { bloqueo.activa = false; bloquearPantalla(!!p.pantalla_bloqueada); }
+        if (p.pantalla_bloqueada || leerLS(LLAVE_BLOQ)) {
+            // 18-dic-2026 (el dueño: «si copio el link de una pestaña bloqueada en otra, me manda al inicio de sesión»): una
+            // pestaña que se ABRE con la sesión bloqueada y sin PIN no tiene nada que hacer aquí: va directo a «Iniciar sesión» y,
+            // al entrar, regresa a este enlace (las demás pestañas se desbloquean solas). Con PIN se queda la pantalla bloqueada.
+            if (!bloqueo.pin && window.top === window.self) { irALoginPorBloqueo(); return; }
+            bloqueo.activa = false; bloquearPantalla(!!p.pantalla_bloqueada);
+        }
+        else if (leerLS(LLAVE_ACT) && Date.now() - ultimaActividad() > bloqueo.minutos * 60e3) {
+            // 18-dic-2026: la pestaña se cerró (o la PC se durmió) antes de que su reloj llegara y se abre ya pasados los minutos:
+            // abrirla no cuenta como actividad (antes sí, y se entraba sin PIN). Entrar con el correo deja la hora de ahora.
+            if (!bloqueo.pin && window.top === window.self) { irALoginPorBloqueo(); return; }
+            bloqueo.activa = false; bloquearPantalla(false);
+        }
         else { ultimaMarca = 0; marcarActividad(); }
         EVENTOS_ACT.forEach(function (ev) { document.addEventListener(ev, marcarActividad, { passive: true }); });
         setInterval(revisarInactividad, 15000);
@@ -5122,6 +5239,12 @@
             if (e.newValue) bloquearPantalla(true);
             else if (bloqueo.activa) reanudarTrasBloqueo();              // la desbloquearon o iniciaron sesión en otra pestaña
         });
+    }
+    function irALoginPorBloqueo() {
+        document.documentElement.style.visibility = "hidden";          // nada de lo que había se ve mientras se va
+        if (!bloqueo.esperando) fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
+        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: "bloqueo", volver: location.href, en: Date.now() })); } catch (e) { /* nada */ }
+        location.replace("/login?bloqueo=1");
     }
     // Recargar con la pantalla bloqueada no la abre: la capa sale antes que cualquier dato
     if (leerLS(LLAVE_BLOQ) && !document.documentElement.classList.contains("fc-incrustado")) {
@@ -6389,7 +6512,7 @@
         var a = e.target.closest && e.target.closest('a[href$="/cdn-cgi/access/logout"]');
         if (!a || !perfilActual || !perfilActual.sesion_propia) return;
         e.preventDefault();
-        if (a.id === "fc-bl-salir") { reingresarEnOtraPestana(); return; }           // ese NO pone la marca: las demás esperan
+        if (a.id === "fc-bl-salir" || a.id === "fc-bl-olvide") { reingresarEnOtraPestana(a.id === "fc-bl-olvide"); return; }   // NO ponen la marca: las demás esperan
         // 23-nov-2026 (I.1): la marca va primero (las demás pestañas se tapan y se van al momento) y la página se tapa
         // antes de salir, para que Atrás no la regrese con sus datos
         ponerMarcaSalio("salio");
