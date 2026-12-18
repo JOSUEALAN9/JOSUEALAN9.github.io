@@ -20,6 +20,9 @@
  *   el renglón «Lo que la Vostro no alcanzó a copiar» (lo que regresó solo la última vez) y, si hay, «Por revisar (N)»: lo que cambió en
  *   los dos lados y NO se pisó, cada uno con «Regresar este» / «Descartar» (administrador y PIN: «recuperar_renglon»). La lista va en
  *   una caja de alto fijo con su barra (nada de listas que crecen hacia abajo) y trae a lo más 30; el renglón dice cuántas hay.
+ * 18-dic-2026 (el dueño aprobó Litestream): con c.litestream, debajo de «Copia casi al momento» el renglón «Réplica de la base
+ *   (Litestream)»: al día (cuántos segundos de cambios la VPS todavía no tiene), atrasada, caído (la base viaja con sqlite3_rsync
+ *   mientras tanto) o apagado (COPIA_BASE=rsync). Un renglón más de la misma lista: la tarjeta no es una ventana que se abra.
  */
 (function () {
     "use strict";
@@ -55,6 +58,12 @@
         var TONO_VIVA = { al_dia: "ok", atrasada: "mal", detenida: "mal", pausada: "azul", apagada: "gris", sin_instalar: "gris", jala: "azul" };
         var viva = cv.etiqueta ? chip(cv.etiqueta, TONO_VIVA[cv.estado] || "gris") : chip("No se pudo leer", "mal");
         var notaViva = esc(cv.detalle || cv.texto || "");
+        // 18-dic-2026 (Litestream): la réplica de la base al momento y la edad de lo que la VPS todavía no tiene. Solo si el backend
+        // la manda (c.litestream: COPIA_BASE=litestream o ya se usó); un backend de antes no la trae: no se pinta
+        var lsr = c.litestream || null;
+        var TONO_LS = { al_dia: "ok", atrasada: "aviso", caido: "mal", apagado: "gris", sin_datos: "gris", error: "mal" };
+        var filaLs = !lsr ? "" : fila("Réplica de la base (Litestream)", chip(lsr.etiqueta || "No se pudo leer", TONO_LS[lsr.estado] || "gris"),
+            esc(lsr.detalle || ""));
         var notaCopia = c.fallos ? esc(c.fallos + " intento(s) fallido(s): " + (c.ultimo_error || "")) : (c.nota ? esc(c.nota) : "Hora del centro");
         var version = (v.vostro ? 'Vostro <code>' + esc(v.vostro) + "</code>" : "Vostro: sin revisar") + " · " +
             (v.vps ? 'VPS <code>' + esc(v.vps) + "</code>" : "VPS: sin revisar") + " " +
@@ -116,7 +125,7 @@
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
             fila("Quién atiende ahora", chip(a.texto || "—", tonoAtiende)) +
-            (c.copia_viva ? fila("Copia casi al momento", viva, notaViva) : "") +
+            (c.copia_viva ? fila("Copia casi al momento", viva, notaViva) : "") + filaLs +
             fila("Última copia a la VPS", copia, notaCopia) +
             fila("Versión del código", version, notaVersion) +
             fila("Corriente de la Vostro", corriente, esc(luz.texto || "")) +
