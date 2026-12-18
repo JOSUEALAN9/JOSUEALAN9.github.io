@@ -46,9 +46,10 @@
 
     function $(id) { return document.getElementById(id); }
     // 18-dic-2026: «¿hay sesión?» no cuenta como actividad: se dice hace cuánto no tocan la web (cabecera X-Fc-Quieto, como nucleo.js)
+    // Revisión del 18-dic-2026: si aquí no se sabe cuándo fue la última vez (no hay marca), tampoco cuenta: mirar no es trabajar.
     function quieto() {
         var t = 0; try { t = +localStorage.getItem("fc-actividad") || 0; } catch (e) { /* nada */ }
-        var s = t ? Math.floor((Date.now() - t) / 1000) : 0;
+        var s = t ? Math.floor((Date.now() - t) / 1000) : 86400;
         return s >= 45 ? { "X-Fc-Quieto": String(s) } : {};
     }
     var caja = $("en-aviso"), titulo = $("en-titulo"), sub = $("en-sub");
@@ -102,13 +103,18 @@
     // la app mandan aquí sin pintar nada. Se quita al entrar de verdad.
     var salioAntes = false;
     try { salioAntes = !!localStorage.getItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
-    function irVolver() {
+    /* yaHabia = true: no se inició sesión aquí; la página solo encontró una sesión abierta y sigue de largo. Revisión del
+       18-dic-2026: eso NO es actividad. Antes dejaba la hora de ahora, y con la pestaña cerrada desde hacía rato bastaba abrir
+       /login (mientras el servidor aún no bloqueaba: su margen, o recién reiniciado) para entrar al tablero sin PIN. Sin la marca,
+       la página del tablero ve que ya pasaron los minutos y sale bloqueada. */
+    function irVolver(yaHabia) {
+        yaHabia = yaHabia === true;
         try { sessionStorage.removeItem("fc-entrar"); localStorage.setItem("fc-ya-entro", "1"); localStorage.removeItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
         // 18-dic-2026: entrar es actividad (la página bloquea al abrirse si la última actividad guardada ya pasó sus minutos)
-        try { localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
+        if (!yaHabia) { try { localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ } }
         if (porBloqueo) {
             // Quita la marca de bloqueo (las pestañas que esperaban se reanudan) y esta pestaña se cierra sola
-            try { localStorage.setItem("fc-actividad", String(Date.now())); localStorage.removeItem("fc-bloqueada"); } catch (e) { /* nada */ }
+            try { localStorage.removeItem("fc-bloqueada"); } catch (e) { /* nada */ }
             // «¿Olvidaste tu PIN?»: esta pestaña se queda para crear el PIN nuevo (las demás se reanudan solas)
             if (!olvidePin) { try { window.close(); } catch (e) { /* el navegador no lo permite */ } }
             setTimeout(function () { location.replace(volver); }, olvidePin ? 0 : 500);
@@ -132,7 +138,8 @@
         var yaEntro = false, auto = 0;
         try { yaEntro = localStorage.getItem("fc-ya-entro") === "1"; auto = +sessionStorage.getItem("fc-auto-entrar") || 0; } catch (e) { /* sin almacenamiento */ }
         if (motivo === "sesion" && yaEntro && Date.now() - auto > 60000) {
-            try { sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); localStorage.setItem("fc-actividad", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
+            // (sin dejar la hora de actividad: esto pasa solo, nadie tocó nada)
+            try { sessionStorage.setItem("fc-auto-entrar", String(Date.now())); localStorage.removeItem("fc-salio"); } catch (e) { /* sin almacenamiento */ }
             avisar("reconectando");
             boton.setAttribute("aria-busy", "true");
             setTimeout(function () { location.replace(boton.href); }, 700);
@@ -373,7 +380,7 @@
                                 if (!olvidePin) avisar("bloqueo");
                                 return;
                             }
-                            irVolver();
+                            irVolver(true);
                         }, function () { /* se queda el formulario */ });
                 }
                 // Desde la pantalla bloqueada: si ya hay una sesión NUEVA (distinta de la bloqueada), se continúa sin pedir nada
@@ -381,7 +388,7 @@
                     var bloqueada = ""; try { bloqueada = (localStorage.getItem("fc-bloqueada") || "").replace(/^1:/, ""); } catch (e) { /* nada */ }
                     fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", headers: quieto() })
                         .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
-                        .then(function (p) { if (p && p._sesion && !p.pantalla_bloqueada && p._sesion !== bloqueada) irVolver(); });
+                        .then(function (p) { if (p && p._sesion && !p.pantalla_bloqueada && p._sesion !== bloqueada) irVolver(true); });
                 }
                 if (m.propio) { try { localStorage.setItem("fc-modo-entrada", "propio"); } catch (e) { /* sin almacenamiento */ } }
                 entrarPropio();

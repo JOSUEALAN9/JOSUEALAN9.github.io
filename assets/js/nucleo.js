@@ -15,7 +15,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "202612181327";
+    var VERSION = "202612181506";
     // www.fiscontable.app → fiscontable.app: una sola dirección (la sesión y las preferencias guardadas son por dirección)
     if (location.hostname === "www.fiscontable.app") {
         location.replace("https://fiscontable.app" + location.pathname + location.search + location.hash);
@@ -167,7 +167,7 @@
         window.addEventListener("offline", pintar);
         window.fetch = function (recurso, opciones) {
             var url = typeof recurso === "string" ? recurso : (recurso instanceof URL ? recurso.href : "");
-            if (!url || url.indexOf(API) !== 0 || (opciones && opciones.keepalive)) return original.apply(this, arguments);
+            if (!url || url.indexOf(API) !== 0) return original.apply(this, arguments);
             var metodo = String((opciones && opciones.method) || "GET").toUpperCase();
             var consulta = metodo === "GET" || metodo === "HEAD";
             var repetible = consulta || !!(opciones && opciones.fcRepetible);
@@ -181,6 +181,10 @@
                 cabeceras.set("X-Fc-Quieto", String(quieto));
                 args = [recurso, Object.assign({}, opciones || {}, { headers: cabeceras })];
             }
+            /* Lo de «keepalive» (avisos que deben llegar aunque la página se cierre) va directo, sin reintentos. Revisión del
+               18-dic-2026: lo que lleva sesión (/api/) también dice hace cuánto no tocan la web: «marcar como vistos» sale solo cuando
+               termina un proceso con el cajón abierto y, sin la cabecera, contaba como actividad de la persona. */
+            if (opciones && opciones.keepalive) return original.apply(this, url.indexOf(API + "/api/") === 0 ? args : arguments);
             if (deTrabajo) trabajo.vivas++;
             var promesa = new Promise(function (resolver, rechazar) {
                 function cerrar() { if (contado) { contado = false; esperando--; pintar(); } }

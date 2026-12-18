@@ -5055,7 +5055,8 @@
         ponerLS(LLAVE_BLOQ, "1:" + (bloqueo.sesion || ""));
         pintarCapa();
         // fcRepetible (revisión 23-nov): bloquear dos veces es lo mismo; sin la marca, un corte aquí sacaba «revísalo antes de repetirlo» sin que la persona hiciera nada
-        if (!desdeServidor && bloqueo.pin) fetch(API + "/api/mi-perfil/pin/bloquear", { method: "POST", credentials: "include", fcRepetible: true }).catch(function () {});
+        // Revisión del 18-dic-2026: también sin PIN (el servidor ya bloquea igual; antes, sin PIN, se quedaba hasta 90 s abierto para otra pestaña)
+        if (!desdeServidor) fetch(API + "/api/mi-perfil/pin/bloquear", { method: "POST", credentials: "include", fcRepetible: true }).catch(function () {});
     }
     function quitarCapa() {
         bloqueo.activa = false;

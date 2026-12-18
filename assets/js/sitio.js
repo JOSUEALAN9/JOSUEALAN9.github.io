@@ -27,7 +27,7 @@
             : "https://" + (m[1] === "pruebas" ? "api-pruebas." : "api.") + m[2];
         // Mirar si hay sesión no cuenta como actividad: se dice hace cuánto no tocan la web (como nucleo.js, X-Fc-Quieto)
         var t = 0; try { t = +localStorage.getItem("fc-actividad") || 0; } catch (e) { /* nada */ }
-        var quieto = t ? Math.floor((Date.now() - t) / 1000) : 0;
+        var quieto = t ? Math.floor((Date.now() - t) / 1000) : 86400;      // sin marca no se sabe: tampoco cuenta (mirar la portada no es trabajar)
         fetch(api + "/api/mi-perfil", { credentials: "include", cache: "no-store", headers: quieto >= 45 ? { "X-Fc-Quieto": String(quieto) } : {} }).then(function (r) {
             if (r.status === 401) { try { localStorage.removeItem("fc-ya-entro"); } catch (e) { /* nada */ } }
             if (!r.ok) return null;
