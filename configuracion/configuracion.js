@@ -1197,9 +1197,10 @@
                «Descargar ahora»: una casilla por renglón (solo con e.firma guardada), la de «todas» en el encabezado y la barra de
                las marcadas («N empresas · Descargar ahora · ✕»), con una sola confirmación para todas. */
             var proxima = function (e, x) {
-                // 30-nov-2026 (paquete opt): una empresa de descarga diaria sin facturas en 30 días baja lunes y jueves; se dice aquí
+                // 18-dic-2026: una empresa de descarga diaria con poco movimiento (menos de 3 XML en 30 días) baja cada 7 a 15 días;
+                // se dice aquí, con la fecha real de la siguiente y la ayuda que manda el servidor (antes, 30-nov: lunes y jueves)
                 // 1-dic-2026 (pase 47 D): «solo por el portal» (el SAT rechaza su e.firma en el Web service; regresa sola si la vuelve a aceptar)
-                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="Vuelve a diario en cuanto entra una factura nueva">' + esc(e.nota_proxima) + "</small>" : "") +
+                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="' + esc(e.nota_proxima_ayuda || "") + '">' + esc(e.nota_proxima) + "</small>" : "") +
                     (e.solo_portal ? '<small class="cf-auto__historial" title="' + esc(e.solo_portal + " Sus XML del día se piden por el portal del SAT en la madrugada; lo que solo existe por Web service (retenciones, historial) espera.") + '">' + (e.solo_portal_a_prueba ? "A prueba por el Web service" : "Solo por el portal" + (e.retenciones ? " · retenciones en espera" : "")) + "</small>" : "") +
                     (e.ultima ? "<small>Última: " + esc(dia(e.ultima)) + "</small>" : "") + historial(e) + cuadre(e) : "—";
             };

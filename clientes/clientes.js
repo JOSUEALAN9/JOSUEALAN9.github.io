@@ -510,7 +510,7 @@ const FILTROS = [
     ["sin-constancia", "Sin constancia del mes", c => !tieneDoc(c, "csf")],
     ["sin-opinion", "Sin opinión del mes", c => !tieneDoc(c, "opinion")],
     ["con-efirma", "Con e.firma", c => !!c.efirma_guardada],
-    ["revocada", "e.firma revocada", c => !!c.efirma_bloqueo],
+    ["revocada", "e.firma revocada o detenida", c => !!(c.efirma_bloqueo || c.efirma_detenida)],
 ];
 let filtroCli = Fiscontable.url("filtro") || "";
 let busquedaCli = Fiscontable.url("q") || "";
@@ -591,6 +591,10 @@ function indicadores(c) {
     const efirma = c.efirma_bloqueo
         ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma revocada según el SAT: no se usa en ningún trámite · clic para ver o subir otra" aria-label="e.firma revocada según el SAT. Abrir para subir otra">e.firma revocada</button>`
               : `<span class="cli-ind cli-ind--mal" title="e.firma revocada según el SAT: no se usa en ningún trámite" aria-label="e.firma revocada según el SAT">e.firma revocada</span>`)
+        // 18-dic-2026: detenida (el SAT volvió a rechazar el acceso): lo automático no la usa hasta la nueva o «Intentar de nuevo»
+        : c.efirma_detenida
+        ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa · clic para intentar de nuevo o subir otra" aria-label="e.firma detenida. Abrir para intentar de nuevo o subir otra">e.firma detenida</button>`
+              : `<span class="cli-ind cli-ind--mal" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa" aria-label="e.firma detenida">e.firma detenida</span>`)
         : ind(c.efirma_guardada, "e.firma", "guardada", "falta", puedeGuardarEfirma ? "efirma" : "");
     // En la Demo la caja de la CIEC no se enseña (pintarCiec): ahí sigue como texto, igual que la e.firma
     return efirma + ind(c.ciec_guardada, "CIEC", "guardada", "sin guardar", puedeGuardarEfirma ? "ciec" : "") +
@@ -1182,17 +1186,30 @@ function pintarEfirmaFicha(cliente, conservarMensaje) {
 /* e.firma revocada según el SAT (core/efirma_bloqueo.py en el servidor): no se usa en ningún trámite hasta que suban otra
    o «Volver a comprobar» (una vez por hora, con confirmación) encuentre que el SAT sí la acepta. */
 function pintarBloqueoEfirma(cliente) {
-    const caja = document.getElementById("efirma-bloqueo"), b = cliente.efirma_bloqueo;
-    caja.hidden = !b || !cliente.efirma_guardada;
+    const caja = document.getElementById("efirma-bloqueo"), b = cliente.efirma_bloqueo, d = !b && cliente.efirma_detenida;
+    caja.hidden = !(b || d) || !cliente.efirma_guardada;
     document.getElementById("efirma-bloqueo-msg").hidden = true;
     if (caja.hidden) return;
     document.getElementById("efirma-bloqueo-listo").hidden = true;
     const badge = document.getElementById("editar-estado-efirma");
-    badge.textContent = "Revocada según el SAT";
     badge.className = "text-xs font-bold px-2 py-1 rounded-full flex-none efirma-bloqueo__badge";
+    const btn = document.getElementById("btn-comprobar-efirma"), intentar = document.getElementById("btn-intentar-efirma");
+    if (d) {
+        /* 18-dic-2026: el SAT volvió a rechazar el acceso después de la pausa de 24 h (core/efirma_bloqueo en el servidor): lo
+           automático no la usa hasta que suban la nueva o «Intentar de nuevo» (un solo intento, con confirmación) entre. */
+        badge.textContent = "Detenida";
+        document.getElementById("efirma-guardada-texto").textContent = "Lo automático no la usa hasta que subas la nueva o el SAT la acepte.";
+        document.getElementById("efirma-bloqueo-texto").textContent = d.mensaje;
+        btn.hidden = true;
+        intentar.hidden = soloLectura;
+        intentar.disabled = false;
+        document.getElementById("efirma-bloqueo-cuando").textContent = "";
+        return;
+    }
+    intentar.hidden = true;
+    badge.textContent = "Revocada según el SAT";
     document.getElementById("efirma-guardada-texto").textContent = "No se usa en ningún trámite hasta que subas la nueva.";
     document.getElementById("efirma-bloqueo-texto").textContent = b.mensaje;
-    const btn = document.getElementById("btn-comprobar-efirma");
     btn.hidden = soloLectura;
     btn.disabled = !b.puede_comprobar;
     btn.title = b.puede_comprobar ? "Pregunta otra vez al SAT por esta e.firma" : b.cuando;
@@ -1232,11 +1249,39 @@ async function comprobarEfirma() {
     }
 }
 
+async function intentarEfirma() {
+    const rfc = rfcEnEdicion, btn = document.getElementById("btn-intentar-efirma");
+    const si = await Fiscontable.confirmar({
+        titulo: "¿Intentar de nuevo con esta e.firma?",
+        texto: "Se hace un solo intento al SAT ahora. Si entra, todo lo automático de esta empresa se reanuda. Si el SAT la vuelve a rechazar, sigue detenida (y hay que esperar 30 minutos para otro intento).",
+        si: "Sí, intentar de nuevo" });
+    if (!si) return;
+    btn.disabled = true;
+    const texto = btn.textContent;
+    btn.textContent = "Preguntando al SAT…";
+    try {
+        const resp = await fetch(`${API_URL}/api/clientes/${encodeURIComponent(rfc)}/efirma/intentar`, { method: "POST", credentials: "include" });
+        // (409 = el SAT la volvió a rechazar: aquí no es «ya tienes ese RFC»; el servidor dice qué pasó)
+        if (!resp.ok) throw new Error(await Fiscontable.leerError(resp));
+        const r = await resp.json();
+        await cargarClientes();
+        const c = clientesCache.find(x => x.rfc === rfc);
+        if (c && rfcEnEdicion === rfc) { pintarEfirmaFicha(c, true); pintarResumenFicha(c); }
+        mensajeBloqueo("ok", r.mensaje);
+    } catch (e) {
+        mensajeBloqueo("error", e.message);
+        btn.disabled = false;
+    } finally {
+        btn.textContent = texto;
+    }
+}
+
 function pintarResumenFicha(cliente) {
     const r = encodeURIComponent(cliente.rfc);
     const chip = (ok, si, no, accion) => `<button type="button" class="ficha-chip ${ok ? "ficha-chip--ok" : "ficha-chip--falta"}" ${accion}>${ok ? "✓ " + si : no}</button>`;
     document.getElementById("editar-resumen").innerHTML =
         (cliente.efirma_bloqueo ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">e.firma revocada</button>`
+            : cliente.efirma_detenida ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">e.firma detenida</button>`
             : chip(cliente.efirma_guardada, "e.firma", "Falta su e.firma", 'data-ir-ficha="accesos" data-enfocar="efirma"')) +
         chip(cliente.ciec_guardada, "Contraseña SAT", "Sin contraseña SAT", 'data-ir-ficha="accesos" data-enfocar="ciec"') +
         chip(!!(cliente.domicilio && cliente.domicilio.calle), "Domicilio fiscal", "Falta domicilio fiscal", 'data-ir-ficha="general"') +
