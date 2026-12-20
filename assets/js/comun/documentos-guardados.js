@@ -45,6 +45,7 @@
         if (d) return d;
         d = document.createElement("dialog");
         d.id = "fc-docs";
+        d.setAttribute("data-fc-solo-ver", "");     // una lista para ver y bajar: el aviso de versión nueva no la espera (barra.js)
         d.className = "fc-modal fc-modal--grande fc-modal--fija";
         d.innerHTML =
             '<div class="fc-modal__cabeza"><div><h2 data-d="titulo"></h2><p data-d="sub"></p></div><button type="button" class="fc-modal__cerrar" data-d="cerrar" aria-label="Cerrar">✕</button></div>' +

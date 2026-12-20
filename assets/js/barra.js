@@ -1477,6 +1477,7 @@
         if (!dlg) {
             dlg = document.createElement("dialog");
             dlg.id = "fc-pdf"; dlg.className = "fc-pdf";
+            dlg.setAttribute("data-fc-solo-ver", "");          // solo enseña: el aviso de versión nueva no lo espera (motivoParaEsperar)
             dlg.innerHTML = '<div class="fc-pdf__barra"><span class="fc-pdf__titulo" id="fc-pdf-titulo"></span><span class="fc-pdf__paginas" id="fc-pdf-paginas"></span>' +
                 '<div class="fc-pdf__zoom"><button type="button" data-zoom="-1" aria-label="Alejar">−</button><button type="button" data-zoom="0" title="Ajustar al ancho">Ajustar</button><button type="button" data-zoom="1" aria-label="Acercar">+</button></div>' +
                 '<button type="button" class="fc-pdf__accion" id="fc-pdf-imprimir">Imprimir</button><button type="button" class="fc-pdf__accion fc-pdf__accion--principal" id="fc-pdf-bajar">Descargar</button>' +
@@ -4928,8 +4929,9 @@
         });
     }
     function capasArriba() {
-        var b = document.getElementById("fc-bloqueo-pantalla");
-        return [previo.capa && !previo.capa.hidden ? previo.capa : null, bloqueo.activa && b ? b : null].filter(Boolean);
+        // En este orden: la última que se sube queda encima (la pantalla bloqueada, encima del aviso de versión nueva)
+        var b = document.getElementById("fc-bloqueo-pantalla"), v = document.getElementById("fc-version-nueva");
+        return [v && !v.hidden ? v : null, previo.capa && !previo.capa.hidden ? previo.capa : null, bloqueo.activa && b ? b : null].filter(Boolean);
     }
     (function () {
         // Una ventana que se abre DESPUÉS del bloqueo (o del aviso previo) no le queda encima: se vuelven a subir
@@ -5174,15 +5176,32 @@
     }
     window.addEventListener("focus", function () { if (bloqueo.activa) revisarSiYaEntro(); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && bloqueo.activa) revisarSiYaEntro(); });
-    // Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda
+    /* Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda.
+       20-dic-2026 (el dueño: «cuando desbloqueé los demás, se cerró la vista del PDF»): si el perfil no contesta (la red que
+       parpadea, un 503 del servidor, la pestaña de fondo con la red frenada) ya no se recarga la página, que cerraba el PDF y
+       borraba lo escrito: se queda bloqueada y vuelve a preguntar a los 5 s y al volver a la pestaña. Solo se recarga sin
+       sesión (401/403) o con otra cuenta. */
+    var reanudando = false, reintentoReanudar = null;
     function reanudarTrasBloqueo() {
         if (recargarAlDesbloquear()) { location.reload(); return; }
-        avisarSinRecargar();
-        window.__fcPerdioPorBloqueo = false;
-        fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+        if (reanudando) return;
+        reanudando = true;
+        var corte = window.AbortController ? new AbortController() : null;          // una respuesta que nunca llega no deja trabado el reintento
+        if (corte) setTimeout(function () { corte.abort(); }, 15000);
+        fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", signal: corte ? corte.signal : undefined })
+            .then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : { _sinSesion: r.status === 401 || r.status === 403 }; }, function () { return null; })
             .then(function (p) {
-                var antes = perfilActual && (perfilActual.persona || perfilActual.correo), ahora = p && (p.persona || p.correo);
-                if (!p || (antes && ahora !== antes)) { location.reload(); return; }      // sin sesión u otra cuenta: se carga de nuevo
+                reanudando = false;
+                if (!bloqueo.activa || leerLS(LLAVE_BLOQ)) return;                         // ya se reanudó, o se volvió a bloquear
+                if (p && p._sinSesion) { location.reload(); return; }                       // sin sesión: se carga de nuevo
+                if (!p || (!p.persona && !p.correo)) {                                       // no contestó: se pregunta otra vez
+                    if (!reintentoReanudar) reintentoReanudar = setTimeout(function () { reintentoReanudar = null; if (bloqueo.activa) reanudarTrasBloqueo(); }, 5000);
+                    return;
+                }
+                var antes = perfilActual && (perfilActual.persona || perfilActual.correo), ahora = p.persona || p.correo;
+                if (antes && ahora !== antes) { location.reload(); return; }               // otra cuenta: se carga de nuevo
+                avisarSinRecargar();
+                window.__fcPerdioPorBloqueo = false;
                 bloqueo.sesion = p._sesion || bloqueo.sesion; bloqueo.esperando = false;
                 quitarCapa(); ultimaMarca = 0; marcarActividad();
             });
@@ -5329,7 +5348,12 @@
         if (enCurso.some(function (x) { return t - x < VER_LARGA; })) return "en-curso";
         if (trabajoAqui()) return "en-curso";              // 23-nov-2026 (web-4): entre una parte y otra de un trabajo largo, también
         if (t - VER.tecla < VER_ESCRIBIENDO) return "escribiendo";
-        if (document.querySelector("dialog[open]")) return "ventana";
+        // 20-dic-2026: una ventana que solo enseña (la vista previa de un PDF, la lista de guardados: data-fc-solo-ver) no hace
+        // esperar. Una pestaña abierta días con un PDF a la vista nunca se enteraba de la versión nueva (y seguía con el bloqueo de
+        // antes, debajo del PDF). El aviso sale encima de esas ventanas, en la capa superior (pintarVersion).
+        if (Array.prototype.some.call(document.querySelectorAll("dialog[open]"), function (d) {
+            return d.id !== "fc-version-nueva" && !d.hasAttribute("data-fc-solo-ver");
+        })) return "ventana";
         if (t < VER.pospuesta) return "pospuesta";
         return "";
     }
@@ -5348,9 +5372,10 @@
     function pintarVersion() {
         var capa = VER.capa;
         if (!capa) {
-            capa = VER.capa = document.createElement("div");
-            capa.id = "fc-version-nueva"; capa.className = "fc-bloqueo-pantalla fc-version-nueva";
-            capa.setAttribute("role", "dialog"); capa.setAttribute("aria-modal", "true");
+            // 20-dic-2026: <dialog> en la capa superior, como la pantalla bloqueada (antes un div con z-index, que quedaba debajo de
+            // cualquier ventana abierta); la pantalla bloqueada queda encima de este aviso (capasArriba).
+            capa = VER.capa = document.createElement("dialog");
+            capa.id = "fc-version-nueva"; capa.className = "fc-bloqueo-pantalla fc-version-nueva"; capa.hidden = true;
             capa.setAttribute("aria-labelledby", "fc-vn-titulo"); capa.setAttribute("aria-describedby", "fc-vn-texto");
             capa.innerHTML = '<div class="fc-bloqueo-pantalla__caja">' +
                 '<span class="fc-marca__sello">' + simboloMarca() + "</span>" +
@@ -5360,19 +5385,22 @@
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" id="fc-vn-actualizar">Actualizar</button>' +
                 '<button type="button" class="ui-btn ui-btn--terciario" id="fc-vn-despues" hidden>Primero los guardo</button></div>';
             document.body.appendChild(capa);
+            capaArribaViva(capa, function () { return !capa.hidden; });
             capa.querySelector("#fc-vn-actualizar").addEventListener("click", function () {
                 this.disabled = true; this.textContent = "Actualizando…";
                 irAVersion(VER.publicada);
             });
             capa.querySelector("#fc-vn-despues").addEventListener("click", function () {
                 VER.pospuesta = Date.now() + VER_POSPONER;
-                capa.hidden = true; document.documentElement.classList.remove("fc-version-abierta");
+                quitarDeArriba(capa); document.documentElement.classList.remove("fc-version-abierta");
                 setTimeout(intentarVersion, VER_POSPONER + 100);
             });
         }
         var sucio = hayCambios();
         capa.querySelector("#fc-vn-sin-guardar").hidden = capa.querySelector("#fc-vn-despues").hidden = !sucio;
-        capa.hidden = false;
+        enCapaArriba(capa);
+        // Si la pantalla bloqueada ya estaba (llegó el aviso por otra pestaña), se queda encima
+        capasArriba().forEach(function (c) { if (c !== capa && c.id === "fc-bloqueo-pantalla") enCapaArriba(c); });
         document.documentElement.classList.add("fc-version-abierta");
         setTimeout(function () { var b = document.getElementById("fc-vn-actualizar"); if (b) b.focus(); }, 50);
     }
