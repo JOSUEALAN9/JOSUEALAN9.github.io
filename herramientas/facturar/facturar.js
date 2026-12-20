@@ -2701,12 +2701,13 @@
         catch (e) { $("msj-correo").textContent = e.message; }
     }
 
-    /* 20-dic-2026 (el dueño): Configuración › Correo › «Nombres comerciales para correos» de la empresa abierta. Varios; el primero
+    /* 20-dic-2026 (el dueño): Configuración › «Logo y nombres» › «Nombres comerciales para correos» de la empresa abierta. Varios; el primero
        viene elegido en «Lo manda» y es el de los correos que salen solos al timbrar. Sin ninguno, sale la razón social. Se guarda
        al momento (PUT del emisor, con su permiso de siempre); mientras va la petición la caja queda inerte. Solo se repinta esta
        caja: repintar todo el emisor borraría lo que se esté escribiendo en otra pestaña de la configuración. */
     var NOMBRES_TOPE = 10;
-    function planoNombre(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+    /* (revisión) un nombre de puros signos o en otro alfabeto quedaba en vacío y el segundo así salía «ya está en la lista»: esos se comparan tal cual */
+    function planoNombre(t) { return String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() || String(t || "").toLowerCase().trim(); }
     function pintarNombresCorreo() {
         var e = F.emisor;
         if (!e || !$("cn-lista")) return;
@@ -2715,14 +2716,14 @@
         $("cn-empresa").textContent = e.razon_social || e.alias;
         $("cn-lista").innerHTML = lista.length ? lista.map(function (n, i) {
             return "<div><b>" + esc(n) + "</b>" + (i === 0 ? "<small>Viene elegido al mandar</small>"
-                : '<button type="button" class="fa-link" data-cn-primero="' + i + '" data-fc-cambia>Ponerlo primero</button>') +
-                botonIcono("basura", 'data-cn-quitar="' + i + '" data-fc-cambia', "Quitar", "ui-icono-btn--peligro") + "</div>";
+                : '<button type="button" class="fa-link" data-cn-primero="' + i + '" data-fc-cambia aria-label="Poner primero ' + esc(n) + '">Ponerlo primero</button>') +
+                botonIcono("basura", 'data-cn-quitar="' + i + '" data-fc-cambia', "Quitar " + esc(n), "ui-icono-btn--peligro") + "</div>";
         }).join("") : '<div class="fa-cnom__vacio">Ninguno todavía: sus correos salen con la razón social de la empresa.</div>';
         var lleno = lista.length >= NOMBRES_TOPE;
         $("cn-nuevo").disabled = lleno; $("btn-cn-agregar").disabled = lleno;
         $("cn-nuevo").placeholder = lleno ? "Ya tienes " + NOMBRES_TOPE + ": quita uno para agregar otro" : "Ej. el nombre de tu marca o sucursal";
     }
-    async function guardarNombresCorreo(lista, hecho) {
+    async function guardarNombresCorreo(lista, hecho, renglon) {
         var rfc = F.emisor.rfc, caja = $("caja-cnom"), bien = false;
         caja.inert = true; $("msj-cn").textContent = "Guardando…";
         try {
@@ -2733,6 +2734,13 @@
         } catch (err) { $("msj-cn").textContent = err.message; }
         caja.inert = false;
         pintarNombresCorreo();
+        /* (revisión) al repintar la lista, el botón que se oprimió ya no existe y quien usa el teclado se quedaba sin lugar: el
+           foco va a «Quitar» de ese renglón (o del último) y, sin renglones, a «Agregar». A un botón, no al campo: en el
+           teléfono el campo abriría el teclado. */
+        if (typeof renglon === "number") {
+            var botones = $("cn-lista").querySelectorAll("[data-cn-quitar]");
+            (botones[Math.min(renglon, botones.length - 1)] || $("btn-cn-agregar")).focus();
+        }
         return bien;
     }
     async function agregarNombreCorreo() {
@@ -2750,11 +2758,11 @@
         var lista = (F.emisor.nombres_correo || []).slice();
         if (b.hasAttribute("data-cn-quitar")) {
             var quitado = lista.splice(parseInt(b.dataset.cnQuitar, 10), 1)[0];
-            guardarNombresCorreo(lista, "✓ Se quitó «" + quitado + "»." + (lista.length ? "" : " Sus correos salen con la razón social."));
+            guardarNombresCorreo(lista, "✓ Se quitó «" + quitado + "»." + (lista.length ? "" : " Sus correos salen con la razón social."), parseInt(b.dataset.cnQuitar, 10));
         } else {
             var i = parseInt(b.dataset.cnPrimero, 10), uno = lista.splice(i, 1)[0];
             lista.unshift(uno);
-            guardarNombresCorreo(lista, "✓ «" + uno + "» viene elegido al mandar.");
+            guardarNombresCorreo(lista, "✓ «" + uno + "» viene elegido al mandar.", 0);
         }
     }
 
@@ -2790,7 +2798,7 @@
             nombres.forEach(function (n) { sel.appendChild(new Option(n, n)); });
             sel.value = b.nombre || nombres[0] || "";
             sel.disabled = nombres.length < 2;
-            sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Correo." : "";
+            sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Logo y nombres." : "";
             $("co-historial").innerHTML = b.envios.length ? "<b>Envíos:</b> " + b.envios.map(function (e) {
                 return esc(fechaCorta(e.cuando + "Z") + " · " + e.canal + (e.para ? " a " + e.para : "") + (/autom/.test(e.quien || "") ? " (al timbrar)" : "") + " · " +
                     (e.estado === "ok" ? "✓ salió" : e.estado === "reintentado" ? "✗ no salió; se reintentó: " + (e.detalle || "") : "✗ no salió: " + (e.detalle || "")));

@@ -732,7 +732,7 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 .fa-ext__aviso-linea { display: block; margin: 0; font-size: 12.5px; font-weight: 600; color: rgb(var(--av-600)); background: rgb(var(--av-50)); border-radius: 9px; padding: 6px 10px; }
 small.fa-ext__aviso-linea { margin-top: 4px; }
 
-/* 20-dic-2026 (el dueño): Configuración › Correo › «Nombres comerciales para correos». La lista tiene alto fijo (regla del
+/* 20-dic-2026 (el dueño): Configuración › «Logo y nombres» › «Nombres comerciales para correos». La lista tiene alto fijo (regla del
    8-dic): agregar o quitar nombres no cambia el tamaño de la ventana; con más de cuatro, se desliza por dentro. */
 .fa-cnom { height: 184px; overflow-y: auto; overscroll-behavior: contain; margin-top: 12px; border: 1px solid rgb(var(--g-200)); border-radius: 12px; }
 .fa-cnom > div { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 6px 14px; border-top: 1px solid rgb(var(--g-100)); min-width: 0; box-sizing: border-box; }
