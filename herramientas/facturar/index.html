@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612181506">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612181506">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612181506">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612201645">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612201645">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612201645">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612181506"></script>
-<script src="/assets/js/barra.js?v=202612181506"></script>
+<script src="/assets/js/nucleo.js?v=202612201645"></script>
+<script src="/assets/js/barra.js?v=202612201645"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -366,7 +366,7 @@
             <button type="button" data-sub="emisor" aria-selected="true">Emisor y folios</button>
             <button type="button" data-sub="sello" aria-selected="false">Sello digital <span id="punto-sello" class="fa-punto" hidden></span></button>
             <button type="button" data-sub="manifiesto" aria-selected="false">Manifiesto <span id="punto-manifiesto" class="fa-punto" hidden></span></button>
-            <button type="button" data-sub="logo" aria-selected="false">Logo y PDF</button>
+            <button type="button" data-sub="logo" aria-selected="false">Logo y nombres</button>
             <button type="button" data-sub="productos" aria-selected="false">Productos</button>
             <button type="button" data-sub="locales" aria-selected="false">Impuestos locales</button>
             <button type="button" data-sub="cotizaciones" aria-selected="false">Cotizaciones</button>
@@ -421,7 +421,7 @@
                     <div class="fa-logo__vista" id="c-logo-vista"><span>Sin logo</span></div>
                     <div>
                         <p class="fa-campo-titulo">Logo en el PDF <i>(opcional)</i></p>
-                        <p class="fa-nota">PNG o JPG. Sale arriba, a la izquierda; si no subes uno, el PDF va sin logo.</p>
+                        <p class="fa-nota">PNG o JPG. Sale arriba, a la izquierda del PDF y de los correos de sus facturas; si no subes uno, van sin logo.</p>
                         <div class="fa-acciones" style="margin-top:6px">
                             <label class="fa-btn fa-btn--suave fa-subir">Subir logo<input type="file" id="c-logo" accept="image/png,image/jpeg" hidden></label>
                             <button type="button" id="btn-quitar-logo" class="fa-link fa-link--rojo" hidden>Quitar</button>
@@ -430,6 +430,18 @@
                     </div>
                 </div>
                 <p class="fa-nota" style="margin-top:12px">El PDF es el mismo en Facturar, en los correos, en el enlace de WhatsApp y en Administración de XML. Lleva al pie «Generado con Fiscontable · fiscontable.app».</p>
+            </div>
+
+            <!-- 20-dic-2026 (el dueño): «Nombres comerciales para correos», varios por empresa; se elige uno al mandar -->
+            <div class="fa-caja" id="caja-cnom" data-subpanel="logo" hidden>
+                <div class="fa-caja__cabeza"><h2>Nombres comerciales para correos</h2><span class="fa-chip fa-chip--gris">Solo de esta empresa</span></div>
+                <p class="fa-nota">Con qué nombre le llegan a tu cliente las facturas, notas de crédito y recibos de pago de <b id="cn-empresa"></b> (en «De:», arriba del correo y en el pie). Puedes poner varios y elegir uno al mandar. El primero viene elegido y es con el que salen los que se mandan solos al timbrar. Sin ninguno, sale la razón social.</p>
+                <div id="cn-lista" class="fa-cnom" aria-live="polite"></div>
+                <div class="fa-cnom__agregar">
+                    <input id="cn-nuevo" maxlength="80" placeholder="Ej. el nombre de tu marca o sucursal" aria-label="Nombre comercial nuevo" data-fc-cambia>
+                    <button type="button" id="btn-cn-agregar" class="fa-btn fa-btn--suave" data-fc-cambia>Agregar</button>
+                </div>
+                <p id="msj-cn" class="fa-nota" role="status"></p>
             </div>
 
             <div class="fa-caja" data-subpanel="sello" hidden>
@@ -519,7 +531,7 @@
                     <label class="fa-campo fa-c3"><span>Contraseña <i id="c-smtp-ayuda">(en Gmail: «contraseña de aplicación»)</i></span><input id="c-smtp-clave" type="password" autocomplete="new-password" placeholder="••••••••"></label>
                 </div>
                 <div class="fa-rejilla" style="margin-top:10px">
-                    <label class="fa-campo fa-c3"><span>Nombre que ven</span><input id="c-correo-nombre" maxlength="80" placeholder="Vacío: el nombre de la empresa que factura"></label>
+                    <label class="fa-campo fa-c3"><span>Nombre que ven <i>(prueba, enlaces y documentos)</i></span><input id="c-correo-nombre" maxlength="80" placeholder="Vacío: Fiscontable" title="Las facturas, notas y recibos no lo usan: salen con los nombres comerciales de su empresa (pestaña «Logo y nombres») o su razón social."></label>
                     <label class="fa-campo fa-c3"><span>Responder a</span><input id="c-correo-responder" type="email"></label>
                     <label class="fa-campo fa-c6"><span>Copia siempre a <i>(opcional, separa con comas)</i></span><input id="c-correo-cc"></label>
                     <label class="fa-campo fa-c6"><span>Asunto</span><input id="c-correo-asunto" maxlength="200"></label>
@@ -727,6 +739,7 @@
     <div class="fa-dialogo__cuerpo">
         <h2>Mandar <span id="co-folio"></span> por correo</h2>
         <div class="fa-rejilla">
+            <label class="fa-campo fa-c6"><span>Lo manda <i>(el nombre que ve tu cliente)</i></span><select id="co-nombre"></select></label>
             <label class="fa-campo fa-c6"><span>Para <i>(separa con comas)</i></span><input id="co-para"></label>
             <label class="fa-campo fa-c6"><span>Copia</span><input id="co-cc"></label>
             <label class="fa-campo fa-c6"><span>Asunto</span><input id="co-asunto" maxlength="200"></label>
@@ -868,11 +881,11 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202612181506"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612181506"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202612181506"></script>
-<script src="/assets/js/comun/compartir.js?v=202612181506"></script>
-<script src="/assets/js/comun/buscar-empresas.js?v=202612181506"></script>
-<script src="/herramientas/facturar/facturar.js?v=202612181506"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612201645"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612201645"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612201645"></script>
+<script src="/assets/js/comun/compartir.js?v=202612201645"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612201645"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612201645"></script>
 </body>
 </html>
