@@ -121,6 +121,19 @@
         if (caja) caja.hidden = !en;
     }
     window.addEventListener("fiscontable:respaldo", pintarRespaldo);
+    /* 21-dic-2026 (dos servidores, etapa 6, B4.2b): después de un corte de golpe del servidor, durante un día, el aviso corto. El texto lo
+       arma el servidor (config.aviso_corte; sin nombrar máquinas) y va como texto, nunca como HTML. Sin corte, no se ve. */
+    function pintarCorte() {
+        var caja = $("aviso-corte"), t = F.cfg && F.cfg.aviso_corte;
+        if (!caja) return;
+        caja.textContent = t ? String(t) : "";
+        caja.hidden = !t;
+    }
+    /* 21-dic-2026 (etapa 6, B4.2b): «Puede haber una factura de las 16:02 que todavía no se ve aquí…» (409, detail.estado
+       «confirmar_corte»): la primera factura y el primer recibo de pago de una empresa que tenía una a medias al momento del corte. Si la
+       persona no confirma, no se timbra nada. */
+    var NO_CONFIRMO_CORTE = "No se timbró. Revisa Emitidas (y el portal del SAT) antes de repetirla.";
+    function pideCorte(e) { return !!e && e.status === 409 && e.estado === "confirmar_corte"; }
 
     async function iniciar() {
         pintarRespaldo();
@@ -129,6 +142,7 @@
         if (!(await Fiscontable.exigirModulo("facturacion"))) return;
         try { F.cfg = await json("/api/facturacion/config"); }
         catch (e) { aviso(e.message, "error"); return; }
+        pintarCorte();
         var c = F.cfg.catalogos;
         $("r-regimen").innerHTML = opciones(c.regimenes, "", true, "Elige…");
         $("r-uso").innerHTML = opciones(c.usos, "G03", true);
@@ -337,6 +351,8 @@
             /* 19-nov: si la de hoy quedó sin confirmar con el PAC, no se ofrece timbrarla a mano (sería otra factura) */
             if (r.revisando) nota = '<small class="fa-nota">Revisando con el PAC si se timbró; no la vuelvas a timbrar.</small>';
             else if (r.error) nota = '<small class="fa-mal">' + (r.espera_motivo === "duplicada" ? "No se timbró sola: " : "No se pudo timbrar sola: ") + esc(r.error) + "</small>";
+            else if (r.espera_motivo === "cauteloso" || r.espera_motivo === "corte")      /* (etapa 6) después de un corte */
+                nota = '<small class="fa-nota">No se timbró sola: hubo un corte. Revisa Emitidas y, si no está, tímbrala tú u omite el periodo.</small>';
             else if (x.atrasada && r.modo === "timbrar") nota = '<small class="fa-nota">Una factura atrasada no se timbra sola: tímbrala tú o, si ese periodo ya se facturó o no va, omítelo.</small>';
             return '<li class="fa-hoy__fila"><div class="fa-hoy__que">' +
                 (r.revisando ? "<span>" + nombre + "</span>" : '<button type="button" class="fa-link" data-recurrente="' + esc(x.id) + '">' + nombre + "</button>") +
@@ -1946,12 +1962,23 @@
         try {
             var r;
             if (F.borradorId) F.pendiente.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
-            try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente }); }
-            catch (e) {
-                if (pidioManifiesto(e)) return;
-                if (sinConfirmar(e) || e.status !== 409 || !(await Fiscontable.preguntar(e.message + "\n\nAcepta solo si de verdad es otra factura."))) throw e;
-                F.pendiente.confirmar_duplicado = true;
-                r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente });
+            /* Hasta dos preguntas, cada una una vez: la del corte (etapa 6) y «¿de verdad es otra factura?» */
+            for (var vuelta = 0; ; vuelta++) {
+                try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente }); break; }
+                catch (e) {
+                    if (pidioManifiesto(e)) return;
+                    if (vuelta < 2 && pideCorte(e) && !F.pendiente.confirmo_corte) {
+                        if (!(await Fiscontable.preguntar(e.message))) throw new Error(NO_CONFIRMO_CORTE);
+                        F.pendiente.confirmo_corte = true;
+                        continue;
+                    }
+                    if (vuelta < 2 && !F.pendiente.confirmar_duplicado && !pideCorte(e) && !sinConfirmar(e) && e.status === 409 &&
+                        await Fiscontable.preguntar(e.message + "\n\nAcepta solo si de verdad es otra factura.")) {
+                        F.pendiente.confirmar_duplicado = true;
+                        continue;
+                    }
+                    throw e;
+                }
             }
             $("dlg-confirmar").close();
             F.ultimo = r;
@@ -2616,7 +2643,14 @@
         b.disabled = true; b.textContent = "Timbrando…";
         var lento = setTimeout(function () { b.textContent = "Timbrando… el SAT está tardando"; }, 15000);   // como en la factura (revisión 24-nov)
         try {
-            var r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
+            var r;
+            try { r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago }); }
+            catch (e0) {                                             // (etapa 6) el primer recibo de una empresa con una a medias al corte
+                if (!pideCorte(e0)) throw e0;
+                if (!(await Fiscontable.preguntar(e0.message))) throw new Error(NO_CONFIRMO_CORTE);
+                F.pendientePago.confirmo_corte = true;
+                r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
+            }
             $("dlg-confirmar").close();
             (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
             if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
@@ -3086,6 +3120,7 @@
 
     async function recargarConfig() {
         try { F.cfg = await json("/api/facturacion/config"); } catch (e) { return; }
+        pintarCorte();
         elegirEmpresa();
     }
 

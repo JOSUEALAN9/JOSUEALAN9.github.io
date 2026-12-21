@@ -265,6 +265,13 @@
                 (v ? "Los demás ya recibieron el suyo (" + v.salieron + " de " + v.total + ")." : "Los demás ya recibieron el suyo.")) + "</p>" +
                 botonesDecidir(e, false, n > 1 ? "Mandar así a los " + n : "Mandar así", "Seguir esperando 24 h") + "</div>";
         }
+        // 21-dic-2026 (dos servidores, etapa 6): después de un corte de golpe, las primeras 24 h el programado espera el visto bueno
+        // («k|…»): «Mandar así» lo manda ya; si nadie decide, sale solo al terminar ese plazo (sin nombrar máquinas)
+        if (e.detenido && String(e.detenido).indexOf("k|") === 0) {
+            return '<div class="ev-detenido ev-detenido--espera"><p><b>Espera tu visto bueno</b> · ' + esc("Hubo un corte y, por cuidado, las " +
+                "primeras 24 horas los envíos programados no salen solos. Si no decides nada, sale solo al terminar ese plazo.") + "</p>" +
+                botonesDecidir(e, false, "Mandar así", null) + "</div>";
+        }
         // 20-nov-2026 (el dueño): un envío incompleto no sale solo; se detiene y el titular decide
         if (e.detenido) {
             var manual = String(e.detenido).indexOf("m|") === 0;

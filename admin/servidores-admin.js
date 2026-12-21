@@ -37,6 +37,12 @@
  *   (Revisión de Fable) Lo que se vuelve a leer solo cambia ESE renglón, en su lugar: no repinta la tarjeta (se llevaba el mensaje de
  *   otro botón, el foco y lo que estuviera a medio confirmar), un sondeo que falla no la borra (se reintenta) y, mientras corre, el
  *   texto del paso tiene su alto reservado (no brinca lo de abajo cada 10 s, tampoco a 360 px).
+ * 21-dic-2026 (dos servidores, etapa 6, «la VPS factura»; docs/prd/etapa6_facturar_vps.md): con s.factura_vps.prendida (lo arma
+ *   core/factura_vps.tarjeta; sin la marca de la etapa 6 viene {prendida: false} y no se pinta nada nuevo), cuatro renglones a lo ancho:
+ *   «La VPS factura» (sí/no y por qué; si la copia iba atrasada al entrar, «Abrir facturar» con el PIN del administrador), «Modo
+ *   cauteloso» (hasta cuándo, «Terminar ya» con PIN; o «sin modo cauteloso»), «Folios saltados» y «Emitidas en el SAT que no están en
+ *   Facturar» (las dos listas en una caja de alto fijo, como «Por revisar»: nada que crezca hacia abajo), más «Saldo de timbres» si ya se
+ *   revisó después de la caída. Solo el administrador ve esta tarjeta: aquí sí dice «VPS» y «Vostro».
  */
 (function () {
     "use strict";
@@ -136,6 +142,85 @@
             } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
             b.disabled = false;
         });
+    }
+
+    // 21-dic-2026 (etapa 6): la VPS factura
+    function rfcCorto(r) { r = String(r || ""); return r.length > 7 ? r.slice(0, 4) + "…" + r.slice(-3) : r; }
+    function filasFactura(f) {
+        if (!f || f.prendida !== true) return "";
+        if (f.error) return fila("La VPS factura", chip("No se pudo leer", "mal"), esc(f.error), "srv-fila--ancha");
+        var fa = f.factura || {}, ent = f.entrada || {}, pres = (f.presenta || []).length ? "Presenta desde la VPS: " + esc((f.presenta || []).join(", ")) + "."
+            : "Presentar sigue esperando a la Vostro.";
+        var valor, nota;
+        if (f.en_vps) {
+            valor = chip(fa.sale ? "Sí" : "No", fa.sale ? "ok" : "aviso") +
+                (fa.boton_abrir ? ' <button type="button" class="srv-btn" id="srv-abrir-factura">Abrir facturar</button>' : "");
+            nota = fa.sale ? "Factura, cancela y mueve timbres. " + pres
+                : "Facturar espera: " + esc(fa.por_que || "") + (/[.]$/.test(fa.por_que || "") ? "" : ".") + " " + pres;
+        } else {
+            valor = chip("Prendida", "ok");
+            nota = "Cuando atienda la VPS, factura si la copia iba a 30 s o menos al entrar (si no, la abres tú con PIN). " + pres;
+        }
+        var h = fila("La VPS factura", valor, nota, "srv-fila--ancha srv-e6");
+        var reves = !f.en_vps && ent.golpe && ent.conocida ? " Entró la Vostro después de una caída de golpe de la VPS: puede haber facturas " +
+            "de los últimos segundos que solo están en la VPS (revisa la lista de emitidas)." : "";
+        h += fila("Modo cauteloso", f.cauteloso_hasta ? chip("Hasta " + (f.cauteloso_texto || ""), "azul") +
+                ' <button type="button" class="srv-btn" id="srv-terminar-cauteloso">Terminar ya</button>' : chip("Sin modo cauteloso", "gris"),
+            (f.cauteloso_hasta ? "Entró por caída de golpe: los envíos programados, las recurrentes y la copia al cliente esperan a que alguien los " +
+                "revise; lo que pide una persona sale normal." + (ent.a_medias ? " " + ent.a_medias + " empresa(s) piden confirmar su primera factura." : "")
+                : "Solo después de una caída de golpe (24 h).") + reves, "srv-fila--ancha");
+        var sal = f.saltos || [];
+        h += fila("Folios saltados", sal.length ? '<ul class="srv-rev srv-rev--chica">' + sal.map(function (x) {
+                return '<li class="srv-rev__item"><div class="srv-rev__txt"><b>Serie ' + esc(x.serie || "(sin serie)") + " de " + esc(rfcCorto(x.rfc)) +
+                    ": del " + esc(x.del) + " al " + esc(x.al) + "</b><span>Caída de golpe · época " + esc(x.epoca) + " · " + esc(x.maquina || "") +
+                    (x.cuando ? " · " + esc(horaCentro(x.cuando)) : "") + "</span></div></li>";
+            }).join("") + "</ul>" : chip("Ninguno", "gris"),
+            sal.length ? "La primera factura de cada serie después de una caída de golpe salta 20 folios (para que ninguno se repita)." : "", "srv-fila--ancha");
+        var em = f.emitidas || null;
+        if (em) {
+            var lista = em.faltan || [];
+            h += fila("Emitidas en el SAT que no están en Facturar", (em.total ? chip(em.total + (em.total === 1 ? " falta" : " faltan"), "aviso") : chip("Ninguna", "ok")) +
+                (lista.length ? '<ul class="srv-rev srv-rev--chica">' + lista.slice(0, 30).map(function (x) {
+                    return '<li class="srv-rev__item"><div class="srv-rev__txt"><b>' + esc(rfcCorto(x.rfc)) + (x.serie || x.folio ? " · " + esc(x.serie || "") + "-" + esc(x.folio || "") : "") +
+                        "</b><span>" + esc(x.uuid) + (x.fecha ? " · " + esc(String(x.fecha).slice(0, 10)) : "") + "</span></div></li>";
+                }).join("") + "</ul>" : ""),
+                "Últimos " + esc(em.dias || 3) + " días, contra " + esc(em.fuente || "lo que ya bajó del SAT") + "; se vuelve a revisar a las 6 y 24 h." +
+                (lista.length > 30 ? " Se ven las primeras 30." : "") + (em.en ? " Revisado: " + esc(horaCentro(em.en)).replace(/\.$/, "") + "." : ""), "srv-fila--ancha");
+        }
+        var sd = f.saldo || null;
+        if (sd) {
+            var dif = sd.diferencias || [];
+            h += fila("Saldo de timbres en el PAC", dif.length ? chip(dif.length + " no cuadra(n)", "mal") : chip("Cuadra", "ok"),
+                dif.length ? dif.slice(0, 5).map(function (d) { return esc(rfcCorto(d.rfc)) + ": Fiscontable " + esc(d.fiscontable) + " / PAC " + esc(d.pac); }).join(" · ")
+                    : "Se leyó el saldo real de " + esc(sd.leidos || 0) + " empresa(s) después de la caída.", "srv-fila--ancha");
+        }
+        return h;
+    }
+    function enlazarFactura() {
+        [["srv-abrir-factura", "abrir_facturar_vps", "/api/admin/sistema/servidores/abrir-facturar", "Abrir facturar en la VPS", "Abrir facturar",
+          "<p>La copia iba atrasada cuando entró la VPS: puede haber facturas de los últimos segundos de la Vostro que todavía no se ven. Ábrelo " +
+          "después de revisar la lista «Emitidas en el SAT que no están en Facturar».</p>"],
+         ["srv-terminar-cauteloso", "terminar_cauteloso", "/api/admin/sistema/servidores/terminar-cauteloso", "Terminar el modo cauteloso", "Terminar ya",
+          "<p>Los envíos programados y las recurrentes vuelven a salir solos. Lo que ya está esperando a una persona sigue esperando.</p>"]]
+            .forEach(function (b) {
+                var boton = document.getElementById(b[0]);
+                if (boton) boton.addEventListener("click", async function (ev) {
+                    var x = ev.currentTarget, m = document.getElementById("srv-msj");
+                    x.disabled = true;
+                    try {
+                        var hecho = await Fiscontable.confirmarIdentidad(b[1], async function (conf) {
+                            var r = await fetch(API + b[2], { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+                                                              body: JSON.stringify({ confirmacion: conf }) });
+                            if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                            var d = await r.json();
+                            m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
+                            return d;
+                        }, { titulo: b[3], boton: b[4], resumen: b[5] });
+                        if (hecho) { setTimeout(cargar, 800); return; }
+                    } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+                    x.disabled = false;
+                });
+            });
     }
 
     function pintar(s) {
@@ -248,7 +333,7 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filaLlaveMaestra + filaReinicio + filaRestauracion(s.restauracion) + filasArbitro + filasTodo + filasRec +
+            filaLlaveMaestra + filaReinicio + filaRestauracion(s.restauracion) + filasArbitro + filasTodo + filasFactura(s.factura_vps) + filasRec +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
@@ -281,6 +366,7 @@
             });
         });
         enlazarRestaurar();
+        enlazarFactura();
         var btnReg = document.getElementById("srv-regresar");
         if (btnReg) btnReg.addEventListener("click", async function (ev) {
             var b = ev.currentTarget, m = document.getElementById("srv-msj");
