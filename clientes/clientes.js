@@ -924,7 +924,7 @@ async function pintarManifiestoAlta() {
     let exige = false;
     try { exige = (await cargarFactCfg()).exigir_manifiesto !== false; } catch (e) { exige = false; }     // sin la configuración: plegada
     pintarCajaManifiesto(document.getElementById("alta-man-caja"), exige, document.getElementById("alta-man-texto"), document.getElementById("alta-man-como"),
-        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en la página de Luna Soft; al terminar descargas un PDF y lo subes aquí.", true);
+        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en Facturar › Configuración › Manifiesto («Firmar con ICA», el PAC de MultiFacturas). Si ya tienes el acuse en PDF, súbelo aquí.", true);
 }
 
 function datosFacturarAlta() {
@@ -960,7 +960,7 @@ async function guardarFacturarAlta(rfc, d) {
         catch (e) { fallas.push("sello digital: " + e.message); }
     }
     if (d.pdf) {
-        const c = new FormData(); c.append("pac", "lunasoft"); c.append("pdf", d.pdf);
+        const c = new FormData(); c.append("pac", "ica"); c.append("pdf", d.pdf);
         try { await pedir(`/api/facturacion/manifiesto/${encodeURIComponent(rfc)}`, { method: "POST", body: c }); hecho.push("manifiesto"); }
         catch (e) { fallas.push("manifiesto: " + e.message); }
     }
@@ -989,13 +989,14 @@ async function pintarManifiestoFicha(cliente, plegar = true) {
     if (rfcEnEdicion !== cliente.rfc) return;
     const g = (m.pacs[0] || {}).guardado, exige = m.exigir_manifiesto !== false;
     pintarCajaManifiesto(caja, exige, document.getElementById("man-ficha-texto"), document.getElementById("man-ficha-como"),
-        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en la página de Luna Soft y se sube el PDF.", plegar);
+        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en Facturar › Configuración › Manifiesto («Firmar con ICA»). Si ya tienes el acuse en PDF, súbelo aquí.", plegar);
     badge.textContent = g ? "Firmado" : exige ? "Falta" : "Opcional";
     badge.className = "text-xs font-bold px-2 py-1 rounded-full flex-none " + (g ? "bg-violet-100 text-violet-700" : exige ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-600");
     const t = document.getElementById("man-guardado-texto");
     t.classList.toggle("hidden", !g);
-    t.textContent = g ? "✓ " + [g.folio, g.firmado_en ? "firmado el " + fechaCorta(g.firmado_en) : "", g.revision && g.revision.nombre ? "por " + g.revision.nombre : ""].filter(Boolean).join(" · ") : "";
-    document.getElementById("man-etiqueta").textContent = g ? "Reemplazar con otro PDF" : "PDF del manifiesto";
+    t.textContent = g ? "✓ " + [g.folio, g.firmado_en ? "firmado el " + fechaCorta(g.firmado_en) : "", g.revision && g.revision.nombre ? "por " + g.revision.nombre : "",
+        !g.hay_pdf && g.revision && g.revision.acuse_pendiente ? "acuse pendiente (pídelo en Facturar › Configuración › Manifiesto)" : ""].filter(Boolean).join(" · ") : "";
+    document.getElementById("man-etiqueta").textContent = g ? "Reemplazar con otro PDF" : "Acuse del manifiesto de ICA (PDF)";
 }
 
 function mensajeMan(ok, texto) {
@@ -1006,11 +1007,11 @@ function mensajeMan(ok, texto) {
 async function subirManifiestoFicha() {
     const rfc = rfcEnEdicion, pdf = document.getElementById("man-pdf").files[0];
     if (!rfc) return;
-    if (!pdf) { mensajeMan(false, "Elige el PDF que descargaste de Luna Soft al firmar."); return; }
+    if (!pdf) { mensajeMan(false, "Elige el PDF del acuse del manifiesto de ICA."); return; }
     const b = document.getElementById("btn-subir-man");
     b.disabled = true; b.textContent = "Revisando…";
     try {
-        const c = new FormData(); c.append("pac", "lunasoft"); c.append("pdf", pdf);
+        const c = new FormData(); c.append("pac", "ica"); c.append("pdf", pdf);
         const r = await fetch(`${API_URL}/api/facturacion/manifiesto/${encodeURIComponent(rfc)}`, { method: "POST", credentials: "include", body: c });
         if (!r.ok) throw new Error(await Fiscontable.leerError(r));
         const d = await r.json();

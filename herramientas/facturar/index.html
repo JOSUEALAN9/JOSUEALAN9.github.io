@@ -467,16 +467,12 @@
                     <span id="c-man-estado" class="fa-chip fa-chip--gris"></span>
                 </div>
                 <!-- 24-nov-2026: obligatorio solo si el administrador lo exige (facturar.js, exigeManifiesto); si no, opcional -->
-                <p class="fa-nota" id="c-man-obligatorio">El SAT pide que <b>cada empresa</b> autorice al PAC (Luna Soft) a timbrar sus facturas firmando un manifiesto con <b>su e.firma</b> (no con el sello digital). Se firma una sola vez y nadie puede hacerlo por ella. Sin el manifiesto guardado no se puede timbrar.</p>
-                <p class="fa-nota" id="c-man-opcional" hidden><b>Opcional:</b> algunos PAC lo piden. Hoy no es necesario para timbrar. Si te lo piden, se firma una sola vez con la <b>e.firma</b> de la empresa (no con el sello digital) y se sube aquí.</p>
-                <ol class="fa-man-pasos">
-                    <li><b>Abre la página de Luna Soft</b> con el botón de abajo (se abre en otra pestaña).</li>
-                    <li>Sube el <b>.cer</b> de la e.firma de la empresa. Cuando lo lea, te pide el <b>.key</b>.</li>
-                    <li>Escribe un correo y la <b>contraseña de la llave privada</b> y da <b>«Firmar el manifiesto»</b>. Fiscontable no ve ni guarda esos datos.</li>
-                    <li>Da <b>«Descargar MAN-LSO-….pdf»</b> y <b>súbelo aquí</b>. Fiscontable verifica que corresponda a esta empresa y lo guarda.</li>
-                </ol>
+                <p class="fa-nota" id="c-man-obligatorio">El SAT pide que <b>cada empresa</b> autorice al PAC a timbrar sus facturas firmando un manifiesto con <b>su e.firma</b> (no con el sello digital). En Fiscontable el PAC es <b>ICA</b> (Digital Factura), el de MultiFacturas. Se firma una sola vez. Sin el manifiesto guardado no se puede timbrar.</p>
+                <p class="fa-nota" id="c-man-opcional" hidden><b>Opcional:</b> hoy no es necesario para timbrar. Si el PAC (<b>ICA</b>, el de MultiFacturas) lo pide, se firma una sola vez con la <b>e.firma</b> de la empresa (no con el sello digital).</p>
+                <!-- 21-dic-2026: los pasos dependen de si el servidor firma con ICA en línea (facturar.js, pintarManifiesto) -->
+                <ol class="fa-man-pasos" id="c-man-pasos"></ol>
                 <div id="c-man-pacs" class="fa-man-pacs"></div>
-                <p id="msj-man" class="fa-nota" role="status"></p>
+                <p id="msj-man" class="fa-nota fa-man-msj" role="status" aria-live="polite"></p>
             </div>
 
             <div class="fa-caja" data-subpanel="productos" hidden>
@@ -598,24 +594,21 @@
         <p class="fa-man-dlg__alerta">⚠ Sin el manifiesto guardado esta empresa no puede timbrar.</p>
         <div class="fa-man-dlg__texto">
             <h3>¿Qué es?</h3>
-            <p>Es el documento con el que la empresa autoriza al Proveedor de Certificación (PAC) a timbrar sus CFDI. En Fiscontable el PAC es <b>Luna Soft</b>.</p>
+            <p>Es el documento con el que la empresa autoriza al Proveedor de Certificación (PAC) a timbrar sus CFDI. En Fiscontable el PAC es <b>ICA</b> (Digital Factura), el de MultiFacturas.</p>
             <h3>¿Por qué hay que firmarlo?</h3>
             <p>El SAT pide que cada RFC que factura autorice a su PAC y le permita entregarle copia de sus comprobantes. Se firma una sola vez, con la <b>e.firma de la empresa</b> (no con el sello digital).</p>
             <p class="fa-man-dlg__fund"><b>Fundamento:</b> Resolución Miscelánea Fiscal, reglas 2.7.2.5, fracción II, y 2.7.2.7.</p>
         </div>
-        <ol class="fa-man-pasos">
-            <li><b>Abre la página de Luna Soft</b>, sube el .cer y luego el .key de la e.firma, escribe un correo y la contraseña, y da «Firmar el manifiesto».</li>
-            <li>Da <b>«Descargar MAN-LSO-….pdf»</b> y súbelo aquí. Fiscontable verifica que corresponda a esta empresa.</li>
-        </ol>
+        <p class="fa-nota" id="mdlg-como">Con la <b>e.firma</b> de la empresa guardada en Fiscontable, da <b>«Firmar con ICA»</b>: se firma aquí mismo y el acuse queda guardado. Si ya tienes el acuse del manifiesto de ICA en PDF, también puedes subirlo.</p>
         <div class="fa-man-dlg__subir">
-            <a id="mdlg-abrir" class="fa-btn fa-btn--suave" href="https://firmamanifiesto.lunasoft.net/" target="_blank" rel="noopener">1. Abrir Luna Soft ↗</a>
-            <label class="fa-campo"><span>2. El PDF que descargaste</span><input type="file" id="mdlg-pdf" accept=".pdf,application/pdf" class="fa-archivo"></label>
+            <label class="fa-campo"><span>Acuse del manifiesto de ICA en PDF (si ya lo tienes)</span><input type="file" id="mdlg-pdf" accept=".pdf,application/pdf" class="fa-archivo"></label>
+            <button type="button" id="mdlg-subir" class="fa-btn fa-btn--suave" data-fc-cambia disabled>Subir y revisar</button>
         </div>
-        <p id="mdlg-msj" class="fa-nota" role="status"></p>
+        <p id="mdlg-msj" class="fa-nota fa-man-msj" role="status" aria-live="polite"></p>
     </div>
     <div class="fa-dialogo__pie">
         <button type="button" id="mdlg-despues" class="fa-btn fa-btn--suave">Recordármelo después</button>
-        <button type="button" id="mdlg-subir" class="fa-btn fa-btn--principal" disabled>Subir y revisar</button>
+        <button type="button" id="mdlg-firmar" class="fa-btn fa-btn--principal" data-fc-cambia hidden>Firmar con ICA</button>
     </div>
 </dialog>
 

@@ -549,8 +549,20 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 .fa-man-dlg__texto p { font-size: 13.5px; color: rgb(var(--g-600)); line-height: 1.5; margin: 2px 0 8px; }
 .fa-man-dlg__fund { font-size: 12.5px !important; color: rgb(var(--g-600)) !important; }
 .fa-man-dlg .fa-man-pasos { margin: 0; }
-.fa-man-dlg__subir { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: end; background: rgb(var(--g-50)); border: 1px solid rgb(var(--g-200)); border-radius: 12px; padding: 12px; }
+.fa-man-dlg__subir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; background: rgb(var(--g-50)); border: 1px solid rgb(var(--g-200)); border-radius: 12px; padding: 12px; }
 @media (max-width: 600px) { .fa-man-dlg__subir { grid-template-columns: 1fr; } }
+/* 21-dic-2026: «Firmar con ICA». El mensaje tiene su renglón apartado (tres líneas) para que la caja y la ventana no
+   cambien de tamaño al salir un aviso o un error (regla del 8-dic). */
+.fa-chip--aviso { background: rgb(var(--av-50)); color: rgb(var(--av-600)); }
+.fa-man-msj { min-height: 4.4em; margin-top: 10px; }
+/* en el teléfono los avisos largos (otra firma en curso, sin respuesta, acuse pendiente) ocupan hasta cinco renglones */
+@media (max-width: 600px) { .fa-man-msj { min-height: 7.4em; } }
+.fa-man-msj--error { color: rgb(var(--er-600)); font-weight: 600; }
+.fa-man-msj--ok { color: rgb(var(--ok-600)); font-weight: 600; }
+.fa-man-msj--aviso { color: rgb(var(--av-600)); font-weight: 600; }
+.fa-man-pendiente { margin: 0; }
+.fa-man-dlg__subir .fa-btn { white-space: nowrap; }
+.fa-dialogo [hidden] { display: none !important; }
 
 /* ---------- renglones: uno abierto a la vez ---------- */
 .fa-conc--guardado { cursor: pointer; }
