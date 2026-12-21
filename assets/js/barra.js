@@ -327,11 +327,33 @@
     function irALoginPorSalida(m) {
         document.documentElement.style.visibility = "hidden";          // nada de lo que había se vuelve a ver
         if (enMarco) return;
-        var motivo = m && m.motivo === "inactividad" ? "sesion" : "salio";
+        // 21-dic-2026: el cierre por inactividad dice por qué y tras cuántas horas («Tu sesión se cerró porque pasaron 24 horas…»;
+        // antes, el genérico «Tu sesión terminó»). Solo un motivo fijo y un número revisado; nunca un texto del servidor.
+        var inactividad = !!(m && m.motivo === "inactividad");
+        var datos = { motivo: inactividad ? "inactividad" : "salio", volver: location.origin + INICIO, en: Date.now() };
+        if (inactividad && horasCierre(m.horas)) datos.horas = horasCierre(m.horas);
         // Después de salir, la siguiente entrada abre Inicio (no la última página de quien salió)
-        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: motivo, volver: location.origin + INICIO, en: Date.now() })); }
+        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify(datos)); }
         catch (e) { /* sin almacenamiento */ }
         location.replace("/login");
+    }
+    /* 21-dic-2026 (el dueño: «déjalo en 24 horas»; docs/prd/bloqueo_como_netsuite.md, decisión 5): el servidor también cierra la
+       sesión tras sus horas sin actividad real y contesta 403 «Tu sesión se cerró porque pasaron N horas sin actividad…»
+       (core/auth.MENSAJE_CERRADA), una sola vez: borra la cookie y lo siguiente ya es 401. Esa respuesta se reconoce por su frase
+       (en /api/mi-perfil o en cualquier otra consulta) y se hace lo mismo que el cierre de la página: se olvida lo personal, la marca
+       de salida manda a TODAS las pestañas a «Iniciar sesión» (la cookie ya no sirve en ninguna) y ahí se lee el porqué. */
+    var CIERRE_SERVIDOR = /se cerr[oó] porque pasaron (\d{1,3}) horas sin actividad/i;
+    function horasCierre(h) { h = +h; return h >= 1 && h <= 720 && Math.floor(h) === h ? h : 0; }
+    function cierreDelServidor(texto) {                 // las horas del cierre, o 0 si el texto no es ese cierre
+        var m = typeof texto === "string" ? CIERRE_SERVIDOR.exec(texto) : null;
+        return m ? (horasCierre(m[1]) || 24) : 0;
+    }
+    var yendoPorCierre = false;
+    function sesionCerradaPorInactividad(horas) {
+        if (yendoPorCierre) return;
+        yendoPorCierre = true;
+        olvidarCuenta(); ponerMarcaSalio("inactividad", horas);
+        irALoginPorSalida({ motivo: "inactividad", horas: horas });
     }
     if (marcaSalio()) { irALoginPorSalida(marcaSalio()); return; }
     window.addEventListener("storage", function (e) {
@@ -1608,6 +1630,12 @@
             if (nuestra) p.then(fin, fin);
             if (nuestra) p.then(function (r) {
                 if (r && r.status === 401 && document.documentElement.classList.contains("fc-bloqueada")) window.__fcPerdioPorBloqueo = true;
+                // 21-dic-2026: el 403 del cierre por inactividad puede llegarle a cualquier consulta (un sondeo, el módulo), no solo
+                // al perfil, y es el único que trae el porqué: se lee aquí (de una copia; quien pidió lee la suya)
+                if (r && r.status === 403 && !yendoPorCierre) {
+                    try { r.clone().json().then(function (d) { var h = cierreDelServidor(d && d.detail); if (h) sesionCerradaPorInactividad(h); }, function () {}); }
+                    catch (e) { /* sin cuerpo */ }
+                }
                 if (r && r.status === 423) {
                     window.__fcPerdioPorBloqueo = true;      // algo de la página no cargó por el bloqueo: al desbloquear se recarga
                     if (window.Fiscontable.bloquearPantalla) window.Fiscontable.bloquearPantalla(true);
@@ -3928,6 +3956,7 @@
                         var motivo = "";
                         try { motivo = (await resp.json()).detail || ""; } catch (e) { /* sin cuerpo */ }
                         if (/cerró el administrador|ya está abierta en/i.test(motivo)) return { _error: "bloqueada", motivo: motivo };
+                        if (cierreDelServidor(motivo)) return { _error: "cerrada", horas: cierreDelServidor(motivo) };   // 21-dic-2026
                         return { _error: "sesion" };
                     }
                     if (!resp.ok) return { _error: "servidor" };
@@ -4860,9 +4889,9 @@
     /* ------------------------------------------------- bloqueo por inactividad (S-01)
        Tras N minutos sin usar la web (cada quien lo elige en Configuración › Mi perfil) se bloquea la pantalla en
        todas las pestañas. Con PIN se desbloquea sin perder lo que estaba en pantalla; el servidor también deja esa
-       sesión sin acceso mientras tanto. Sin PIN, se vuelve a entrar con el correo. Tras 8 h sin actividad se cierra
-       la sesión. Los trabajos en curso del servidor no se detienen. */
-    var bloqueo = { activa: false, minutos: 15, horas: 8, pin: false, listo: false };
+       sesión sin acceso mientras tanto. Sin PIN, se vuelve a entrar con el correo. Tras 24 h sin actividad se cierra
+       la sesión (21-dic-2026, el dueño: «déjalo en 24 horas»; el número llega del servidor, horas_cierre). Los trabajos en curso del servidor no se detienen. */
+    var bloqueo = { activa: false, minutos: 15, horas: 24, pin: false, listo: false };
     var LLAVE_ACT = "fc-actividad", LLAVE_BLOQ = "fc-bloqueada", LLAVE_OLVIDE = "fc-olvide-pin", SALIR = API + "/cdn-cgi/access/logout";   // la sesión de Cloudflare vive en el servidor (api.…), no en la web
     function leerLS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function ponerLS(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } }
@@ -5150,8 +5179,8 @@
     function cerrarPorInactividad() {
         if (!(perfilActual && perfilActual.sesion_propia)) { location.href = SALIR; return; }
         fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
-        olvidarCuenta(); ponerMarcaSalio("inactividad");          // 23-nov-2026 (I.1)
-        setTimeout(function () { irALoginPorSalida({ motivo: "inactividad" }); }, 300);
+        olvidarCuenta(); ponerMarcaSalio("inactividad", bloqueo.horas);          // 23-nov-2026 (I.1)
+        setTimeout(function () { irALoginPorSalida({ motivo: "inactividad", horas: bloqueo.horas }); }, 300);
     }
     /* «Iniciar sesión» desde la pantalla bloqueada (inicio de sesión propio): se abre en OTRA pestaña y esta se queda
        como está. Al entrar allá se quita la marca de bloqueo y todas las pestañas se reanudan donde estaban.
@@ -5203,10 +5232,17 @@
         var corte = window.AbortController ? new AbortController() : null;          // una respuesta que nunca llega no deja trabado el reintento
         var relojCorte = corte ? setTimeout(function () { corte.abort(); }, 15000) : null;
         fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", signal: corte ? corte.signal : undefined })
-            .then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : { _sinSesion: r.status === 401 || r.status === 403 }; }, function () { return null; })
+            .then(function (r) {
+                if (r.ok) return r.json().catch(function () { return null; });
+                // 21-dic-2026: el 403 del cierre a las 24 h dice por qué; se lee antes de recargar (después ya es 401 sin motivo)
+                if (r.status === 403) return r.json().then(function (d) { return { _sinSesion: true, cierre: cierreDelServidor(d && d.detail) }; },
+                                                          function () { return { _sinSesion: true }; });
+                return { _sinSesion: r.status === 401 };
+            }, function () { return null; })
             .then(function (p) {
                 reanudando = false; clearTimeout(relojCorte);
                 if (!bloqueo.activa || leerLS(LLAVE_BLOQ)) return;                         // ya se reanudó, o se volvió a bloquear
+                if (p && p.cierre) { sesionCerradaPorInactividad(p.cierre); return; }         // el servidor la cerró por inactividad
                 if (p && p._sinSesion) { location.reload(); return; }                       // sin sesión: se carga de nuevo
                 if (!p || (!p.persona && !p.correo)) {                                       // no contestó: se pregunta otra vez
                     esperaReanudar = Math.min(60000, esperaReanudar ? esperaReanudar * 2 : 5000);
@@ -5231,7 +5267,7 @@
             if (!bloqueo.marco) { bloqueo.marco = true; EVENTOS_ACT.forEach(function (ev) { document.addEventListener(ev, marcarActividad, { passive: true }); }); }
             return;
         }
-        bloqueo.minutos = b.minutos || 15; bloqueo.horas = b.horas_cierre || 8; bloqueo.pin = !!b.tiene_pin;
+        bloqueo.minutos = b.minutos || 15; bloqueo.horas = b.horas_cierre || 24; bloqueo.pin = !!b.tiene_pin;
         if (!bloqueo.listo) {
             bloqueo.sesion = p._sesion || "";
             // Bloqueada en un inicio de sesión anterior y ya volviste a entrar con tu correo: se quita la marca
@@ -5489,7 +5525,16 @@
         if (marcaSalio()) { irALoginPorSalida(marcaSalio()); return; }
         fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) {
             // 24-nov-2026 (revisión): la sesión venció sin «Cerrar sesión»: como manejarErrorPerfil, al entrar regresa a esta página
-            if (r.status === 401 || r.status === 403) {
+            if (r.status === 403) {          // 21-dic-2026: ¿la cerró el servidor por inactividad? Entonces se dice por qué
+                r.json().then(function (d) { return cierreDelServidor(d && d.detail); }, function () { return 0; }).then(function (h) {
+                    if (h) { sesionCerradaPorInactividad(h); return; }
+                    olvidarCuenta();
+                    document.documentElement.style.visibility = "hidden";
+                    if (!enMarco) location.replace(urlEntrar("sesion"));
+                });
+                return;
+            }
+            if (r.status === 401) {
                 olvidarCuenta();
                 document.documentElement.style.visibility = "hidden";
                 if (!enMarco) location.replace(urlEntrar("sesion"));
@@ -5517,11 +5562,13 @@
             if (vuelta) sessionStorage.setItem("fc-entrar", vuelta);
         } catch (e) { /* sin almacenamiento */ }
     }
-    function ponerMarcaSalio(motivo) {
-        try { localStorage.setItem(LLAVE_SALIO, JSON.stringify({ motivo: motivo, en: Date.now() })); } catch (e) { /* sin almacenamiento */ }
+    function ponerMarcaSalio(motivo, horas) {
+        var marca = { motivo: motivo, en: Date.now() };
+        if (horasCierre(horas)) marca.horas = horasCierre(horas);
+        try { localStorage.setItem(LLAVE_SALIO, JSON.stringify(marca)); } catch (e) { /* sin almacenamiento */ }
     }
 
-    function manejarErrorPerfil(tipo, motivo) {
+    function manejarErrorPerfil(tipo, motivo, horas) {
         // Sin perfil no hay selectores: el lugar que se apartó para ellos se suelta. El nombre de la vez pasada se vacía
         // (24-nov-2026, revisión: escondido con «hidden» ya no volvía a salir si «Reintentar» traía el perfil)
         var nom = document.getElementById("fc-nombre-corto");
@@ -5531,6 +5578,11 @@
         if (tipo === "bloqueada") {
             aviso(motivo, [{ texto: "Cerrar sesión", href: API + "/cdn-cgi/access/logout" },
                            { texto: "Reintentar", accion: function () { promesaPerfil = null; iniciarPerfil(); } }]);
+            document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null }));
+            return;
+        }
+        if (tipo === "cerrada") {           // 21-dic-2026: el servidor la cerró por inactividad: directo a «Iniciar sesión», con el porqué
+            sesionCerradaPorInactividad(horas);
             document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null }));
             return;
         }
@@ -5585,7 +5637,7 @@
         var cajaAviso = document.getElementById("fc-aviso");
         if (!(cajaAviso && cajaAviso.dataset.guardado)) ocultarAviso();      // el guardado aparta su lugar (invisible) hasta confirmarlo
         var p = await perfil();
-        if (p && p._error) { manejarErrorPerfil(p._error, p.motivo); return; }
+        if (p && p._error) { manejarErrorPerfil(p._error, p.motivo, p.horas); return; }
         try { sessionStorage.removeItem("fc-entrar"); localStorage.setItem("fc-ya-entro", "1"); localStorage.removeItem(LLAVE_SALIO); } catch (e) { /* sin almacenamiento */ }
         pintarPerfil(p);
     }
