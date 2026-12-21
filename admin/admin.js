@@ -2033,6 +2033,8 @@ async function revisarVps() {
               (r.historial ? ` · Historial: ${r.historial.fotos} foto(s) de la base` + (r.historial.desde ? ` desde el ${r.historial.desde}` : "") +
                   `, ${r.historial.dias_archivos} día(s) de archivos (${tamano(r.historial.tamano || 0)})` : "")
             : r.mensaje;
+        // 21-dic-2026: «Revisar la VPS» también pregunta si pide reinicio; la tarjeta «Servidores» (que se carga aparte) lo vuelve a leer
+        window.dispatchEvent(new Event("fiscontable:sistema"));
     } catch (err) { t.textContent = err.message; }
 }
 
