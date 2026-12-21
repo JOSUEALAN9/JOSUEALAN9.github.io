@@ -4045,11 +4045,20 @@
        «¿de verdad es otra?», se le pregunta a la persona (antes se mandaba siempre «confirmar_duplicado»). */
     async function timbrarFilaMasiva(f) {
         var cap = Object.assign({}, f.captura);
-        try { return await timbrarConTurno(cap); }
-        catch (e) {
-            if (sinConfirmar(e) || e.status !== 409) throw e;
-            if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message + "\n\nAcepta solo si de verdad es otra factura."))) { e.saltada = true; throw e; }
-            return await timbrarConTurno(Object.assign(cap, { confirmar_duplicado: true }));
+        /* Hasta dos preguntas, cada una una vez (como la factura suelta): la del corte (etapa 6; revisión: antes caía en «¿de verdad es
+           otra factura?» y, al aceptar, el servidor la volvía a rechazar: el Excel no se podía timbrar) y la de las parecidas. */
+        for (var vuelta = 0; ; vuelta++) {
+            try { return await timbrarConTurno(cap); }
+            catch (e) {
+                if (vuelta < 2 && pideCorte(e) && !cap.confirmo_corte) {
+                    if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message))) { e.saltada = true; e.message = "revisa Emitidas (y el portal del SAT) antes de repetirla."; throw e; }
+                    cap.confirmo_corte = true;
+                    continue;
+                }
+                if (vuelta >= 2 || cap.confirmar_duplicado || pideCorte(e) || sinConfirmar(e) || e.status !== 409) throw e;
+                if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message + "\n\nAcepta solo si de verdad es otra factura."))) { e.saltada = true; throw e; }
+                cap.confirmar_duplicado = true;
+            }
         }
     }
     /* 23-nov-2026 (factura-6): si otra persona está timbrando esa empresa y el PAC va lento, el servidor contesta «turno

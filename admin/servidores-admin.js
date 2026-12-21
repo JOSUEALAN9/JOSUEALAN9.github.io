@@ -43,6 +43,8 @@
  *   cauteloso» (hasta cuándo, «Terminar ya» con PIN; o «sin modo cauteloso»), «Folios saltados» y «Emitidas en el SAT que no están en
  *   Facturar» (las dos listas en una caja de alto fijo, como «Por revisar»: nada que crezca hacia abajo), más «Saldo de timbres» si ya se
  *   revisó después de la caída. Solo el administrador ve esta tarjeta: aquí sí dice «VPS» y «Vostro».
+ *   (Revisión) «Folios saltados», «Emitidas…» y «Saldo de timbres» van en celdas, lado a lado (no cada una a lo ancho): con las tres a lo
+ *   ancho la tarjeta pasaba de 900 a 1,620 px de alto en la computadora. En el celular (una columna) siguen una debajo de otra.
  */
 (function () {
     "use strict";
@@ -165,9 +167,13 @@
         var reves = !f.en_vps && ent.golpe && ent.conocida ? " Entró la Vostro después de una caída de golpe de la VPS: puede haber facturas " +
             "de los últimos segundos que solo están en la VPS (revisa la lista de emitidas)." : "";
         h += fila("Modo cauteloso", f.cauteloso_hasta ? chip("Hasta " + (f.cauteloso_texto || ""), "azul") +
-                ' <button type="button" class="srv-btn" id="srv-terminar-cauteloso">Terminar ya</button>' : chip("Sin modo cauteloso", "gris"),
+                ' <button type="button" class="srv-btn" id="srv-terminar-cauteloso">Terminar ya</button>'
+                : chip("Sin modo cauteloso", "gris") + (f.plazo_hasta ? ' <button type="button" class="srv-btn" id="srv-terminar-cauteloso">Soltar ya</button>' : ""),
             (f.cauteloso_hasta ? "Entró por caída de golpe: los envíos programados, las recurrentes y la copia al cliente esperan a que alguien los " +
                 "revise; lo que pide una persona sale normal." + (ent.a_medias ? " " + ent.a_medias + " empresa(s) piden confirmar su primera factura." : "")
+                // (revisión) la otra máquina ya volvió, pero los envíos que se detuvieron siguen esperando su plazo de 24 h
+                : f.plazo_hasta ? "Lo nuevo ya sale normal. Los envíos que se detuvieron por la caída de golpe siguen esperando el visto bueno hasta " +
+                    esc(f.plazo_texto || "") + " («Mandar así» en Envíos, o suéltalos aquí con tu PIN)."
                 : "Solo después de una caída de golpe (24 h).") + reves, "srv-fila--ancha");
         var sal = f.saltos || [];
         h += fila("Folios saltados", sal.length ? '<ul class="srv-rev srv-rev--chica">' + sal.map(function (x) {
@@ -175,7 +181,7 @@
                     ": del " + esc(x.del) + " al " + esc(x.al) + "</b><span>Caída de golpe · época " + esc(x.epoca) + " · " + esc(x.maquina || "") +
                     (x.cuando ? " · " + esc(horaCentro(x.cuando)) : "") + "</span></div></li>";
             }).join("") + "</ul>" : chip("Ninguno", "gris"),
-            sal.length ? "La primera factura de cada serie después de una caída de golpe salta 20 folios (para que ninguno se repita)." : "", "srv-fila--ancha");
+            sal.length ? "La primera factura de cada serie después de una caída de golpe salta 20 folios (para que ninguno se repita)." : "", "srv-e6-celda");
         var em = f.emitidas || null;
         if (em) {
             var lista = em.faltan || [];
@@ -185,14 +191,14 @@
                         "</b><span>" + esc(x.uuid) + (x.fecha ? " · " + esc(String(x.fecha).slice(0, 10)) : "") + "</span></div></li>";
                 }).join("") + "</ul>" : ""),
                 "Últimos " + esc(em.dias || 3) + " días, contra " + esc(em.fuente || "lo que ya bajó del SAT") + "; se vuelve a revisar a las 6 y 24 h." +
-                (lista.length > 30 ? " Se ven las primeras 30." : "") + (em.en ? " Revisado: " + esc(horaCentro(em.en)).replace(/\.$/, "") + "." : ""), "srv-fila--ancha");
+                (lista.length > 30 ? " Se ven las primeras 30." : "") + (em.en ? " Revisado: " + esc(horaCentro(em.en)).replace(/\.$/, "") + "." : ""), "srv-e6-celda");
         }
         var sd = f.saldo || null;
         if (sd) {
             var dif = sd.diferencias || [];
             h += fila("Saldo de timbres en el PAC", dif.length ? chip(dif.length + " no cuadra(n)", "mal") : chip("Cuadra", "ok"),
                 dif.length ? dif.slice(0, 5).map(function (d) { return esc(rfcCorto(d.rfc)) + ": Fiscontable " + esc(d.fiscontable) + " / PAC " + esc(d.pac); }).join(" · ")
-                    : "Se leyó el saldo real de " + esc(sd.leidos || 0) + " empresa(s) después de la caída.", "srv-fila--ancha");
+                    : "Se leyó el saldo real de " + esc(sd.leidos || 0) + " empresa(s) después de la caída.", "srv-e6-celda");
         }
         return h;
     }
@@ -201,7 +207,8 @@
           "<p>La copia iba atrasada cuando entró la VPS: puede haber facturas de los últimos segundos de la Vostro que todavía no se ven. Ábrelo " +
           "después de revisar la lista «Emitidas en el SAT que no están en Facturar».</p>"],
          ["srv-terminar-cauteloso", "terminar_cauteloso", "/api/admin/sistema/servidores/terminar-cauteloso", "Terminar el modo cauteloso", "Terminar ya",
-          "<p>Los envíos programados y las recurrentes vuelven a salir solos. Lo que ya está esperando a una persona sigue esperando.</p>"]]
+          "<p>Los envíos que esperan el visto bueno salen solos en la siguiente hora y se quita el aviso del corte en Facturar. Las " +
+          "recurrentes que ya esperan a una persona siguen esperando en «Hoy toca facturar».</p>"]]
             .forEach(function (b) {
                 var boton = document.getElementById(b[0]);
                 if (boton) boton.addEventListener("click", async function (ev) {
