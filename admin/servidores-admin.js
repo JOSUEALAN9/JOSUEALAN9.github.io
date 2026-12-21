@@ -30,6 +30,10 @@
  *   archivo (como hoy, en gris), del Vault de Oracle (bien), del chip TPM porque Oracle no contestó o la negó (aviso), del chip porque
  *   Oracle trae otra llave o la base no la reconoce (falla), el ensayo del chip o «solo Oracle» (azul); con la huella, desde cuándo y la
  *   copia del chip. Si atiende la VPS, «Sin revisar» (solo lo sabe la Vostro). Con aviso del llavero va a lo ancho.
+ * 21-dic-2026 (diagnóstico de ransomware, el dueño: «investigar, hacer pruebas»): con s.restauracion (modulos/admin/restauracion.py), el
+ *   renglón «Prueba de restauración», a lo ancho, después de «Reinicio de la máquina»: cuándo fue la última, qué se probó, Bien / Falla
+ *   y el porqué, y el botón «Probar restaurar» (administrador y PIN; solo si el servidor lo ofrece). Mientras corre dice en qué paso va y
+ *   la tarjeta se vuelve a leer sola cada 10 s (solo repinta si algo cambió). Siempre presente, para que la tarjeta no cambie de forma.
  */
 (function () {
     "use strict";
@@ -92,6 +96,18 @@
         if (caso[2] && !(caso[3] && aviso)) nota += (nota ? " " : "") + esc(caso[2]);   // (caso[3]: el aviso del llavero ya lo dice)
         var titulo = clave === "vault_sin_copia" && lv.tpm === "no_abre" ? "Del Vault · la copia del chip no abre" : caso[1];
         return fila("Llave maestra de la Vostro", chip(titulo, tono), nota, tono === "ok" || tono === "gris" ? "" : "srv-fila--ancha");
+    }
+
+    // 21-dic-2026: «Prueba de restauración» (el simulacro: la foto de ayer de la VPS, unos archivos y Drive, sin tocar lo que está en uso)
+    var TONO_RES = { bien: "ok", falla: "mal", vieja: "mal", no_corrio: "aviso", corriendo: "azul", sin_pruebas: "gris",
+                     otra_maquina: "gris", sin_instalar: "gris", error: "mal" };
+    function filaRestauracion(r) {
+        if (!r || typeof r !== "object") return "";
+        var corre = r.estado === "corriendo";
+        var boton = (r.boton || corre) ? ' <button type="button" class="srv-btn" id="srv-restaurar"' + (corre ? " disabled" : "") +
+            ">Probar restaurar</button>" : "";
+        var nota = esc(r.texto || "") + (r.boton && r.proxima && r.estado !== "sin_pruebas" ? " Siguiente: " + esc(r.proxima) + "." : "");
+        return fila("Prueba de restauración", chip(r.etiqueta || "—", TONO_RES[r.estado] || "gris") + boton, nota, "srv-fila--ancha srv-restaura");
     }
 
     function pintar(s) {
@@ -204,7 +220,7 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filaLlaveMaestra + filaReinicio + filasArbitro + filasTodo + filasRec +
+            filaLlaveMaestra + filaReinicio + filaRestauracion(s.restauracion) + filasArbitro + filasTodo + filasRec +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
@@ -235,6 +251,26 @@
                 } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
                 Array.prototype.forEach.call(li.querySelectorAll("button"), function (x) { x.disabled = false; });
             });
+        });
+        var btnRes = document.getElementById("srv-restaurar");
+        if (btnRes) btnRes.addEventListener("click", async function (ev) {
+            var b = ev.currentTarget, m = document.getElementById("srv-msj");
+            b.disabled = true;
+            try {
+                var hecho = await Fiscontable.confirmarIdentidad("probar_restaurar", async function (conf) {
+                    var r = await fetch(API + "/api/admin/sistema/servidores/probar-restaurar", { method: "POST", credentials: "include",
+                        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmacion: conf }) });
+                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                    var d = await r.json();
+                    m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
+                    return d;
+                }, { titulo: "Probar restaurar", boton: "Probar ahora",
+                     resumen: "<p>Trae a una carpeta temporal de la Vostro la foto de la base de ayer y unos archivos de la VPS, revisa que " +
+                         "abran y estén enteros, y que la copia de Google Drive y su índice se lean. No toca nada de lo que está en uso y la " +
+                         "carpeta se borra al terminar.</p><p>Tarda unos minutos (casi todo es traer la base). El resultado sale en esta tarjeta.</p>" });
+                if (hecho) { setTimeout(cargar, 1500); return; }
+            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+            b.disabled = false;
         });
         var btnReg = document.getElementById("srv-regresar");
         if (btnReg) btnReg.addEventListener("click", async function (ev) {
@@ -275,6 +311,21 @@
         });
     }
 
+    // 21-dic-2026: mientras corre la prueba de restauración, la tarjeta se vuelve a leer sola (cada 10 s, a lo más 40 min, solo con
+    // Sistema a la vista) y solo se repinta si algo cambió (no parpadea ni le quita el lugar a nadie)
+    var VUELTA_RES = 10000, TOPE_RES = 40 * 60 * 1000, relojRes = null, desdeRes = 0, ultimoTexto = "";
+    function seguirRestauracion(s) {
+        clearTimeout(relojRes); relojRes = null;
+        if (!(s && s.restauracion && s.restauracion.estado === "corriendo")) { desdeRes = 0; return; }
+        if (!desdeRes) desdeRes = Date.now();
+        if (Date.now() - desdeRes > TOPE_RES) return;
+        relojRes = setTimeout(function () {
+            var panel = document.getElementById("panel-sistema");
+            if (panel && panel.hidden) { desdeRes = 0; return; }
+            cargar();
+        }, VUELTA_RES);
+    }
+
     async function cargar() {
         if (!caja.firstChild) caja.innerHTML = '<p class="srv-titulo">Servidores</p><p class="srv-nota">Sin revisar todavía…</p>';
         var listo = false;
@@ -282,8 +333,11 @@
         try {
             var r = await fetch(API + "/api/admin/sistema/servidores", { credentials: "include" });
             if (!r.ok) throw new Error(await Fiscontable.leerError(r));
-            pintar(await r.json());
+            var texto = await r.text(), s = JSON.parse(texto);
+            if (texto !== ultimoTexto || !caja.querySelector(".srv-lista")) { ultimoTexto = texto; pintar(s); }
+            seguirRestauracion(s);
         } catch (e) {
+            ultimoTexto = "";
             caja.innerHTML = '<p class="srv-titulo">Servidores</p><p class="srv-nota srv-nota--mal">Sin revisar: ' + esc(e.message) + "</p>";
         } finally { listo = true; clearTimeout(reloj); }
     }
