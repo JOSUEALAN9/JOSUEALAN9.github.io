@@ -1368,13 +1368,13 @@ function interruptorManifiesto(d) {
     return `<div class="mt-3 pt-3 border-t border-gray-100">
         <label class="ui-switch"><input type="checkbox" id="chk-exigir-manifiesto" ${si ? "checked" : ""}><span class="ui-switch__riel"></span>
             <span class="text-xs font-bold text-slate-800">Exigir el manifiesto del PAC para timbrar</span></label>
-        <p class="text-[11px] text-slate-500 mt-1">${si ? "Prendido: en producción ninguna empresa timbra sin su manifiesto firmado y guardado."
-            : "Apagado (de fábrica): se timbra sin él. Lo ya guardado se conserva y se puede seguir subiendo."}</p></div>`;
+        <p class="text-[11px] text-slate-500 mt-1">${si ? "Prendido: en producción ninguna empresa timbra sin su manifiesto de ICA firmado y guardado. Los de Luna Soft guardados antes ya no cuentan."
+            : "Apagado (de fábrica): se timbra sin él. Si lo prendes, cuenta solo el manifiesto de ICA (los de Luna Soft guardados antes ya no)."}</p></div>`;
 }
 
 async function cambiarExigirManifiesto(chk) {
     const exigir = chk.checked;
-    if (exigir && !(await Fiscontable.preguntar("¿Exigir el manifiesto del PAC para timbrar?\n\nLas empresas que no lo tengan guardado no podrán timbrar hasta firmarlo con ICA (Facturar › Configuración › Manifiesto) o subir su acuse (también en Clientes › ficha › Accesos)."))) {
+    if (exigir && !(await Fiscontable.preguntar("¿Exigir el manifiesto del PAC para timbrar?\n\nLas empresas que no tengan guardado el de ICA no podrán timbrar hasta firmarlo con ICA (Facturar › Configuración › Manifiesto) o subir su acuse (también en Clientes › ficha › Accesos). Los manifiestos de Luna Soft guardados antes ya no cuentan."))) {
         chk.checked = false; return;
     }
     chk.disabled = true;

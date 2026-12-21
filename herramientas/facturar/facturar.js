@@ -476,6 +476,8 @@
 
     async function cargarManifiesto() {
         if (!F.emisor) return;
+        // tras una firma que terminó en error, al volver a abrir la pestaña se pregunta otra vez al servidor cómo quedó
+        if (F.manDudoso && F.manDudoso === F.emisor.rfc) { F.manDudoso = null; if (F.man && F.man.rfc === F.emisor.rfc) F.man = null; }
         if (F.man && F.man.rfc === F.emisor.rfc) { pintarManifiesto(); return; }
         var rfc = F.emisor.rfc;
         $("c-man-pacs").innerHTML = '<p class="fa-nota">Cargando…</p>';
@@ -511,8 +513,10 @@
             ].filter(Boolean).join(" · ") : "";
             var abrir = p.url && p.metodo !== "api"           // un PAC que se firma en su propia página (hoy ninguno)
                 ? '<a class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">Abrir página de ' + esc(p.nombre) + " para firmar ↗</a>" : "";
-            var firmar = enLinea && !motivo
-                ? '<button type="button" class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" data-man-firmar data-fc-cambia>' + (g ? "Firmar otra vez con ICA" : "Firmar con ICA") + "</button>" : "";
+            // Revisión del 21-dic-2026: lo ya firmado desde aquí no se firma otra vez (sería un segundo manifiesto en el PAC; el
+            // servidor tampoco lo hace). Con un acuse subido a mano sí: ese no pasó por ICA desde Fiscontable.
+            var firmar = enLinea && !motivo && !(g && rv.solicitud)
+                ? '<button type="button" class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" data-man-firmar data-fc-cambia>Firmar con ICA</button>' : "";
             var chip = g ? (pendiente ? "✓ Firmado · acuse pendiente" : "✓ Firmado" + (g.firmado_en ? " el " + fechaCorta(g.firmado_en + "T12:00:00") : "")) : "Sin manifiesto";
             return '<div class="fa-man-pac' + (g ? " fa-man-pac--ok" : "") + '" data-pac="' + esc(p.id) + '">' +
                 '<div class="fa-man-pac__cabeza"><div><small>' + esc(p.etiqueta) + "</small><b>" + esc(p.nombre) + "</b></div>" +
@@ -575,13 +579,29 @@
             Fiscontable.toast(err ? "No se firmó el manifiesto de " + rfc + ": " + errorFirma(err) : "Manifiesto de " + rfc + " firmado con ICA.");
             return;
         }
-        if (err) { decir(errorFirma(err), "error"); return; }
+        if (err) { F.manDudoso = rfc; decir(errorFirma(err), "error"); alDiaMan(rfc, decir, hecho); return; }
         F.man = r;
         var a = r.firmado_ahora || {}, folio = a.folio ? " (folio " + a.folio + ")" : "";
-        var t = a.acuse_pendiente
+        var t = a.ya_estaba
+            ? "Esta empresa ya tenía su manifiesto firmado con ICA" + folio + ": no se firmó otra vez." + (a.acuse_pendiente ? " El acuse en PDF sigue pendiente." : "")
+            : a.acuse_pendiente
             ? "Quedó firmado con ICA" + folio + ", pero el acuse en PDF quedó pendiente: SW todavía no lo entrega. Da «Pedir el acuse» en unos minutos."
             : "✓ Manifiesto firmado con ICA" + folio + " y acuse guardado." + (exigeManifiesto() ? " Ya puedes timbrar con esta empresa." : "");
         if (hecho) hecho(r, t, a.acuse_pendiente ? "aviso" : "ok");
+    }
+
+    /* Tras un error al firmar se vuelve a leer cómo quedó en el servidor: si resulta que sí está firmado (lo firmó otra persona,
+       o la respuesta no llegó), se dice y se pinta; si no cambió nada, no se repinta (el botón y el foco se quedan donde están). */
+    function alDiaMan(rfc, decir, hecho) {
+        json(rutaMan(rfc)).then(function (m) {
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
+            var antes = !!(F.man && F.man.rfc === rfc && F.man.firmado);
+            F.man = m;
+            if (!m.firmado || antes) return;
+            var g = (m.pacs[0] || {}).guardado || {};
+            var t = "Sí quedó firmado con ICA" + (g.folio ? " (folio " + g.folio + ")" : "") + "." + (acusePendiente(g) ? " El acuse en PDF quedó pendiente: da «Pedir el acuse» en unos minutos." : "");
+            if (hecho) hecho(m, t, acusePendiente(g) ? "aviso" : "ok"); else decir(t, "ok");
+        }, function () { /* sin respuesta: queda el error que ya se dijo */ });
     }
 
     async function pedirAcuse(boton) {
@@ -618,10 +638,11 @@
             } catch (e) { msjMan(e.message, "error"); }
             return;
         }
+        var rfc = F.emisor.rfc, sigue = function () { return !!(F.emisor && F.emisor.rfc === rfc); };   // la respuesta es de ESTA empresa
         if (ev.target.closest("[data-man-quitar]")) {
-            if (!(await Fiscontable.preguntar("¿Quitar el acuse guardado de este PAC? (no cambia nada en el PAC ni en el SAT)"))) return;
-            try { F.man = await json(base + "/" + pac, { method: "DELETE" }); despuesManifiesto("Acuse quitado."); }
-            catch (e) { msjMan(e.message, "error"); }
+            if (!(await Fiscontable.preguntar("¿Quitar el acuse guardado de este PAC? (no cambia nada en el PAC ni en el SAT)")) || !sigue()) return;
+            try { var mq = await json(base + "/" + pac, { method: "DELETE" }); if (sigue()) { F.man = mq; despuesManifiesto("Acuse quitado."); } }
+            catch (e) { if (sigue()) msjMan(e.message, "error"); }
             return;
         }
         var g = ev.target.closest("[data-man-guardar]");
@@ -633,10 +654,12 @@
             cuerpo.append("pdf", pdf);
             g.disabled = true; g.textContent = "Revisando…"; msjMan("");
             try {
-                F.man = await json(base, { method: "POST", body: cuerpo });
+                var ms = await json(base, { method: "POST", body: cuerpo });
+                if (!sigue()) return;
+                F.man = ms;
                 var rv = F.man.revision || {};
                 despuesManifiesto("✓ Manifiesto revisado y guardado" + (rv.folio ? " (" + rv.folio + ")" : "") + (exigeManifiesto() ? ". Ya puedes timbrar con esta empresa." : "."), "ok");
-            } catch (e) { msjMan(e.message, "error"); g.disabled = false; g.textContent = "Subir y revisar"; }
+            } catch (e) { if (sigue()) { msjMan(e.message, "error"); g.disabled = false; g.textContent = "Subir y revisar"; } }
         }
     }
 
@@ -3298,13 +3321,15 @@
 
     async function subirManifiestoAct(pdf) {
         msjAct("Revisando el manifiesto…");
-        var cuerpo = new FormData(); cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
+        var cuerpo = new FormData(), rfc = F.emisor.rfc; cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
         try {
-            F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc), { method: "POST", body: cuerpo });
+            var m = await json(rutaMan(rfc), { method: "POST", body: cuerpo });
+            if (!F.emisor || F.emisor.rfc !== rfc) return;        // cambió de empresa: no se marca la otra como firmada
+            F.man = m;
             actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
             siguienteRequisito(); pintarActivar();
             Fiscontable.toast("Manifiesto revisado y guardado" + (F.man.revision && F.man.revision.folio ? " (" + F.man.revision.folio + ")" : "") + ".");
-        } catch (e) { msjAct(e.message, "error"); }
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) msjAct(e.message, "error"); }
     }
 
     async function pasarTimbresAct(b) {

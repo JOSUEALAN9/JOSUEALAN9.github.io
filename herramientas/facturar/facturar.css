@@ -555,6 +555,8 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
    cambien de tamaño al salir un aviso o un error (regla del 8-dic). */
 .fa-chip--aviso { background: rgb(var(--av-50)); color: rgb(var(--av-600)); }
 .fa-man-msj { min-height: 4.4em; margin-top: 10px; }
+/* en el teléfono los avisos largos (otra firma en curso, sin respuesta, acuse pendiente) ocupan hasta cinco renglones */
+@media (max-width: 600px) { .fa-man-msj { min-height: 7.4em; } }
 .fa-man-msj--error { color: rgb(var(--er-600)); font-weight: 600; }
 .fa-man-msj--ok { color: rgb(var(--ok-600)); font-weight: 600; }
 .fa-man-msj--aviso { color: rgb(var(--av-600)); font-weight: 600; }
