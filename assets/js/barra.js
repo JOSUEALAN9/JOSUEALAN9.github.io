@@ -4890,8 +4890,21 @@
         var s = Math.floor((Date.now() - ultimaActividad()) / 1000);
         return s >= QUIETO_SEG ? s : 0;
     };
+    /* 20-dic-2026 (revisión; el dueño: «las demás se bloquearon y la del PDF no»): el bloqueo de las demás pestañas llega por el
+       evento «storage». Una pestaña a la que no le llegó (el navegador la tenía dormida, o no lo entrega a las de fondo) seguía
+       abierta y, al volver a ella, el primer movimiento del ratón contaba como actividad: ya no se bloqueaba por tiempo. Ahora la
+       marca del navegador manda: se mira al volver a la pestaña, en cada revisión y antes de anotar actividad. Regresa true si
+       hubo que emparejar. */
+    function emparejarBloqueo() {
+        if (!bloqueo.listo) return false;
+        var marca = leerLS(LLAVE_BLOQ);
+        if (!bloqueo.activa && marca && !marcaVieja(marca)) { bloquearPantalla(true); return true; }
+        if (bloqueo.activa && !marca && !reanudando && !reintentoReanudar) { reanudarTrasBloqueo(); return true; }      // si ya se está preguntando, a su paso
+        return false;
+    }
     function marcarActividad() {
         if (bloqueo.activa) return;
+        if (Date.now() - ultimaMarca >= 5000 && emparejarBloqueo()) return;
         var t = Date.now(), avisando = !!(previo.capa && !previo.capa.hidden);
         if (!avisando && t - ultimaMarca < 5000) return;
         ultimaMarca = t; ponerLS(LLAVE_ACT, String(t));
@@ -5125,6 +5138,7 @@
         if (!bloqueo.listo) return;
         if (trabajoAqui()) ponerLS(LLAVE_TRABAJO, String(Date.now()));            // un trabajo largo cuenta como actividad (todas las pestañas)
         if (Date.now() - actividadReal() > bloqueo.horas * 3600e3) { ponerLS(LLAVE_BLOQ, null); ponerLS(LLAVE_ACT, null); cerrarPorInactividad(); return; }
+        if (emparejarBloqueo()) return;                                           // otra pestaña bloqueó o desbloqueó y aquí no llegó el aviso
         var quieto = Date.now() - ultimaActividad();
         if (!bloqueo.activa && quieto > bloqueo.minutos * 60e3) bloquearPantalla(false);
         else if (!bloqueo.activa && quieto > bloqueo.minutos * 60e3 - (PREVIO_SEG + 15) * 1000) {
@@ -5174,30 +5188,32 @@
                 reanudarTrasBloqueo();
             });
     }
-    window.addEventListener("focus", function () { if (bloqueo.activa) revisarSiYaEntro(); });
-    document.addEventListener("visibilitychange", function () { if (!document.hidden && bloqueo.activa) revisarSiYaEntro(); });
+    window.addEventListener("focus", function () { if (bloqueo.activa) revisarSiYaEntro(); else emparejarBloqueo(); });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) return; if (bloqueo.activa) revisarSiYaEntro(); else emparejarBloqueo(); });
     /* Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda.
        20-dic-2026 (el dueño: «cuando desbloqueé los demás, se cerró la vista del PDF»): si el perfil no contesta (la red que
        parpadea, un 503 del servidor, la pestaña de fondo con la red frenada) ya no se recarga la página, que cerraba el PDF y
        borraba lo escrito: se queda bloqueada y vuelve a preguntar a los 5 s y al volver a la pestaña. Solo se recarga sin
        sesión (401/403) o con otra cuenta. */
-    var reanudando = false, reintentoReanudar = null;
+    var reanudando = false, reintentoReanudar = null, esperaReanudar = 0;          // revisión: 5, 10, 20, 40 y 60 s (con el servidor caído no se pregunta cada 5 s sin fin)
     function reanudarTrasBloqueo() {
         if (recargarAlDesbloquear()) { location.reload(); return; }
         if (reanudando) return;
         reanudando = true;
         var corte = window.AbortController ? new AbortController() : null;          // una respuesta que nunca llega no deja trabado el reintento
-        if (corte) setTimeout(function () { corte.abort(); }, 15000);
+        var relojCorte = corte ? setTimeout(function () { corte.abort(); }, 15000) : null;
         fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", signal: corte ? corte.signal : undefined })
             .then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : { _sinSesion: r.status === 401 || r.status === 403 }; }, function () { return null; })
             .then(function (p) {
-                reanudando = false;
+                reanudando = false; clearTimeout(relojCorte);
                 if (!bloqueo.activa || leerLS(LLAVE_BLOQ)) return;                         // ya se reanudó, o se volvió a bloquear
                 if (p && p._sinSesion) { location.reload(); return; }                       // sin sesión: se carga de nuevo
                 if (!p || (!p.persona && !p.correo)) {                                       // no contestó: se pregunta otra vez
-                    if (!reintentoReanudar) reintentoReanudar = setTimeout(function () { reintentoReanudar = null; if (bloqueo.activa) reanudarTrasBloqueo(); }, 5000);
+                    esperaReanudar = Math.min(60000, esperaReanudar ? esperaReanudar * 2 : 5000);
+                    if (!reintentoReanudar) reintentoReanudar = setTimeout(function () { reintentoReanudar = null; if (bloqueo.activa && !leerLS(LLAVE_BLOQ)) reanudarTrasBloqueo(); }, esperaReanudar);
                     return;
                 }
+                esperaReanudar = 0;
                 var antes = perfilActual && (perfilActual.persona || perfilActual.correo), ahora = p.persona || p.correo;
                 if (antes && ahora !== antes) { location.reload(); return; }               // otra cuenta: se carga de nuevo
                 avisarSinRecargar();
