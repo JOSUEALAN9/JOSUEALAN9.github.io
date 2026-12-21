@@ -445,82 +445,204 @@
         pintarFolio();
     }
 
-    /* ---------------------------------------------------- manifiesto del PAC (uno por empresa y PAC) */
+    /* ---------------------------------------------------- manifiesto del PAC (uno por empresa y PAC)
+       21-dic-2026: el PAC es ICA (el de MultiFacturas) y se firma desde aquí con la API de SW («Firmar con ICA», solo si el
+       servidor dice firma_en_linea). La firma la hace el servidor con la e.firma guardada de la empresa (la llave no sale de
+       ahí). Sin firma en línea, o si ya se tiene el acuse en PDF, se sube a mano. Luna Soft ya no. */
+    function rutaMan(rfc) { return "/api/facturacion/manifiesto/" + encodeURIComponent(rfc); }
+    /* Por qué aquí no se puede firmar, subir ni quitar (o null): solo consulta / «Ver como», o el ambiente de pruebas, donde el
+       servidor contesta 403 a todo lo que escribe en el manifiesto (core/ambiente) y lo dice en tramite_bloqueado. */
+    function sinCambiosMan() {
+        return (window.Fiscontable && Fiscontable.soloConsulta ? Fiscontable.soloConsulta() : null) ||
+            (F.man && F.emisor && F.man.rfc === F.emisor.rfc && F.man.tramite_bloqueado) || null;
+    }
+
+    /* El manifiesto de la empresa abierta: uno solo en camino por empresa, y la respuesta solo se queda si sigue siendo la
+       elegida (lección 90: la de otra empresa no se pinta encima). */
+    function asegurarMan() {
+        var rfc = F.emisor && F.emisor.rfc;
+        if (!rfc) return Promise.resolve(null);
+        if (F.man && F.man.rfc === rfc) return Promise.resolve(F.man);
+        if (F.manPidiendo && F.manPidiendo.rfc === rfc) return F.manPidiendo.p;
+        var p = json(rutaMan(rfc)).then(function (m) {
+            if (F.emisor && F.emisor.rfc === rfc) F.man = m;
+            return F.emisor && F.emisor.rfc === rfc ? m : null;
+        });
+        F.manPidiendo = { rfc: rfc, p: p };
+        var soltar = function () { if (F.manPidiendo && F.manPidiendo.p === p) F.manPidiendo = null; };
+        p.then(soltar, soltar);
+        return p;
+    }
+
     async function cargarManifiesto() {
         if (!F.emisor) return;
         if (F.man && F.man.rfc === F.emisor.rfc) { pintarManifiesto(); return; }
+        var rfc = F.emisor.rfc;
         $("c-man-pacs").innerHTML = '<p class="fa-nota">Cargando…</p>';
-        try { F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc)); }
-        catch (e) { $("c-man-pacs").innerHTML = '<p class="fa-nota">' + esc(e.message) + "</p>"; return; }
-        pintarManifiesto();
+        try { await asegurarMan(); }
+        catch (e) { if (F.emisor && F.emisor.rfc === rfc) $("c-man-pacs").innerHTML = '<p class="fa-nota">' + esc(e.message) + "</p>"; return; }
+        if (F.man && F.emisor && F.man.rfc === F.emisor.rfc) pintarManifiesto();
     }
 
+    function acusePendiente(g) { return !!(g && !g.hay_pdf && g.revision && g.revision.acuse_pendiente); }
+
     function pintarManifiesto() {
-        var m = F.man, exige = exigeManifiesto();
-        $("c-man-estado").textContent = m.firmado ? "Guardado" : exige ? "Falta" : "Opcional";
-        $("c-man-estado").className = "fa-chip " + (m.firmado ? "fa-chip--ok" : "fa-chip--gris");
+        var m = F.man, exige = exigeManifiesto(), linea = !!m.firma_en_linea;
+        var g0 = (m.pacs[0] || {}).guardado;
+        $("c-man-estado").textContent = m.firmado ? (acusePendiente(g0) ? "Acuse pendiente" : "Guardado") : exige ? "Falta" : "Opcional";
+        $("c-man-estado").className = "fa-chip " + (m.firmado ? (acusePendiente(g0) ? "fa-chip--aviso" : "fa-chip--ok") : "fa-chip--gris");
         $("c-man-obligatorio").hidden = !exige;           // 24-nov-2026: sin exigirlo, la caja dice que es opcional
         $("c-man-opcional").hidden = exige;
+        $("c-man-pasos").innerHTML = m.tramite_bloqueado ? "<li>" + esc(m.tramite_bloqueado) + "</li>" : linea
+            ? "<li>La empresa necesita su <b>e.firma guardada</b> en Fiscontable (Clientes › su ficha). No es el sello digital.</li>" +
+              "<li>Da <b>«Firmar con ICA»</b>. Fiscontable firma con esa e.firma (la llave no sale del servidor) y guarda el acuse en PDF.</li>"
+            : "<li>La firma en línea con ICA todavía no está activa en el servidor; el administrador la activa.</li>" +
+              "<li>Si ya tienes el <b>acuse del manifiesto de ICA</b> en PDF, súbelo aquí: Fiscontable revisa que sea de esta empresa y lo guarda.</li>";
+        var motivo = sinCambiosMan();
         $("c-man-pacs").innerHTML = m.pacs.map(function (p) {
-            var g = p.guardado, rv = (g && g.revision) || {};
-            var abrir = '<a class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">Abrir página de ' + esc(p.nombre) + " para firmar ↗</a>";
+            var g = p.guardado, rv = (g && g.revision) || {}, pendiente = acusePendiente(g);
+            var enLinea = linea && p.metodo === "api";
             var datos = g ? [
                 g.folio ? "Folio <b>" + esc(g.folio) + "</b>" : "",
+                rv.origen === "PDF subido a mano" ? "acuse subido a mano" : rv.solicitud ? "firmado desde Fiscontable" : "",
+                rv.ambiente === "pruebas" ? "ambiente de pruebas de ICA" : "",
                 rv.nombre ? "Firmó <b>" + esc(rv.nombre) + "</b>" : "",
-                rv.serie ? "e.firma núm. " + esc(rv.serie) : "",
                 rv.sello_verificado ? "✓ Sello comprobado con la e.firma guardada" : ""
             ].filter(Boolean).join(" · ") : "";
-            return '<div class="fa-man-pac' + (g ? " fa-man-pac--ok" : "") + '" data-pac="' + p.id + '">' +
+            var abrir = p.url && p.metodo !== "api"           // un PAC que se firma en su propia página (hoy ninguno)
+                ? '<a class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">Abrir página de ' + esc(p.nombre) + " para firmar ↗</a>" : "";
+            var firmar = enLinea && !motivo
+                ? '<button type="button" class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" data-man-firmar data-fc-cambia>' + (g ? "Firmar otra vez con ICA" : "Firmar con ICA") + "</button>" : "";
+            var chip = g ? (pendiente ? "✓ Firmado · acuse pendiente" : "✓ Firmado" + (g.firmado_en ? " el " + fechaCorta(g.firmado_en + "T12:00:00") : "")) : "Sin manifiesto";
+            return '<div class="fa-man-pac' + (g ? " fa-man-pac--ok" : "") + '" data-pac="' + esc(p.id) + '">' +
                 '<div class="fa-man-pac__cabeza"><div><small>' + esc(p.etiqueta) + "</small><b>" + esc(p.nombre) + "</b></div>" +
-                '<span class="fa-chip ' + (g ? "fa-chip--ok" : "fa-chip--gris") + '">' + (g ? "✓ Firmado" + (g.firmado_en ? " el " + fechaCorta(g.firmado_en + "T12:00:00") : "") : "Sin manifiesto") + "</span></div>" +
+                '<span class="fa-chip ' + (g ? (pendiente ? "fa-chip--aviso" : "fa-chip--ok") : "fa-chip--gris") + '">' + esc(chip) + "</span></div>" +
                 (g ? '<p class="fa-nota">' + datos + (g.hay_pdf ? ' · <button type="button" class="fa-link" data-man-bajar="pdf">Ver PDF</button>' : "") + "</p>" : "") +
-                '<div class="fa-man-acciones">' + abrir +
-                (g ? '<button type="button" class="fa-link" data-man-reemplazar>Reemplazar PDF</button><button type="button" class="fa-link fa-link--rojo" data-man-quitar>Quitar</button>' : "") + "</div>" +
-                '<div class="fa-rejilla fa-man-subir"' + (g ? " hidden" : "") + ">" +
-                '<label class="fa-campo fa-c4"><span>Manifiesto en PDF (el que descargaste al firmar)</span><input type="file" accept=".pdf,application/pdf" class="fa-archivo" data-man-pdf></label>' +
-                '<div class="fa-campo fa-c2 fa-al-fondo"><button type="button" class="fa-btn fa-btn--principal fa-ancho" data-man-guardar>Subir y revisar</button></div></div></div>';
+                (pendiente ? '<p class="fa-aviso fa-aviso--alerta fa-man-pendiente"><b>Acuse pendiente.</b> El manifiesto quedó firmado con ICA, pero SW todavía no entrega el PDF del acuse. ' +
+                    (linea ? "Pídelo otra vez en unos minutos." : "") + "</p>" : "") +
+                '<div class="fa-man-acciones">' + firmar + abrir +
+                (pendiente && linea ? '<button type="button" class="fa-btn fa-btn--suave" data-man-acuse>Pedir el acuse</button>' : "") +
+                (motivo ? "" : '<button type="button" class="fa-link" data-man-reemplazar aria-expanded="false">' + (g ? "Reemplazar con otro PDF" : enLinea ? "¿Ya tienes el acuse en PDF? Súbelo" : "Subir el acuse en PDF") + "</button>") +
+                (g && !motivo ? '<button type="button" class="fa-link fa-link--rojo" data-man-quitar data-fc-cambia>Quitar</button>' : "") + "</div>" +
+                '<div class="fa-rejilla fa-man-subir"' + (g || enLinea || motivo ? " hidden" : "") + ">" +
+                '<label class="fa-campo fa-c4"><span>Acuse del manifiesto de ICA en PDF</span><input type="file" accept=".pdf,application/pdf" class="fa-archivo" data-man-pdf></label>' +
+                '<div class="fa-campo fa-c2 fa-al-fondo"><button type="button" class="fa-btn ' + (enLinea ? "fa-btn--suave" : "fa-btn--principal") + ' fa-ancho" data-man-guardar data-fc-cambia>Subir y revisar</button></div></div></div>';
         }).join("");
+        // si la fila para subir ya está a la vista, el enlace que la abre sobra (en solo consulta no se pinta: lección 8)
+        var sub = $("c-man-pacs").querySelector(".fa-man-subir");
+        var rem = $("c-man-pacs").querySelector("[data-man-reemplazar]");
+        if (sub && rem) rem.hidden = !sub.hidden;
+    }
+
+    function msjMan(texto, tipo, el) {
+        var m = el || $("msj-man");
+        m.textContent = texto || "";
+        m.className = "fa-nota fa-man-msj" + (tipo === "error" ? " fa-man-msj--error" : tipo === "ok" ? " fa-man-msj--ok" : tipo === "aviso" ? " fa-man-msj--aviso" : "");
+    }
+
+    /* El error de firmar en palabras de quien factura: lo que solo el administrador arregla (la cuenta de SW) se dice así;
+       lo demás (e.firma que falta, vencida, SW sin contestar) es el texto del servidor, que ya lo dice claro. */
+    function errorFirma(e) {
+        var t = String((e && e.message) || "");
+        if (/Falta configurar la cuenta de SW/i.test(t)) return "La firma en línea con ICA no está configurada en el servidor. Avísale al administrador; mientras, puedes subir el acuse en PDF.";
+        if (/token/i.test(t)) return "ICA (SW) no aceptó la cuenta de Fiscontable para firmar manifiestos. Avísale al administrador. No se firmó nada.";
+        if (!e || !e.status) return "No hubo respuesta del servidor. Revisa tu conexión y vuelve a abrir esta pestaña para ver si quedó firmado antes de intentar otra vez.";
+        return t || "No se pudo firmar el manifiesto.";
+    }
+
+    /* «Firmar con ICA»: confirma (es un trámite con el PAC), firma y deja dicho cómo quedó. decir(texto, tipo) pone el mensaje
+       donde va (la caja, la ventana o «Activar facturación»); hecho(r, texto, tipo) recibe la respuesta. */
+    async function firmarManifiesto(boton, decir, hecho) {
+        decir = decir || msjMan;
+        if (!F.emisor || !F.man || F.man.rfc !== F.emisor.rfc || !F.man.firma_en_linea || F.firmandoMan || sinCambiosMan()) return;
+        var rfc = F.emisor.rfc, nombre = F.emisor.razon_social || F.emisor.alias || rfc;
+        F.firmandoMan = true;                              // también mientras se pregunta: dos clics no abren dos preguntas
+        var si = await Fiscontable.confirmar({
+            titulo: "¿Firmar el manifiesto con ICA?",
+            texto: "Es un trámite con el PAC: Fiscontable firma con la e.firma guardada de " + nombre + " (" + rfc + ") la autorización para que ICA, " +
+                "el PAC de MultiFacturas, timbre sus facturas y entregue copia al SAT. Queda registrado en ICA; se hace una sola vez.",
+            si: "Firmar con ICA" });
+        if (!si || !F.emisor || F.emisor.rfc !== rfc) { F.firmandoMan = false; return; }
+        var texto = boton.textContent;
+        boton.disabled = true; boton.textContent = "Firmando con ICA…"; boton.setAttribute("aria-busy", "true");
+        decir("Firmando con ICA… puede tardar unos segundos.", "");
+        var r = null, err = null;
+        try { r = await json(rutaMan(rfc) + "/firmar", { method: "POST" }); } catch (e) { err = e; }
+        F.firmandoMan = false;
+        boton.disabled = false; boton.textContent = texto; boton.removeAttribute("aria-busy");
+        if (!F.emisor || F.emisor.rfc !== rfc) {           // cambió de empresa mientras tanto: se dice sin pintar encima de la otra
+            if (F.man && F.man.rfc === rfc) F.man = null;
+            Fiscontable.toast(err ? "No se firmó el manifiesto de " + rfc + ": " + errorFirma(err) : "Manifiesto de " + rfc + " firmado con ICA.");
+            return;
+        }
+        if (err) { decir(errorFirma(err), "error"); return; }
+        F.man = r;
+        var a = r.firmado_ahora || {}, folio = a.folio ? " (folio " + a.folio + ")" : "";
+        var t = a.acuse_pendiente
+            ? "Quedó firmado con ICA" + folio + ", pero el acuse en PDF quedó pendiente: SW todavía no lo entrega. Da «Pedir el acuse» en unos minutos."
+            : "✓ Manifiesto firmado con ICA" + folio + " y acuse guardado." + (exigeManifiesto() ? " Ya puedes timbrar con esta empresa." : "");
+        if (hecho) hecho(r, t, a.acuse_pendiente ? "aviso" : "ok");
+    }
+
+    async function pedirAcuse(boton) {
+        if (!F.emisor) return;
+        var rfc = F.emisor.rfc;
+        boton.disabled = true; msjMan("Pidiendo el acuse a SW…");
+        try {
+            var r = await json(rutaMan(rfc) + "/sw");
+            var m = await json(rutaMan(rfc));
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
+            F.man = m;
+            despuesManifiesto(r.acuse_completado ? "✓ Ya llegó el acuse del manifiesto; quedó guardado." :
+                !r.disponible ? "La firma en línea con ICA no está configurada en el servidor. Avísale al administrador." :
+                "SW todavía no entrega el acuse. Vuelve a pedirlo más tarde; el manifiesto ya cuenta como firmado.", r.acuse_completado ? "ok" : "aviso");
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) { msjMan(errorFirma(e), "error"); boton.disabled = false; } }
     }
 
     async function manifiestoClic(ev) {
         var caja = ev.target.closest("[data-pac]"); if (!caja || !F.emisor) return;
-        var pac = caja.dataset.pac, base = "/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc);
-        if (ev.target.closest("[data-man-reemplazar]")) { caja.querySelector(".fa-man-subir").hidden = false; return; }
+        var pac = caja.dataset.pac, base = rutaMan(F.emisor.rfc);
+        var rem = ev.target.closest("[data-man-reemplazar]");
+        if (rem) { var sb = caja.querySelector(".fa-man-subir"); sb.hidden = !sb.hidden; rem.setAttribute("aria-expanded", String(!sb.hidden)); if (!sb.hidden) sb.querySelector("input").focus(); return; }
+        var f = ev.target.closest("[data-man-firmar]");
+        if (f) { firmarManifiesto(f, null, function (r, t, tipo) { despuesManifiesto(t, tipo); }); return; }
+        var ac = ev.target.closest("[data-man-acuse]");
+        if (ac) { pedirAcuse(ac); return; }
         var b = ev.target.closest("[data-man-bajar]");
         if (b) {
             try {
                 var r = await api(base + "/" + pac + "/" + b.dataset.manBajar);
                 var url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-                a.href = url; a.download = "Manifiesto_" + pac + "_" + F.emisor.rfc + "." + b.dataset.manBajar;
+                a.href = url; a.download = "Manifiesto_" + pac.toUpperCase() + "_" + F.emisor.rfc + "." + b.dataset.manBajar;
                 document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-            } catch (e) { $("msj-man").textContent = e.message; }
+            } catch (e) { msjMan(e.message, "error"); }
             return;
         }
         if (ev.target.closest("[data-man-quitar]")) {
             if (!(await Fiscontable.preguntar("¿Quitar el acuse guardado de este PAC? (no cambia nada en el PAC ni en el SAT)"))) return;
             try { F.man = await json(base + "/" + pac, { method: "DELETE" }); despuesManifiesto("Acuse quitado."); }
-            catch (e) { $("msj-man").textContent = e.message; }
+            catch (e) { msjMan(e.message, "error"); }
             return;
         }
         var g = ev.target.closest("[data-man-guardar]");
         if (g) {
             var pdf = caja.querySelector("[data-man-pdf]").files[0];
-            if (!pdf) { $("msj-man").textContent = "Elige el PDF del manifiesto que descargaste de Luna Soft."; return; }
+            if (!pdf) { msjMan("Elige el PDF del acuse del manifiesto de ICA.", "error"); return; }
             var cuerpo = new FormData();
             cuerpo.append("pac", pac);
             cuerpo.append("pdf", pdf);
-            g.disabled = true; g.textContent = "Revisando…"; $("msj-man").textContent = "";
+            g.disabled = true; g.textContent = "Revisando…"; msjMan("");
             try {
                 F.man = await json(base, { method: "POST", body: cuerpo });
                 var rv = F.man.revision || {};
-                despuesManifiesto("✓ Manifiesto revisado y guardado" + (rv.folio ? " (" + rv.folio + ")" : "") + (exigeManifiesto() ? ". Ya puedes timbrar con esta empresa." : "."));
-            } catch (e) { $("msj-man").textContent = e.message; g.disabled = false; g.textContent = "Subir y revisar"; }
+                despuesManifiesto("✓ Manifiesto revisado y guardado" + (rv.folio ? " (" + rv.folio + ")" : "") + (exigeManifiesto() ? ". Ya puedes timbrar con esta empresa." : "."), "ok");
+            } catch (e) { msjMan(e.message, "error"); g.disabled = false; g.textContent = "Subir y revisar"; }
         }
     }
 
-    function despuesManifiesto(texto) {
-        $("msj-man").textContent = texto;
+    function despuesManifiesto(texto, tipo) {
         actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+        msjMan(texto, tipo);
     }
 
     function pintarFolio() {
@@ -1674,26 +1796,46 @@
     }
 
     function abrirManifiesto(alTimbrar) {
-        var d = $("dlg-manifiesto");
-        $("mdlg-rfc").textContent = F.emisor.rfc;
+        var d = $("dlg-manifiesto"), rfc = F.emisor.rfc;
+        $("mdlg-rfc").textContent = rfc;
         $("mdlg-pdf").value = ""; $("mdlg-subir").disabled = true;
-        $("mdlg-msj").textContent = ""; $("mdlg-msj").className = "fa-nota";
+        msjMan("", "", $("mdlg-msj"));
         $("mdlg-despues").textContent = alTimbrar ? "Ahora no" : "Recordármelo después";
+        pintarDlgManifiesto();
         if (!d.open) d.showModal();
+        // 21-dic-2026: «Firmar con ICA» solo si el servidor firma en línea; se sabe al leer el manifiesto de la empresa
+        asegurarMan().then(function () { if (d.open && F.emisor && F.emisor.rfc === rfc) pintarDlgManifiesto(); }, function () { /* sin dato: solo subir */ });
+    }
+
+    function pintarDlgManifiesto() {
+        var linea = !!(F.man && F.emisor && F.man.rfc === F.emisor.rfc && F.man.firma_en_linea), motivo = sinCambiosMan();
+        $("mdlg-firmar").hidden = !linea || !!motivo;
+        $("mdlg-pdf").disabled = !!motivo;
+        $("mdlg-subir").className = "fa-btn " + (linea ? "fa-btn--suave" : "fa-btn--principal");
+        $("mdlg-como").innerHTML = linea
+            ? "Con la <b>e.firma</b> de la empresa guardada en Fiscontable, da <b>«Firmar con ICA»</b>: se firma aquí mismo y el acuse queda guardado. Si ya tienes el acuse del manifiesto de ICA en PDF, también puedes subirlo."
+            : "La firma en línea con ICA todavía no está activa en el servidor (el administrador la activa). Si ya tienes el <b>acuse del manifiesto de ICA</b> en PDF, súbelo aquí.";
+    }
+
+    function manifiestoListo(texto, tipo) {
+        actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+        $("dlg-manifiesto").close();
+        aviso(texto, tipo === "aviso" ? "" : "ok");          // acuse pendiente: aviso neutro (sí quedó firmado)
     }
 
     async function subirManifiestoDlg() {
         var pdf = $("mdlg-pdf").files[0], b = $("mdlg-subir");
-        if (!pdf) return;
-        var cuerpo = new FormData();
-        cuerpo.append("pac", "lunasoft"); cuerpo.append("pdf", pdf);
-        b.disabled = true; b.textContent = "Revisando…"; $("mdlg-msj").textContent = "";
+        if (!pdf || sinCambiosMan()) return;
+        var cuerpo = new FormData(), rfc = F.emisor.rfc;
+        cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
+        b.disabled = true; b.textContent = "Revisando…"; msjMan("", "", $("mdlg-msj"));
         try {
-            F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc), { method: "POST", body: cuerpo });
-            actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
-            $("dlg-manifiesto").close();
-            aviso("✓ Manifiesto revisado y guardado" + (F.man.revision && F.man.revision.folio ? " (" + F.man.revision.folio + ")" : "") + ". Ya puedes timbrar con " + (F.emisor.alias || F.emisor.rfc) + ".", "ok");
-        } catch (e) { $("mdlg-msj").textContent = e.message; $("mdlg-msj").className = "fa-error"; }
+            var m = await json(rutaMan(rfc), { method: "POST", body: cuerpo });
+            if (F.emisor && F.emisor.rfc === rfc) {
+                F.man = m;
+                manifiestoListo("✓ Manifiesto revisado y guardado" + (m.revision && m.revision.folio ? " (" + m.revision.folio + ")" : "") + ". Ya puedes timbrar con " + (F.emisor.alias || F.emisor.rfc) + ".", "ok");
+            }
+        } catch (e) { msjMan(e.message, "error", $("mdlg-msj")); }
         b.disabled = !$("mdlg-pdf").files[0]; b.textContent = "Subir y revisar";
     }
 
@@ -2931,7 +3073,6 @@
 
     /* ---------------------------------------------------- tarjeta «Activar facturación» (3 requisitos; 4 con el manifiesto)
        Se ve mientras falte algo y vuelve sola si el sello está por vencer (30 días) o se acaban los timbres. */
-    var LUNA_URL = "https://firmamanifiesto.lunasoft.net/";
     function diasPara(fecha) { return fecha ? Math.ceil((new Date(fecha + "T12:00:00") - new Date()) / 864e5) : null; }
     function fechaLarga(fecha) { return fecha ? fechaCorta(fecha.slice(0, 10) + "T12:00:00") : ""; }
 
@@ -2957,7 +3098,7 @@
               detalle: e.regimen && e.cp ? "Régimen " + e.regimen + " " + (cat[e.regimen] || "") + " · C.P. " + e.cp : "Régimen fiscal y código postal, como vienen en su constancia." },
             Object.assign({ id: "sello", titulo: "Sello digital (CSD)" }, sello),
             { id: "manifiesto", titulo: "Manifiesto del PAC", estado: e.manifiesto ? "ok" : prod ? "falta" : "pendiente",
-              detalle: e.manifiesto ? "Firmado y guardado." : "Se firma una sola vez en la página de Luna Soft con la e.firma de la empresa; luego subes aquí el PDF." },
+              detalle: e.manifiesto ? "Firmado y guardado." : "Se firma una sola vez con la e.firma de la empresa: «Firmar con ICA» o, si ya tienes el acuse, súbelo aquí." },
             { id: "timbres", titulo: "Timbres", estado: !prod ? "pendiente" : t > 0 ? "ok" : "falta",
               detalle: !prod ? "En modo de pruebas no se gastan timbres." : t > 0 ? t + " disponible" + (t === 1 ? "" : "s") + " para esta empresa."
                   : sinRepartir() ? "Esta empresa no tiene timbres: pídele al titular" + (F.cfg.titular ? " (" + F.cfg.titular + ")" : "") + " que le pase."
@@ -3040,10 +3181,18 @@
             '<div class="fa-act__campos"><label class="ui-campo"><span class="ui-etiqueta">Contraseña de la llave (.key)</span><input id="act-pass" type="password" class="ui-input" autocomplete="new-password"></label>' +
             (F.autorizada || !window.FcAutorizacion ? "" : FcAutorizacion.casilla()) +
             '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-act-guardar-csd>Revisar y guardar</button></div><p class="fa-act__msj" id="act-msj"></p>';
-        if (id === "manifiesto") return '<ol class="fa-act__lista"><li>Abre la página de Luna Soft (nuestro proveedor de timbrado) y fírmalo con la <b>e.firma</b> de ' + esc(e.alias || e.rfc) + ".</li>" +
-            "<li>Descarga el PDF que te da al terminar y súbelo aquí. Revisamos que sea de este RFC.</li></ol>" +
-            '<div class="fa-act__botones"><a class="ui-btn ui-btn--secundario ui-btn--28" href="' + LUNA_URL + '" target="_blank" rel="noopener">Abrir Luna Soft para firmar</a></div>' +
-            '<div class="fa-act__zona" data-zona="manifiesto"></div><p class="fa-act__msj" id="act-msj"></p>';
+        if (id === "manifiesto") {
+            // 21-dic-2026: el PAC es ICA; «Firmar con ICA» solo si el servidor firma en línea (se pide una vez y se vuelve a pintar)
+            var linea = !!(F.man && F.man.rfc === e.rfc && F.man.firma_en_linea) && !sinCambiosMan();
+            if (!F.man || F.man.rfc !== e.rfc) asegurarMan().then(function (m) { if (m && m.firma_en_linea && F.actAbierto === "manifiesto") pintarActivar(); }, function () { /* sin dato: solo subir */ });
+            return '<ol class="fa-act__lista">' + (linea
+                ? "<li>Con la <b>e.firma</b> de " + esc(e.alias || e.rfc) + " guardada en Fiscontable, da «Firmar con ICA» (el PAC de MultiFacturas). Se firma aquí mismo y el acuse queda guardado.</li>" +
+                  "<li>Si ya tienes el acuse del manifiesto de ICA en PDF, también puedes subirlo.</li>"
+                : "<li>Si ya tienes el <b>acuse del manifiesto de ICA</b> (el PAC de MultiFacturas) en PDF, súbelo aquí. Revisamos que sea de este RFC.</li>" +
+                  "<li>La firma en línea con ICA todavía no está activa en el servidor; el administrador la activa.</li>") + "</ol>" +
+                (linea ? '<div class="fa-act__botones"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-act-firmar-man data-fc-cambia>Firmar con ICA</button></div>' : "") +
+                '<div class="fa-act__zona" data-zona="manifiesto"></div><p class="fa-act__msj" id="act-msj"></p>';
+        }
         var prod = F.cfg.produccion, cuenta = F.cfg.timbres_cuenta;
         if (!prod) return '<p class="fa-nota">En modo de pruebas no se gastan timbres. Cuando se active producción, aquí le pasas timbres de tu cuenta.</p>';
         if (sinRepartir()) return '<p class="fa-nota">' + esc(textoPideTimbres()) + "</p>";
@@ -3084,7 +3233,7 @@
                         if (F.actCsd.cer && F.actCsd.key) $("act-pass").focus();
                     } });
             }
-            if (tipo === "manifiesto") FCZona.crear(caja, { acepta: ".pdf", titulo: "Suelta aquí el PDF del manifiesto", detalle: "El que descargaste de Luna Soft al firmar",
+            if (tipo === "manifiesto") FCZona.crear(caja, { acepta: ".pdf", titulo: "Suelta aquí el PDF del manifiesto", detalle: "El acuse del manifiesto de ICA",
                 alElegir: function (fs) { subirManifiestoAct(fs[0]); } });
         });
     }
@@ -3149,7 +3298,7 @@
 
     async function subirManifiestoAct(pdf) {
         msjAct("Revisando el manifiesto…");
-        var cuerpo = new FormData(); cuerpo.append("pac", "lunasoft"); cuerpo.append("pdf", pdf);
+        var cuerpo = new FormData(); cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
         try {
             F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc), { method: "POST", body: cuerpo });
             actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
@@ -3184,7 +3333,14 @@
         if (ev.target.closest("[data-act-descartar]")) { $("act-propuesta").innerHTML = ""; F.actPropuesta = null; return; }
         if (ev.target.closest("[data-act-guardar-datos]")) { guardarDatosAct($("act-regimen").value, $("act-cp").value); return; }
         if ((b = ev.target.closest("[data-act-guardar-csd]"))) { guardarCsdAct(b); return; }
-        if ((b = ev.target.closest("[data-act-timbres]"))) pasarTimbresAct(b);
+        if ((b = ev.target.closest("[data-act-timbres]"))) { pasarTimbresAct(b); return; }
+        if ((b = ev.target.closest("[data-act-firmar-man]"))) {
+            firmarManifiesto(b, function (t, tipo) { msjAct(t, tipo === "error" ? "error" : ""); }, function (r, t, tipo) {
+                actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+                siguienteRequisito(); pintarActivar();
+                Fiscontable.toast(t);
+            });
+        }
     }
 
     /* ---------------------------------------------------- pasos */
@@ -4541,7 +4697,10 @@
         $("act-pasos").addEventListener("click", activarClic);
         $("act-pasos").addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target.id === "act-pass") { ev.preventDefault(); guardarCsdAct(document.querySelector("[data-act-guardar-csd]")); } });
         $("c-man-pacs").addEventListener("click", manifiestoClic);
-        $("mdlg-pdf").addEventListener("change", function () { $("mdlg-subir").disabled = !this.files[0]; });
+        $("mdlg-pdf").addEventListener("change", function () { $("mdlg-subir").disabled = !this.files[0] || !!sinCambiosMan(); });
+        $("mdlg-firmar").addEventListener("click", function () {
+            firmarManifiesto(this, function (t, tipo) { msjMan(t, tipo, $("mdlg-msj")); }, function (r, t, tipo) { manifiestoListo(t, tipo); });
+        });
         $("mdlg-subir").addEventListener("click", subirManifiestoDlg);
         $("mdlg-despues").addEventListener("click", function () { $("dlg-manifiesto").close(); });
         $("btn-reemplazar-csd").addEventListener("click", function () { $("c-csd-form").hidden = false; this.hidden = true; });

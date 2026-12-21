@@ -1374,7 +1374,7 @@ function interruptorManifiesto(d) {
 
 async function cambiarExigirManifiesto(chk) {
     const exigir = chk.checked;
-    if (exigir && !(await Fiscontable.preguntar("¿Exigir el manifiesto del PAC para timbrar?\n\nLas empresas que no lo tengan guardado no podrán timbrar hasta subirlo (Clientes › ficha › Accesos, o Facturar › Configuración › Manifiesto)."))) {
+    if (exigir && !(await Fiscontable.preguntar("¿Exigir el manifiesto del PAC para timbrar?\n\nLas empresas que no lo tengan guardado no podrán timbrar hasta firmarlo con ICA (Facturar › Configuración › Manifiesto) o subir su acuse (también en Clientes › ficha › Accesos)."))) {
         chk.checked = false; return;
     }
     chk.disabled = true;
