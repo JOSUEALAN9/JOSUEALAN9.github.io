@@ -34,6 +34,9 @@
  *   renglón «Prueba de restauración», a lo ancho, después de «Reinicio de la máquina»: cuándo fue la última, qué se probó, Bien / Falla
  *   y el porqué, y el botón «Probar restaurar» (administrador y PIN; solo si el servidor lo ofrece). Mientras corre dice en qué paso va y
  *   la tarjeta se vuelve a leer sola cada 10 s (solo repinta si algo cambió). Siempre presente, para que la tarjeta no cambie de forma.
+ *   (Revisión de Fable) Lo que se vuelve a leer solo cambia ESE renglón, en su lugar: no repinta la tarjeta (se llevaba el mensaje de
+ *   otro botón, el foco y lo que estuviera a medio confirmar), un sondeo que falla no la borra (se reintenta) y, mientras corre, el
+ *   texto del paso tiene su alto reservado (no brinca lo de abajo cada 10 s, tampoco a 360 px).
  */
 (function () {
     "use strict";
@@ -107,7 +110,32 @@
         var boton = (r.boton || corre) ? ' <button type="button" class="srv-btn" id="srv-restaurar"' + (corre ? " disabled" : "") +
             ">Probar restaurar</button>" : "";
         var nota = esc(r.texto || "") + (r.boton && r.proxima && r.estado !== "sin_pruebas" ? " Siguiente: " + esc(r.proxima) + "." : "");
-        return fila("Prueba de restauración", chip(r.etiqueta || "—", TONO_RES[r.estado] || "gris") + boton, nota, "srv-fila--ancha srv-restaura");
+        ultimaFilaRes = fila("Prueba de restauración", chip(r.etiqueta || "—", TONO_RES[r.estado] || "gris") + boton, nota,
+                             "srv-fila--ancha srv-restaura" + (corre ? " srv-restaura--corre" : ""));
+        return ultimaFilaRes;
+    }
+    function enlazarRestaurar() {
+        var btnRes = document.getElementById("srv-restaurar");
+        if (btnRes) btnRes.addEventListener("click", async function (ev) {
+            var b = ev.currentTarget, m = document.getElementById("srv-msj");
+            b.disabled = true;
+            try {
+                var hecho = await Fiscontable.confirmarIdentidad("probar_restaurar", async function (conf) {
+                    var r = await fetch(API + "/api/admin/sistema/servidores/probar-restaurar", { method: "POST", credentials: "include",
+                        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmacion: conf }) });
+                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                    var d = await r.json();
+                    m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
+                    return d;
+                }, { titulo: "Probar restaurar", boton: "Probar ahora",
+                     resumen: "<p>Trae a una carpeta temporal de la Vostro la foto de la base de ayer y unos archivos de la VPS, revisa que " +
+                         "abran y estén enteros, y que la copia de Google Drive y su índice se lean. No toca nada de lo que está en uso y la " +
+                         "carpeta se borra al terminar.</p><p>Tarda unos minutos (casi todo es traer la base). El resultado sale en esta tarjeta.</p>" });
+                // solo se vuelve a leer este renglón: el «✓ empezó» de abajo se queda y nada más se mueve
+                if (hecho) { desdeRes = Date.now(); clearTimeout(relojRes); relojRes = setTimeout(sondear, 1500); return; }
+            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+            b.disabled = false;
+        });
     }
 
     function pintar(s) {
@@ -252,26 +280,7 @@
                 Array.prototype.forEach.call(li.querySelectorAll("button"), function (x) { x.disabled = false; });
             });
         });
-        var btnRes = document.getElementById("srv-restaurar");
-        if (btnRes) btnRes.addEventListener("click", async function (ev) {
-            var b = ev.currentTarget, m = document.getElementById("srv-msj");
-            b.disabled = true;
-            try {
-                var hecho = await Fiscontable.confirmarIdentidad("probar_restaurar", async function (conf) {
-                    var r = await fetch(API + "/api/admin/sistema/servidores/probar-restaurar", { method: "POST", credentials: "include",
-                        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmacion: conf }) });
-                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
-                    var d = await r.json();
-                    m.textContent = "✓ " + d.mensaje; m.className = "srv-msj srv-msj--ok";
-                    return d;
-                }, { titulo: "Probar restaurar", boton: "Probar ahora",
-                     resumen: "<p>Trae a una carpeta temporal de la Vostro la foto de la base de ayer y unos archivos de la VPS, revisa que " +
-                         "abran y estén enteros, y que la copia de Google Drive y su índice se lean. No toca nada de lo que está en uso y la " +
-                         "carpeta se borra al terminar.</p><p>Tarda unos minutos (casi todo es traer la base). El resultado sale en esta tarjeta.</p>" });
-                if (hecho) { setTimeout(cargar, 1500); return; }
-            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
-            b.disabled = false;
-        });
+        enlazarRestaurar();
         var btnReg = document.getElementById("srv-regresar");
         if (btnReg) btnReg.addEventListener("click", async function (ev) {
             var b = ev.currentTarget, m = document.getElementById("srv-msj");
@@ -311,19 +320,40 @@
         });
     }
 
-    // 21-dic-2026: mientras corre la prueba de restauración, la tarjeta se vuelve a leer sola (cada 10 s, a lo más 40 min, solo con
-    // Sistema a la vista) y solo se repinta si algo cambió (no parpadea ni le quita el lugar a nadie)
-    var VUELTA_RES = 10000, TOPE_RES = 40 * 60 * 1000, relojRes = null, desdeRes = 0, ultimoTexto = "";
+    // 21-dic-2026: mientras corre la prueba de restauración, su renglón se vuelve a leer solo (cada 10 s, a lo más 40 min, solo con
+    // Sistema a la vista). Revisión de Fable: se cambia SOLO ese renglón y en su lugar (repintar la tarjeta entera cada 10 s se llevaba
+    // el mensaje y el foco de los otros botones, y dejaba sin dónde escribir a un «Copiar ahora» a medio confirmar); un sondeo que
+    // falla (un corte, un 503) no borra la tarjeta: se reintenta en la siguiente vuelta.
+    var VUELTA_RES = 10000, TOPE_RES = 40 * 60 * 1000, relojRes = null, desdeRes = 0, ultimoTexto = "", ultimaFilaRes = "";
     function seguirRestauracion(s) {
         clearTimeout(relojRes); relojRes = null;
         if (!(s && s.restauracion && s.restauracion.estado === "corriendo")) { desdeRes = 0; return; }
         if (!desdeRes) desdeRes = Date.now();
         if (Date.now() - desdeRes > TOPE_RES) return;
-        relojRes = setTimeout(function () {
-            var panel = document.getElementById("panel-sistema");
-            if (panel && panel.hidden) { desdeRes = 0; return; }
-            cargar();
-        }, VUELTA_RES);
+        relojRes = setTimeout(sondear, VUELTA_RES);
+    }
+    async function sondear() {
+        relojRes = null;
+        var panel = document.getElementById("panel-sistema");
+        if (panel && panel.hidden) { desdeRes = 0; return; }
+        var res = null;
+        try {
+            var r = await fetch(API + "/api/admin/sistema/servidores", { credentials: "include" });
+            if (r.ok) res = (await r.json()).restauracion || null;
+        } catch (e) { res = null; }
+        var vieja = caja.querySelector(".srv-restaura");
+        if (!vieja) { desdeRes = 0; return; }                 // la tarjeta ya no está pintada (la repinta «Actualizar»)
+        if (res) {
+            var antes = ultimaFilaRes, html = filaRestauracion(res);
+            if (html && html !== antes) {                      // (solo si cambió: ni parpadea ni mueve nada)
+                var molde = document.createElement("div");
+                molde.innerHTML = html;
+                vieja.replaceWith(molde.firstChild);
+                enlazarRestaurar();
+            }
+        }
+        // sin respuesta se sigue preguntando (no se sabe si terminó); con respuesta, solo mientras corra
+        seguirRestauracion(res ? { restauracion: res } : { restauracion: { estado: "corriendo" } });
     }
 
     async function cargar() {
