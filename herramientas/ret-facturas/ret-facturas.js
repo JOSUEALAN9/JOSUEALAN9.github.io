@@ -471,7 +471,9 @@
         if (!tiene("enterada")) ops.push(["enterada", "Ya se enteró en un mes…"]);
         if (!tiene("cancelar")) ops.push(["cancelar", "Se va a cancelar"]);
         if (!tiene("no_aplica")) ops.push(["no_aplica", "No aplica (ya la revisé)"]);
-        if (f && f.por_clasificar || tiene("clasificacion")) ops.push(["clasificacion", "Clasificar el tipo…"]);
+        // (revisión de Fable, 21-dic-2026) también lo que el sistema ya clasificó: el tipo sale de la tasa, el régimen y las palabras
+        // del concepto, y puede no ser el bueno (una renta que factura una 612); antes solo se ofrecía a lo «sin tipo»
+        if (f || tiene("clasificacion")) ops.push(["clasificacion", f && f.por_clasificar ? "Clasificar el tipo…" : "Cambiar el tipo…"]);
         ms.forEach(function (x) { ops.push(["quitar:" + x.id, "Quitar «" + x.tipo_texto + "»"]); });
         var menu = document.createElement("div");
         menu.className = "rf-menu"; menu.setAttribute("role", "menu");
