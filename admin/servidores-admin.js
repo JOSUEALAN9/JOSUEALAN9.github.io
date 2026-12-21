@@ -23,6 +23,9 @@
  * 18-dic-2026 (el dueño aprobó Litestream): con c.litestream, debajo de «Copia casi al momento» el renglón «Réplica de la base
  *   (Litestream)»: al día (cuántos segundos de cambios la VPS todavía no tiene), atrasada, caído (la base viaja con sqlite3_rsync
  *   mientras tanto) o apagado (COPIA_BASE=rsync). Un renglón más de la misma lista: la tarjeta no es una ventana que se abra.
+ * 21-dic-2026 (el dueño: la VPS tenía el kernel nuevo instalado y nadie sabía que pedía reinicio): con s.reinicio (core/reinicio_maquina),
+ *   el renglón «Reinicio de la máquina», a lo ancho, después de «Interruptores»: «Vostro: al día · VPS: pide reinicio» y, solo si pide,
+ *   desde cuándo, qué lo pide y el comando. Solo avisa: nada reinicia solo.
  */
 (function () {
     "use strict";
@@ -121,6 +124,26 @@
                     (rec.por_revisar || []).length + "." : ""), "srv-fila--ancha");
             }
         }
+        // 21-dic-2026 (el dueño): si la Vostro o la VPS piden reinicio (un kernel o una librería de base nuevos solo entran al
+        // reiniciar). Siempre a lo ancho y siempre presente (con «Al día»), para que la tarjeta no cambie de forma entre un estado y
+        // otro; solo cuando pide, la nota dice desde cuándo, qué y el comando. Un backend de antes no trae s.reinicio: no se pinta.
+        var rb = s.reinicio || null, filaReinicio = "";
+        if (rb && rb.error) filaReinicio = fila("Reinicio de la máquina", chip("No se pudo leer", "mal"), esc(rb.error), "srv-fila--ancha srv-reinicio");
+        else if (rb) {
+            var TONO_RB = { pide: "aviso", avisos: "aviso", al_dia: "ok", sin_revisar: "gris", sin_datos: "gris" };
+            var maquinas = [["Vostro", rb.vostro || {}], ["VPS", rb.vps || {}]];
+            var chips = maquinas.map(function (m) {
+                var et = String(m[1].etiqueta || "Sin revisar");
+                return chip(m[0] + ": " + et.charAt(0).toLowerCase() + et.slice(1), TONO_RB[m[1].estado] || "gris");
+            }).join(" ");
+            var notas = maquinas.filter(function (m) { return m[1].detalle || m[1].comando; }).map(function (m) {
+                return "<b>" + esc(m[0]) + ":</b> " + esc(m[1].detalle || "") + (m[1].comando ? " " + esc(m[1].como || "") +
+                    ' <code class="srv-cmd">' + esc(m[1].comando) + "</code>" : "");
+            });
+            filaReinicio = fila("Reinicio de la máquina", chips, notas.length ? notas.join("<br>") :
+                "Ninguna pide reinicio. La VPS se revisa cada hora" + (rb.vps && rb.vps.revisado_en ? " (última: " + esc(horaCentro(rb.vps.revisado_en)) + ")" : "") + ".",
+                "srv-fila--ancha srv-reinicio");
+        }
         caja.innerHTML = '<div class="srv-cabeza"><p class="srv-titulo">Servidores</p>' +
             '<button type="button" class="srv-btn" id="srv-copiar"' + (c.copiando || a.clave !== "vostro" ? " disabled" : "") + ">Copiar ahora a la VPS</button></div>" +
             '<dl class="srv-lista">' +
@@ -133,7 +156,7 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filasArbitro + filasTodo + filasRec +
+            filaReinicio + filasArbitro + filasTodo + filasRec +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
