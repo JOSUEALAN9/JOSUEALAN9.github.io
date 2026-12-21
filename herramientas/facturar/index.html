@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612201843">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612201843">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612201843">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612201925">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612201925">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612201925">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612201843"></script>
-<script src="/assets/js/barra.js?v=202612201843"></script>
+<script src="/assets/js/nucleo.js?v=202612201925"></script>
+<script src="/assets/js/barra.js?v=202612201925"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -753,7 +753,7 @@
             <label class="fa-interruptor"><input type="checkbox" id="co-guardar" checked> Guardar el correo en sus receptores</label>
         </div>
         <div id="co-historial" class="fa-nota"></div>
-        <p id="co-error" class="fa-error" hidden></p>
+        <p id="co-error" class="fa-error" role="alert" hidden></p>
     </div>
     <div class="fa-dialogo__pie">
         <button type="button" data-cerrar class="fa-btn fa-btn--suave">Cancelar</button>
@@ -772,7 +772,7 @@
             <label class="fa-campo fa-c6"><span>Mensaje <i>(si lo dejas vacío va uno de fábrica con el total y la vigencia)</i></span><textarea id="cc-mensaje" class="fa-texto" rows="5"></textarea></label>
         </div>
         <p class="fa-nota">Va con el PDF adjunto.</p>
-        <p id="cc-error" class="fa-error" hidden></p>
+        <p id="cc-error" class="fa-error" role="alert" hidden></p>
     </div>
     <div class="fa-dialogo__pie">
         <button type="button" data-cerrar class="fa-btn fa-btn--suave">Cancelar</button>
@@ -882,11 +882,11 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202612201843"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612201843"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202612201843"></script>
-<script src="/assets/js/comun/compartir.js?v=202612201843"></script>
-<script src="/assets/js/comun/buscar-empresas.js?v=202612201843"></script>
-<script src="/herramientas/facturar/facturar.js?v=202612201843"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612201925"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612201925"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612201925"></script>
+<script src="/assets/js/comun/compartir.js?v=202612201925"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612201925"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612201925"></script>
 </body>
 </html>

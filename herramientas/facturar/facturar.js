@@ -2804,11 +2804,16 @@
 
     async function abrirCorreo(id) {
         var x = F.emitidas.filter(function (e) { return e.id === id; })[0];
-        F.coId = id;
-        $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
-        $("co-error").hidden = true;
+        /* (revisión, 21-dic-2026; lección 90) Dos clics seguidos en dos facturas: si la respuesta de la primera llegaba al final,
+           la ventana quedaba con el correo, el asunto y el mensaje de una y mandaba la otra. Solo se pinta la del último clic, y
+           a cuál se le manda se decide con la respuesta que se pintó. */
+        var turno = F.coTurno = (F.coTurno || 0) + 1;
         try {
             var b = await json("/api/facturacion/comprobantes/" + id + "/correo");
+            if (turno !== F.coTurno || $("dlg-correo").open) return;
+            F.coId = id;
+            $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
+            $("co-error").hidden = true;
             $("co-para").value = b.para; $("co-cc").value = b.cc; $("co-asunto").value = b.asunto; $("co-cuerpo").value = b.cuerpo;
             $("co-pdf").checked = b.adjuntar_pdf; $("co-xml").checked = b.adjuntar_xml; $("co-enlace").checked = b.con_enlace; $("co-zip").checked = false;
             F.coFrase = fraseAdjuntos(b.adjuntar_pdf, b.adjuntar_xml, false, b.con_enlace);
@@ -2820,7 +2825,7 @@
             }).join("<br>") : "";
             $("dlg-correo").showModal();
             if (!b.para) $("co-para").focus();
-        } catch (e) { aviso(e.message, "error"); }
+        } catch (e) { if (turno === F.coTurno) aviso(e.message, "error"); }
     }
 
     async function mandarCorreo() {
@@ -3339,12 +3344,14 @@
         }
     }
     async function abrirCorreoCot(c) {
-        F.cotCorreo = c;
         var rec = (F.receptores || []).find(function (r) { return r.rfc === c.receptor_rfc; });
+        var turno = F.cotTurno = (F.cotTurno || 0) + 1;      // (revisión; lección 90) solo se pinta la del último clic
         /* 21-dic-2026 (el dueño): la cotización también sale con los nombres comerciales de su empresa («Lo manda») y el asunto
            lleva el nombre elegido; los dos los dice el servidor */
         try { var b = await json("/api/facturacion/cotizaciones/" + c.id + "/correo"); }
-        catch (e) { aviso(e.message, "error"); return; }
+        catch (e) { if (turno === F.cotTurno) aviso(e.message, "error"); return; }
+        if (turno !== F.cotTurno || $("dlg-cot-correo").open) return;
+        F.cotCorreo = c;                                     // a cuál se le manda: la de la respuesta que se pintó
         $("cc-folio").textContent = c.folio_txt;
         $("cc-para").value = c.correo || (rec && rec.correo) || "";
         llenarLoManda("cc-nombre", "cc-asunto", b);
