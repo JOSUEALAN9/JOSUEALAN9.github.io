@@ -1,0 +1,674 @@
+/*
+ * herramientas/ret-facturas/ret-facturas.js — «Retenciones en facturas» (21-dic-2026).
+ *
+ * El papel de trabajo de lo retenido en facturas: lo que la empresa retuvo en facturas recibidas (a enterar, por renglón de la
+ * declaración) y lo que le retuvieron sus clientes. Flujo de efectivo, con las reglas del papel de IVA. Empresa y periodo como el
+ * papel de IVA (la empresa activa o elegir otra con XML, con el buscador común; los mismos cuadros de periodo). UNA barra de
+ * pestañas: Declaración · Detalle · Debió retenerse · Bóveda · Alertas; lo de segundo nivel va en fichas (xml-chips).
+ * Las columnas vienen del servidor (las mismas del Excel). La bóveda (marcas y cierres) solo se ofrece si el servidor la deja
+ * escribir a esta persona (puede_escribir). Contrato: docs/prd/ret_facturas.md del backend.
+ */
+(function () {
+    "use strict";
+    var API = Fiscontable.API;
+    var esc = Fiscontable.escapar;
+    var $ = function (id) { return document.getElementById(id); };
+    var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    var POR_PAGINA = 50;
+    var PESTANAS = [["declaracion", "Declaración"], ["detalle", "Detalle"], ["revision", "Debió retenerse"], ["boveda", "Bóveda"], ["alertas", "Alertas"]];
+    var CORTOS = { ret_servicios: "ISR servicios / RESICO", ret_arrendamiento: "ISR arrendamiento", ret_iva: "IVA retenciones" };
+    var SUBS = [["meses", "Meses"], ["cambios", "Cambios después del cierre"], ["pendientes", "Pendientes de pago"], ["por_cancelar", "Por cancelar"],
+                ["marcas", "Marcas"], ["historial", "Historial"]];
+
+    var E = { empresa: null, periodoGeneral: null, empresas: [], rfc: null, P: null, datos: null, perfil: null, nCarga: 0,
+              tab: "declaracion", sub: "meses", pagina: 1, historial: null,
+              det: { lado: "recibidas", impuesto: "", tipo: "", texto: "", avisos: false, noCuentan: false },
+              rev: { solo: true }, ale: { grav: "" }, dlg: null };
+
+    async function api(ruta, opciones) {
+        var r = await fetch(API + ruta, Object.assign({ credentials: "include" }, opciones || {}));
+        if (!r.ok) { var e = new Error(await Fiscontable.leerError(r)); e.status = r.status; throw e; }
+        return r;
+    }
+    async function apiJSON(ruta, opciones) { return (await api(ruta, opciones)).json(); }
+    function avisar(t) { Fiscontable.aviso ? Fiscontable.aviso(t) : Fiscontable.avisar(t); }
+    function m(v) { return v == null || v === "" ? "" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function p0(v) { return v == null || v === "" ? "" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }); }
+    function dmy(iso) { return iso && iso.length >= 10 ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : (iso || ""); }
+    function nomMes(ym) { return ym ? MESES[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4) : ""; }
+    function may(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+    function plano(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+    function punto(g) { return g ? '<span class="rf-punto rf-punto--' + esc(g) + '"></span>' : ""; }
+    function puedeEscribir() { return !!(E.datos && E.datos.puede_escribir); }
+
+    /* ------------------------------------------------------------ arranque */
+    async function iniciar() {
+        if (!(await Fiscontable.exigirModulo("iva"))) return;
+        E.P = FCPeriodoMeses.crear({ contenedor: $("periodo-rf"), alCambiar: cargar, alAvisar: avisar, conBoton: true });
+        eventos();
+        E.perfil = await Fiscontable.perfil();
+        $("btn-ret").hidden = !(E.perfil && (E.perfil.modulos_permitidos || []).indexOf("descarga_xml") !== -1);
+        E.empresa = await Fiscontable.empresaActiva();
+        E.periodoGeneral = await Fiscontable.periodoActivo();
+        E.urlPeriodo = Fiscontable.periodoDeUrl();
+        var t = Fiscontable.url("vista");
+        if (PESTANAS.some(function (x) { return x[0] === t; })) E.tab = t;
+        try { E.empresas = await apiJSON("/api/ret-facturas/empresas"); } catch (e) { avisar(e.message); }
+        abrirEmpresa(E.empresa && E.empresa.rfc);
+        window.addEventListener("fiscontable:empresa", function (e) { E.empresa = e.detail; abrirEmpresa(e.detail && e.detail.rfc); });
+        window.addEventListener("fiscontable:periodo", function (e) {
+            E.periodoGeneral = e.detail;
+            if (!E.rfc || !e.detail) return;
+            E.P.poner({ anio: e.detail.slice(0, 4), meses: [e.detail.slice(5, 7)] });
+            cargar();
+        });
+    }
+
+    function nombreDe(rfc) {
+        if (E.empresa && E.empresa.rfc === rfc) return E.empresa.alias || rfc;
+        var c = E.empresas.find(function (x) { return x.rfc === rfc; });
+        return (c && c.nombre) || rfc;
+    }
+
+    function abrirEmpresa(rfc) {
+        E.rfc = rfc || null; E.datos = null; E.historial = null; E.pagina = 1;
+        cerrarMenus();
+        $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
+        $("empresa-titulo").textContent = E.rfc ? nombreDe(E.rfc) : "Elegir empresa";
+        var c = E.rfc && E.empresas.find(function (x) { return x.rfc === E.rfc; });
+        if (!c) {
+            $("contenido").hidden = true;
+            var caja = $("sin-empresa"); caja.hidden = false;
+            caja.innerHTML = E.rfc
+                ? '<p class="ctx-vacio__titulo">' + esc(nombreDe(E.rfc)) + ' todavía no tiene XML</p><p>Este papel sale de sus XML: cárgalos en Administración de XML o con la Descarga masiva.</p>'
+                : '<p class="ctx-vacio__titulo">¿De qué empresa?</p><p>Elige una empresa en la barra de arriba o aquí.</p>' +
+                  '<div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario" data-elegir>Elegir empresa</button></div>';
+            return;
+        }
+        $("sin-empresa").hidden = true;
+        $("contenido").hidden = false;
+        E.P.conteos(c.periodos || {});
+        var deUrl = E.urlPeriodo; E.urlPeriodo = null;
+        var actual = E.P.hayEleccion() ? E.P.estado() : null;
+        var mesAnterior = (function () { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
+        var gen = E.periodoGeneral || mesAnterior;
+        E.P.poner(deUrl || actual || { anio: gen.slice(0, 4), meses: [gen.slice(5, 7)] });
+        pintarVacio("Calculando…");
+        cargar();
+    }
+
+    function pintarMenu() {
+        var menu = $("menu-empresa");
+        menu.innerHTML = '<div class="xml-otra__grupo" data-grupo>Empresas con XML</div>' +
+            (E.empresas.length ? E.empresas.map(function (c) {
+                var n = Object.keys(c.periodos || {}).reduce(function (t, k) { return t + (c.periodos[k] || 0); }, 0);
+                return '<button type="button" data-rfc="' + esc(c.rfc) + '" data-buscar="' + esc((c.nombre || "") + " " + c.rfc) + '"' +
+                    (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" + esc(c.nombre || c.rfc) + " <span>" + esc(c.rfc) + " · " +
+                    n.toLocaleString("es-MX") + " XML</span></button>";
+            }).join("") : '<p class="xml-otra__nota">Todavía no hay XML cargados.</p>');
+        // El buscador común por nombre o RFC (regla del 4-dic): alto fijo mientras se busca, foco al abrir, Enter y flechas
+        if (window.FcBuscarEmpresas) FcBuscarEmpresas.poner(menu, { dentro: true, filas: "button[data-rfc]", alFiltrar: function (b) {
+            var g = menu.querySelector("[data-grupo]"); if (g) g.hidden = b.filtrando() && !b.visibles().length;
+        } });
+    }
+
+    /* ------------------------------------------------------------ datos */
+    function consulta() {
+        var r = E.P.rango(), meses = E.P.meses();
+        var q = new URLSearchParams({ rfc: E.rfc, desde: r.desde || "2000-01-01", hasta: r.hasta || new Date().toISOString().slice(0, 10) });
+        if (meses) q.set("meses", meses.join(","));
+        return q.toString();
+    }
+
+    async function cargar() {
+        if (!E.rfc) return;
+        var hay = E.P.hayEleccion();
+        $("elige-periodo").hidden = hay;
+        $("cuerpo").hidden = !hay;
+        if (!hay) { E.datos = null; return; }
+        var pedido = consulta(), rfc = E.rfc;
+        Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
+        var yo = ++E.nCarga;                                  // si cambias el periodo o la empresa mientras carga, gana el último
+        $("rf-franja").innerHTML = '<span class="rf-franja__texto">Calculando…</span>';
+        $("btn-excel").disabled = true;
+        try {
+            var datos = await apiJSON("/api/ret-facturas/papel?" + pedido);
+            // lección 90: se pinta solo si lo cargado sigue siendo lo elegido (empresa y periodo)
+            if (yo !== E.nCarga || E.rfc !== rfc || datos.rfc !== rfc || consulta() !== pedido) return;
+            E.datos = datos; E.pedido = pedido; E.pagina = 1; E.historial = null;
+        } catch (e) {
+            if (yo !== E.nCarga) return;
+            E.datos = null;
+            pintarVacio(e.message);
+            $("rf-franja").innerHTML = '<span class="rf-franja__texto rf-rojo">' + esc(e.message) + "</span>";
+            return;
+        }
+        $("btn-excel").disabled = false;
+        pintar();
+    }
+
+    /* ------------------------------------------------------------ pintar */
+    function pintarVacio(texto) {
+        // Lección 7: el aviso se ve en TODAS las vistas y no queda nada de la empresa anterior (mismas medidas)
+        $("rf-resumen").innerHTML = '<div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div>';
+        pintarPestanas();
+        $("rf-filtros").innerHTML = "";
+        $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(texto || "") + "</div>";
+        $("rf-pie").innerHTML = "";
+    }
+
+    function pintar() {
+        if (!E.datos) return;
+        pintarFranja();
+        pintarResumen();
+        pintarPestanas();
+        pintarPanel();
+    }
+
+    function pintarFranja() {
+        var p = E.datos, c = p.conteo_alertas;
+        var primera = p.alertas.find(function (a) { return a.gravedad === "rojo"; }) || p.alertas[0];
+        $("rf-franja").innerHTML = "<b>" + esc(may(p.periodo_texto)) + "</b>" +
+            '<span class="rf-cuenta">' + punto("rojo") + c.rojo + " rojas</span>" +
+            '<span class="rf-cuenta">' + punto("amarillo") + c.amarillo + " amarillas</span>" +
+            '<span class="rf-franja__texto">' + (primera ? esc(primera.texto) : "Sin alertas") + "</span>" +
+            (p.alertas.length ? '<button type="button" class="rf-accion" data-ir="alertas">Ver alertas</button>' : "");
+    }
+
+    function fila(dt, dd, clase) {
+        return "<dt" + (clase ? ' class="' + clase + '"' : "") + ">" + dt + "</dt><dd" + (clase ? ' class="' + clase + '"' : "") + ">" + dd + "</dd>";
+    }
+
+    function pintarResumen() {
+        var p = E.datos, r = p.resumen, rec = r.recibidas, emi = r.emitidas, b = p.boveda;
+        function linea(dt, dd, clase, titulo) {
+            return '<div class="rf-linea' + (clase ? " " + clase : "") + '"><span title="' + esc(titulo || "") + '">' + dt + "</span><span>" + dd + "</span></div>";
+        }
+        function cabeza(titulo, cifra, pie) {
+            return '<p class="iva-caja__titulo">' + titulo + '</p><p class="rf-cifra"><span class="rf-grande">' + cifra + "</span><small>" + pie + "</small></p>";
+        }
+        function caja(titulo, bloque) {
+            return '<div class="iva-caja rf-tarjeta">' + cabeza(titulo, p0(bloque.a_declarar), "a declarar (pesos)") +
+                (bloque.por_tipo.length ? bloque.por_tipo.map(function (t) {
+                    return linea(esc(t.corto || t.nombre), m(t.importe), t.revisar ? "rf-rojo" : "", t.nombre);
+                }).join("") : linea("Sin retenciones", "")) +
+                linea("Total retenido", m(bloque.total), "rf-linea--total") + "</div>";
+        }
+        var fuera = b.meses.filter(function (x) { return x.falta_enterar > 0 && p.periodos.indexOf(x.mes) < 0; });
+        var falta = fuera.reduce(function (s, x) { return s + x.falta_enterar; }, 0);
+        var cancelar = b.por_cancelar.filter(function (x) { return !x.cancelada; }).length;
+        var locales = r.locales.reduce(function (s, l) { return s + l.importe; }, 0);
+        $("rf-resumen").innerHTML =
+            caja("ISR retenido a enterar", rec.isr) + caja("IVA retenido a enterar", rec.iva) +
+            '<div class="iva-caja iva-caja--resultado rf-tarjeta">' + cabeza("Total ISR e IVA", '<span id="rf-total">' + p0(rec.a_declarar) + "</span>", "a declarar (pesos)") +
+            linea("ISR", p0(rec.isr.a_declarar)) + linea("IVA", p0(rec.iva.a_declarar)) +
+            (r.por_clasificar ? linea("Sin tipo: no se declara", m(r.por_clasificar), "rf-rojo") : "") +
+            '<p class="rf-sub">Te retuvieron tus clientes</p>' + linea("ISR", m(emi.isr.total)) + linea("IVA", m(emi.iva.total)) +
+            (locales ? linea("Locales (aparte)", m(locales)) : "") + "</div>" +
+            '<div class="iva-caja rf-tarjeta"><p class="iva-caja__titulo">Bóveda</p>' +
+            linea(punto(falta > 0 ? "rojo" : "ok") + "Meses por enterar", falta > 0 ? "$" + p0(falta) + " · " + fuera.length + (fuera.length === 1 ? " mes" : " meses") : "Nada",
+                  "", "Meses anteriores al periodo sin cerrar y vencidos, o cerrados con algo que falta enterar") +
+            linea(punto(b.pendientes_pago.length ? "amarillo" : "ok") + "PPD sin pagar", String(b.pendientes_pago.length), "", "Facturas PPD con retención todavía sin pagar (12 meses)") +
+            linea(punto(cancelar ? "rojo" : "ok") + "Por cancelar, vigentes", String(cancelar)) +
+            linea(punto("info") + "Vigila desde", esc(b.inicio ? nomMes(b.inicio) : "el periodo")) +
+            '<p style="margin-top:10px"><button type="button" class="rf-accion" data-ir="boveda">Abrir la bóveda</button></p>' +
+            (p.aviso_empresa ? '<p class="xml-tenue" style="margin-top:8px">' + esc(p.aviso_empresa) + "</p>" : "") + "</div>";
+    }
+
+    function pintarPestanas() {
+        var p = E.datos, rojas = p ? p.conteo_alertas.rojo : 0;
+        $("pestanas").innerHTML = PESTANAS.map(function (x) {
+            var on = E.tab === x[0];
+            var n = x[0] === "alertas" && p ? '<span class="xml-cuenta' + (rojas ? " rf-cuenta--rojo" : "") + '">' + (rojas || p.alertas.length) + "</span>" : "";
+            return '<button type="button" role="tab" class="pestana' + (on ? " pestana--activa" : "") + '" aria-selected="' + on + '" data-tab="' + x[0] + '">' + x[1] + n + "</button>";
+        }).join("");
+    }
+
+    function pintarPanel() {
+        cerrarMenus();
+        if (!E.datos) return;
+        var f = { declaracion: panelDeclaracion, detalle: panelDetalle, revision: panelRevision, boveda: panelBoveda, alertas: panelAlertas }[E.tab];
+        f();
+    }
+
+    /* ---------------- tablas ---------------- */
+    function celda(col, f) {
+        var v = f[col.clave];
+        if (col.tipo === "dinero") return '<td class="rf-num">' + m(v) + "</td>";
+        if (col.tipo === "numero") return '<td class="rf-num">' + (typeof v === "number" ? p0(v) : esc(v == null ? "" : v)) + "</td>";
+        if (col.tipo === "fecha") return "<td>" + esc(dmy(v)) + "</td>";
+        if (col.tipo === "uuid") return v ? '<td><span class="rf-uuid" title="' + esc(v) + '">' + esc(String(v).slice(0, 8)) + "</span></td>" : "<td></td>";
+        if (col.clave === "avisos" || col.clave === "alerta") return '<td class="rf-largo" title="' + esc(v) + '">' + punto(f.gravedad) + esc(v) + "</td>";
+        if (col.clave === "nombre" || col.clave === "motivo" || col.clave === "nota" || col.clave === "detalle") return '<td class="rf-largo" title="' + esc(v) + '">' + esc(v) + "</td>";
+        return "<td>" + esc(v == null ? "" : v) + "</td>";
+    }
+
+    function tabla(columnas, filas, op) {
+        op = op || {};
+        var conAcciones = !!op.acciones && puedeEscribir();
+        var pag = paginar(filas);
+        var cab = (conAcciones ? '<th aria-label="Acciones"></th>' : "") + columnas.map(function (c) {
+            return "<th" + (c.tipo === "dinero" || c.tipo === "numero" ? ' class="rf-num"' : "") + ">" + esc(c.titulo) + "</th>";
+        }).join("");
+        var cuerpo = pag.filas.map(function (f) {
+            return "<tr" + (f.cuenta === false ? ' class="rf-gris"' : "") + ">" +
+                (conAcciones ? '<td><button type="button" class="rf-accion" data-menu="' + esc(f.uuid_factura || f.uuid) + '" aria-label="Marcar esta factura">⋯</button></td>' : "") +
+                columnas.map(function (c) { return celda(c, f); }).join("") + "</tr>";
+        }).join("");
+        var pie = "";
+        if (op.totales && filas.length) {
+            pie = "<tfoot><tr>" + (conAcciones ? "<td></td>" : "") + columnas.map(function (c, i) {
+                if (i === 0) return "<td>Total (" + filas.length + ")</td>";
+                if (c.tipo !== "dinero") return "<td></td>";
+                var s = filas.reduce(function (a, f) { return a + (+f[c.clave] || 0); }, 0);
+                return '<td class="rf-num">' + m(Math.round(s * 100) / 100) + "</td>";
+            }).join("") + "</tr></tfoot>";
+        }
+        $("rf-panel").innerHTML = filas.length ? '<table class="rf-tabla"><thead><tr>' + cab + "</tr></thead><tbody>" + cuerpo + "</tbody>" + pie + "</table>"
+            : '<div class="rf-vacio">' + esc(op.vacio || "Nada en este periodo.") + "</div>";
+        pintarPie(filas.length, pag);
+    }
+
+    function paginar(filas) {
+        var paginas = Math.max(1, Math.ceil(filas.length / POR_PAGINA));
+        if (E.pagina > paginas) E.pagina = paginas;
+        var desde = (E.pagina - 1) * POR_PAGINA;
+        return { filas: filas.slice(desde, desde + POR_PAGINA), paginas: paginas, desde: desde };
+    }
+
+    function pintarPie(total, pag, texto) {
+        var hasta = pag ? Math.min(total, pag.desde + POR_PAGINA) : total;
+        $("rf-pie").innerHTML = "<span>" + (texto || (total ? (pag ? (pag.desde + 1) + "–" + hasta + " de " : "") + total.toLocaleString("es-MX") : "")) + "</span>" +
+            (pag && pag.paginas > 1 ? '<span class="rf-pie__paginas"><button type="button" class="rf-accion" data-pagina="-1"' + (E.pagina <= 1 ? " disabled" : "") +
+                ">‹ Anterior</button><span>" + E.pagina + " / " + pag.paginas + '</span><button type="button" class="rf-accion" data-pagina="1"' +
+                (E.pagina >= pag.paginas ? " disabled" : "") + ">Siguiente ›</button></span>" : "");
+    }
+
+    /* ---------------- Declaración ---------------- */
+    function etiquetaEstado(m_) {
+        var g = { cerrado: "ok", declarado_acuse: "ok", cerrado_dif: "rojo", acuse_dif: "rojo", vencido: "rojo", abierto: "info" }[m_.estado] || "";
+        return '<span class="rf-etiqueta' + (g ? " rf-etiqueta--" + g : "") + '">' + esc(m_.estado_texto) + "</span>";
+    }
+
+    function panelDeclaracion() {
+        var p = E.datos, hoyMes = p.hoy.slice(0, 7), escribe = puedeEscribir();
+        $("rf-filtros").innerHTML = "";
+        $("rf-panel").innerHTML = p.meses.map(function (x) {
+            var acciones = "";
+            if (escribe && x.cierre) {
+                acciones = (x.estado === "cerrado_dif" ? '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Complementaria">Registrar complementaria</button>' : "") +
+                    '<button type="button" class="rf-accion" data-reabrir="' + x.cierre.id + '" data-mes="' + x.mes + '">Reabrir</button>';
+            } else if (escribe && x.mes < hoyMes) {
+                acciones = '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Normal">Ya se declaró: cerrar el mes</button>';
+            }
+            var filas = x.declaracion.map(function (c) {
+                return '<tr class="rf-concepto"><td>' + esc(c.concepto) + '</td><td class="rf-num">' + m(c.importe) + '</td><td class="rf-num">' + p0(c.a_declarar) +
+                    "</td><td>" + (c.en_acuse == null ? "" : c.en_acuse ? "Sí" : (c.a_declarar ? '<span class="rf-rojo">No</span>' : "—")) + "</td></tr>" +
+                    c.renglones.map(function (rg) {
+                        return '<tr class="rf-renglon"><td>' + esc(rg.renglon) + '</td><td class="rf-num">' + m(rg.importe) + '</td><td class="rf-num">' + p0(rg.a_declarar) + "</td><td></td></tr>";
+                    }).join("");
+            }).join("");
+            var pc = x.por_clasificar.length ? '<p class="rf-aviso rf-aviso--rojo">' + punto("rojo") + "Sin tipo, no se puede declarar: " +
+                x.por_clasificar.map(function (y) { return esc(y.nombre) + " " + m(y.importe); }).join(" · ") +
+                ' <button type="button" class="rf-accion" data-ver-sin-tipo="1">Ver cuáles</button></p>' : "";
+            var comp = x.comparacion && x.comparacion.conceptos.length ? '<p class="rf-aviso rf-aviso--amarillo">' +
+                x.comparacion.conceptos.map(function (c) { return esc(c.concepto) + ": " + esc(c.texto); }).join("<br>") + "</p>" : "";
+            var cierre = x.cierre ? "<small>" + esc(x.cierre.tipo) + (x.cierre.num_operacion ? " · operación " + esc(x.cierre.num_operacion) : "") +
+                " · cerró " + esc(x.cierre.cerrado_por) + " el " + esc(dmy(x.cierre.cerrado_en)) + "</small>" :
+                (x.acuse ? "<small>Acuse guardado" + (x.acuse.operacion ? " · operación " + esc(x.acuse.operacion) : "") + "</small>" : "");
+            var lista = function (arr) { return arr.length ? "<dl>" + arr.map(function (l) { return "<dt>" + esc(l.nombre) + "</dt><dd>" + m(l.importe) + "</dd>"; }).join("") + "</dl>" : "<p>Nada</p>"; };
+            return '<section class="rf-mes"><div class="rf-mes__cabeza"><strong>' + esc(may(x.nombre)) + "</strong><small>vence " + esc(dmy(x.vence)) + "</small>" +
+                etiquetaEstado(x) + cierre + '<span class="rf-mes__acciones">' + acciones + "</span></div>" + pc + comp +
+                '<div style="overflow-x:auto"><table class="rf-tabla"><thead><tr><th>Concepto · renglón de la declaración</th><th class="rf-num">Importe</th>' +
+                '<th class="rf-num">A declarar (pesos)</th><th>En el acuse</th></tr></thead><tbody>' + filas + "</tbody><tfoot><tr><td>Total a declarar</td><td></td>" +
+                '<td class="rf-num">' + p0(x.total_a_declarar) + "</td><td></td></tr></tfoot></table></div>" +
+                '<div class="rf-extra"><div><p class="rf-sub">Locales (otra declaración)</p>' + lista(x.locales) + "</div>" +
+                '<div><p class="rf-sub">Te retuvieron tus clientes</p>' + lista(x.emitidas) + "</div>" +
+                '<div><p class="rf-sub">Cuadre con el papel de IVA</p><dl><dt>IVA retenido a enterar</dt><dd>' + m(x.cuadre_iva.recibidas_flujo) +
+                "</dd><dt>IVA retenido por tus clientes</dt><dd>" + m(x.cuadre_iva.emitidas_flujo) + "</dd></dl></div></div></section>";
+        }).join("") + '<p class="rf-nota">Cada renglón se redondea a pesos (art. 20 CFF) y el concepto es la suma de sus renglones. Los nombres de los renglones son ' +
+            "provisionales hasta copiarlos de la declaración. «Cuadre con el papel de IVA»: sin las marcas de la bóveda, es el mismo IVA retenido del papel de IVA. " +
+            "Del acuse guardado solo se sabe qué conceptos trae (no sus importes).</p>";
+        pintarPie(0, null, p.meses.length + (p.meses.length === 1 ? " mes" : " meses"));
+    }
+
+    /* ---------------- Detalle ---------------- */
+    function filasDetalle() {
+        var p = E.datos, d = E.det;
+        var filas = d.lado === "emitidas" ? p.emitidas : (d.noCuentan ? p.no_cuentan : p.detalle);
+        var q = plano(d.texto).trim();
+        return filas.filter(function (f) {
+            if (d.tipo === "_clasificar" && !f.por_clasificar) return false;
+            if (d.tipo && d.tipo !== "_clasificar" && f.tipos.indexOf(d.tipo) < 0) return false;
+            if (d.impuesto === "ISR" && !f.isr_retenido) return false;
+            if (d.impuesto === "IVA" && !f.iva_retenido) return false;
+            if (d.avisos && !f.avisos) return false;
+            if (q && plano([f.rfc, f.nombre, f.uuid, f.uuid_factura, f.serie_folio].join(" ")).indexOf(q) < 0) return false;
+            return true;
+        });
+    }
+
+    function panelDetalle() {
+        var p = E.datos, d = E.det;
+        var nombres = d.lado === "emitidas" ? p.tipos_emitidas : p.tipos;
+        var base = d.lado === "emitidas" ? p.emitidas : p.detalle.concat(p.no_cuentan);
+        var tipos = {};
+        base.forEach(function (f) { f.tipos.forEach(function (t) { tipos[t] = (tipos[t] || 0) + 1; }); });
+        var sinTipo = base.filter(function (f) { return f.por_clasificar; }).length;
+        $("rf-filtros").innerHTML = '<div class="xml-chips" role="group" aria-label="Lado">' +
+            [["recibidas", "Recibidas (a enterar)"], ["emitidas", "Emitidas (te retuvieron)"]].map(function (l) {
+                return '<button type="button" class="xml-chip' + (d.lado === l[0] ? " xml-chip--activo" : "") + '" aria-pressed="' + (d.lado === l[0]) + '" data-det-lado="' + l[0] + '">' + l[1] + "</button>";
+            }).join("") + "</div>" +
+            '<select data-det="impuesto" aria-label="Impuesto"><option value="">ISR e IVA</option><option value="ISR"' + (d.impuesto === "ISR" ? " selected" : "") +
+            '>Solo ISR</option><option value="IVA"' + (d.impuesto === "IVA" ? " selected" : "") + ">Solo IVA</option></select>" +
+            '<select data-det="tipo" aria-label="Tipo"><option value="">Todos los tipos</option>' +
+            (sinTipo && d.lado === "recibidas" ? '<option value="_clasificar"' + (d.tipo === "_clasificar" ? " selected" : "") + ">Sin tipo (" + sinTipo + ")</option>" : "") +
+            Object.keys(nombres).filter(function (t) { return tipos[t]; }).map(function (t) {
+                return '<option value="' + esc(t) + '"' + (d.tipo === t ? " selected" : "") + ">" + esc(nombres[t]) + " (" + tipos[t] + ")</option>";
+            }).join("") + "</select>" +
+            '<input type="search" data-det="texto" placeholder="RFC, nombre, UUID o folio" aria-label="Buscar" value="' + esc(d.texto) + '">' +
+            '<label><input type="checkbox" data-det="avisos"' + (d.avisos ? " checked" : "") + "> Solo con avisos</label>" +
+            (d.lado === "recibidas" ? '<label><input type="checkbox" data-det="noCuentan"' + (d.noCuentan ? " checked" : "") + "> Las que no cuentan</label>" : "");
+        var cols = d.lado === "emitidas" ? p.columnas[d.impuesto === "ISR" ? "emitidas_isr" : d.impuesto === "IVA" ? "emitidas_iva" : "emitidas"]
+            : p.columnas[d.impuesto === "ISR" ? "detalle_isr" : d.impuesto === "IVA" ? "detalle_iva" : "detalle"];
+        tabla(cols, filasDetalle(), { acciones: d.lado === "recibidas", totales: true, vacio: "Nada con estos filtros." });
+    }
+
+    /* ---------------- Debió retenerse ---------------- */
+    function panelRevision() {
+        var p = E.datos, r = E.rev;
+        if (p.aviso_empresa) {
+            $("rf-filtros").innerHTML = "";
+            $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(p.aviso_empresa) + "</div>";
+            pintarPie(0, null, "");
+            return;
+        }
+        var con = p.revision.filter(function (f) { return f.gravedad; }).length;
+        $("rf-filtros").innerHTML = '<label><input type="checkbox" data-rev="solo"' + (r.solo ? " checked" : "") + "> Solo con alertas (" + con + " de " + p.revision.length + ")</label>" +
+            '<span class="xml-tenue">Compara lo retenido en cada factura recibida contra lo que debió retenerse, concepto por concepto (sin lo «no objeto»).</span>';
+        tabla(p.columnas.revision, p.revision.filter(function (f) { return !r.solo || f.gravedad; }), { acciones: true, vacio: "Ninguna factura con alertas en este periodo." });
+    }
+
+    /* ---------------- Bóveda ---------------- */
+    function panelBoveda() {
+        var p = E.datos, b = p.boveda, escribe = puedeEscribir();
+        var n = { meses: b.meses.length, cambios: b.cambios.length, pendientes: b.pendientes_pago.length, por_cancelar: b.por_cancelar.length, marcas: b.marcas.length };
+        var opcionesInicio = (function () {
+            var hoy = p.hoy.slice(0, 7), sal = [], y = +hoy.slice(0, 4), mm = +hoy.slice(5, 7);
+            for (var i = 0; i < 24; i++) { var k = y + "-" + String(mm).padStart(2, "0"); sal.push(k); mm--; if (!mm) { mm = 12; y--; } }
+            return '<option value="">Solo el periodo</option>' + sal.map(function (k) { return '<option value="' + k + '"' + (b.inicio === k ? " selected" : "") + ">" + may(nomMes(k)) + "</option>"; }).join("");
+        })();
+        $("rf-filtros").innerHTML = '<div class="xml-chips" role="group" aria-label="Qué ver de la bóveda">' + SUBS.map(function (s) {
+            var on = E.sub === s[0];
+            return '<button type="button" class="xml-chip' + (on ? " xml-chip--activo" : "") + '" aria-pressed="' + on + '" data-sub="' + s[0] + '">' + s[1] +
+                (n[s[0]] != null ? "<span>" + n[s[0]] + "</span>" : "") + "</button>";
+        }).join("") + "</div>" +
+            (E.sub === "meses" ? '<label>Vigilar desde <select id="rf-inicio"' + (escribe ? "" : " disabled") + ">" + opcionesInicio + "</select></label>" : "");
+        if (E.sub === "meses") {
+            var cols = [{ clave: "nombre_cap", titulo: "Mes", tipo: "texto" }, { clave: "estado_texto", titulo: "Estado", tipo: "texto" }, { clave: "vence", titulo: "Vence", tipo: "fecha" }]
+                .concat(p.declaracion_conceptos.map(function (c) { return { clave: "c_" + c.clave, titulo: CORTOS[c.clave] || c.concepto, tipo: "numero" }; }))
+                .concat([{ clave: "total_a_declarar", titulo: "Total", tipo: "numero" }, { clave: "falta_enterar", titulo: "Falta enterar", tipo: "numero" },
+                         { clave: "cierre_txt", titulo: "Cierre o acuse", tipo: "texto" }]);
+            var filas = b.meses.slice().reverse().map(function (x) {
+                var f = Object.assign({}, x, { nombre_cap: may(x.nombre), cierre_txt: x.cierre ? x.cierre.tipo + (x.cierre.num_operacion ? " · op. " + x.cierre.num_operacion : "") + " · " + x.cierre.cerrado_por
+                    : x.acuse ? "Acuse" + (x.acuse.operacion ? " · op. " + x.acuse.operacion : "") : "" });
+                p.declaracion_conceptos.forEach(function (c) { f["c_" + c.clave] = x.a_declarar[c.clave]; });
+                f.gravedad = { vencido: "rojo", cerrado_dif: "rojo", acuse_dif: "rojo" }[x.estado] || null;
+                return f;
+            });
+            tabla(cols, filas, { vacio: "Sin meses." });
+            return;
+        }
+        if (E.sub === "cambios") return tabla(p.columnas.cambios, b.cambios, { vacio: "Ningún mes cerrado cambió después de su cierre." });
+        if (E.sub === "pendientes") return tabla(p.columnas.pendientes, b.pendientes_pago, { acciones: true, totales: true, vacio: "Ninguna factura PPD con retención pendiente de pago (12 meses hacia atrás)." });
+        if (E.sub === "por_cancelar") return tabla(p.columnas.por_cancelar, b.por_cancelar, { acciones: true, vacio: "Ninguna factura marcada «se va a cancelar»." });
+        if (E.sub === "marcas") return tabla(p.columnas.marcas, b.marcas, { acciones: true, vacio: "Sin marcas." });
+        if (E.sub === "historial") {
+            if (!E.historial) {
+                $("rf-panel").innerHTML = '<div class="rf-vacio">Cargando…</div>';
+                var rfc = E.rfc;
+                apiJSON("/api/ret-facturas/historial?rfc=" + encodeURIComponent(rfc)).then(function (h) {
+                    if (E.rfc !== rfc || E.tab !== "boveda" || E.sub !== "historial") return;
+                    E.historial = h.eventos; panelBoveda();
+                }).catch(function (e) { if (E.rfc === rfc) $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(e.message) + "</div>"; });
+                return;
+            }
+            return tabla([{ clave: "cuando_txt", titulo: "Cuándo", tipo: "texto" }, { clave: "quien", titulo: "Quién", tipo: "texto" }, { clave: "que", titulo: "Qué", tipo: "texto" },
+                          { clave: "uuid", titulo: "UUID", tipo: "uuid" }, { clave: "nota", titulo: "Nota", tipo: "texto" }],
+                E.historial.map(function (e) { return Object.assign({}, e, { cuando_txt: dmy(e.cuando) + " " + String(e.cuando || "").slice(11, 16) }); }), { vacio: "Nadie ha marcado ni cerrado nada todavía." });
+        }
+    }
+
+    /* ---------------- Alertas ---------------- */
+    function panelAlertas() {
+        var p = E.datos, g = E.ale.grav;
+        $("rf-filtros").innerHTML = '<div class="xml-chips" role="group" aria-label="Gravedad">' + [["", "Todas"], ["rojo", "Rojas"], ["amarillo", "Amarillas"], ["info", "Informativas"]].map(function (x) {
+            var n = x[0] ? p.conteo_alertas[x[0]] : p.alertas.length;
+            return '<button type="button" class="xml-chip' + (g === x[0] ? " xml-chip--activo" : "") + '" aria-pressed="' + (g === x[0]) + '" data-grav="' + x[0] + '">' + x[1] + "<span>" + n + "</span></button>";
+        }).join("") + "</div>";
+        var lista = p.alertas.filter(function (a) { return !g || a.gravedad === g; });
+        var pag = paginar(lista);
+        $("rf-panel").innerHTML = lista.length ? '<ul class="rf-alertas">' + pag.filas.map(function (a) {
+            return "<li>" + punto(a.gravedad) + '<span style="flex:1;min-width:0">' + esc(a.texto) + "</span>" + (a.mes ? "<small>" + esc(nomMes(a.mes)) + "</small>" : "") + "</li>";
+        }).join("") + "</ul>" : '<div class="rf-vacio">Sin alertas.</div>';
+        pintarPie(lista.length, pag);
+    }
+
+    /* ------------------------------------------------------------ bóveda: marcas y cierres */
+    function cerrarMenus() {
+        var x = document.querySelector(".rf-menu");
+        if (x) x.remove();
+    }
+
+    function marcasDe(uuid) { return (E.datos.boveda.marcas || []).filter(function (x) { return x.uuid.toUpperCase() === String(uuid).toUpperCase(); }); }
+
+    function abrirMenu(boton) {
+        cerrarMenus();
+        var uuid = boton.dataset.menu, ms = marcasDe(uuid);
+        var f = (E.datos.detalle.concat(E.datos.no_cuentan)).find(function (x) { return x.uuid_factura === uuid; });
+        var tiene = function (t) { return ms.some(function (x) { return x.tipo === t; }); };
+        var ops = [];
+        if (!tiene("enterada")) ops.push(["enterada", "Ya se enteró en un mes…"]);
+        if (!tiene("cancelar")) ops.push(["cancelar", "Se va a cancelar"]);
+        if (!tiene("no_aplica")) ops.push(["no_aplica", "No aplica (ya la revisé)"]);
+        if (f && f.por_clasificar || tiene("clasificacion")) ops.push(["clasificacion", "Clasificar el tipo…"]);
+        ms.forEach(function (x) { ops.push(["quitar:" + x.id, "Quitar «" + x.tipo_texto + "»"]); });
+        var menu = document.createElement("div");
+        menu.className = "rf-menu"; menu.setAttribute("role", "menu");
+        menu.innerHTML = ops.map(function (o) { return '<button type="button" role="menuitem" data-op="' + esc(o[0]) + '" data-uuid="' + esc(uuid) + '">' + esc(o[1]) + "</button>"; }).join("");
+        document.body.appendChild(menu);
+        var r = boton.getBoundingClientRect();
+        menu.style.top = (window.scrollY + r.bottom + 4) + "px";
+        if (window.innerWidth > 640) menu.style.left = Math.max(12, window.scrollX + r.left) + "px";
+        var primero = menu.querySelector("button"); if (primero) primero.focus();
+    }
+
+    function abrirDialogo(cfg) {
+        var d = $("dlg-rf");
+        E.dlg = cfg;
+        $("rf-dlg-titulo").textContent = cfg.titulo;
+        $("rf-dlg-sub").textContent = cfg.sub || "";
+        $("rf-dlg-cuerpo").innerHTML = cfg.cuerpo;
+        $("rf-dlg-error").textContent = "";
+        $("rf-dlg-ok").textContent = cfg.boton || "Guardar";
+        $("rf-dlg-ok").disabled = false;
+        if (!d.open) d.showModal();
+        var x = d.querySelector(".fc-modal__cuerpo select, .fc-modal__cuerpo input"); if (x) x.focus();
+    }
+
+    function opcionesMes(sel) {
+        var hoy = E.datos.hoy.slice(0, 7), y = +hoy.slice(0, 4), mm = +hoy.slice(5, 7), sal = "";
+        for (var i = 0; i < 24; i++) { var k = y + "-" + String(mm).padStart(2, "0"); sal += '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + may(nomMes(k)) + "</option>"; mm--; if (!mm) { mm = 12; y--; } }
+        return sal;
+    }
+
+    function dialogoMarca(op, uuid) {
+        var rfc = E.rfc, corto = String(uuid).slice(0, 8);
+        if (op.indexOf("quitar:") === 0) {
+            return enviar("DELETE", "/api/ret-facturas/marcas/" + encodeURIComponent(op.slice(7)) + "?rfc=" + encodeURIComponent(rfc), null, "Marca quitada.");
+        }
+        var nota = '<label>Nota (opcional)<textarea id="rf-nota" maxlength="300"></textarea></label>';
+        if (op === "enterada") {
+            abrirDialogo({ titulo: "Ya se enteró", sub: "Factura " + corto + ". Lo que falte de ella cuenta en ese mes y sus pagos después ya no.",
+                cuerpo: '<label>Mes en que se enteró<select id="rf-periodo">' + opcionesMes(E.datos.periodos[E.datos.periodos.length - 1]) + "</select></label>" + nota,
+                enviar: function () { return { metodo: "POST", ruta: "/api/ret-facturas/marcas", cuerpo: { rfc: rfc, uuid: uuid, tipo: "enterada", periodo: $("rf-periodo").value, nota: $("rf-nota").value } }; } });
+        } else if (op === "cancelar") {
+            abrirDialogo({ titulo: "Se va a cancelar", sub: "Factura " + corto + ". Deja de contar y sale en rojo hasta que el SAT la tenga cancelada.", cuerpo: nota,
+                enviar: function () { return { metodo: "POST", ruta: "/api/ret-facturas/marcas", cuerpo: { rfc: rfc, uuid: uuid, tipo: "cancelar", nota: $("rf-nota").value } }; } });
+        } else if (op === "no_aplica") {
+            abrirDialogo({ titulo: "No aplica", sub: "Factura " + corto + ". Calla sus alertas de «Debió retenerse».", cuerpo: nota,
+                enviar: function () { return { metodo: "POST", ruta: "/api/ret-facturas/marcas", cuerpo: { rfc: rfc, uuid: uuid, tipo: "no_aplica", nota: $("rf-nota").value } }; } });
+        } else if (op === "clasificacion") {
+            var el = E.datos.tipos_elegibles, t = E.datos.tipos;
+            var sel = function (imp) { return '<select id="rf-' + imp + '"><option value="">Sin cambiar</option>' + el[imp].map(function (k) { return '<option value="' + k + '">' + esc(t[k]) + "</option>"; }).join("") + "</select>"; };
+            abrirDialogo({ titulo: "Clasificar el tipo", sub: "Factura " + corto + ". A qué renglón de la declaración va su retención.",
+                cuerpo: "<label>ISR" + sel("ISR") + "</label><label>IVA" + sel("IVA") + "</label>" + nota,
+                enviar: function () {
+                    var v = {}; if ($("rf-ISR").value) v.ISR = $("rf-ISR").value; if ($("rf-IVA").value) v.IVA = $("rf-IVA").value;
+                    return { metodo: "POST", ruta: "/api/ret-facturas/marcas", cuerpo: { rfc: rfc, uuid: uuid, tipo: "clasificacion", valor: v, nota: $("rf-nota").value } };
+                } });
+        }
+    }
+
+    function dialogoCierre(mes, tipo) {
+        var rfc = E.rfc;
+        abrirDialogo({ titulo: tipo === "Complementaria" ? "Registrar complementaria" : "Cerrar el mes", sub: may(nomMes(mes)) + ". Guarda lo que cuenta hoy: si después llega o se cancela algo, la bóveda avisa. No presenta nada.",
+            boton: tipo === "Complementaria" ? "Registrar" : "Cerrar el mes",
+            cuerpo: '<label>Número de operación del acuse<input id="rf-op" maxlength="40" inputmode="numeric" autocomplete="off"></label>' +
+                '<label>Fecha de presentación<input id="rf-fecha" type="date"></label><label>Nota (opcional)<textarea id="rf-nota" maxlength="300"></textarea></label>',
+            enviar: function () {
+                return { metodo: "POST", ruta: "/api/ret-facturas/cierres", cuerpo: { rfc: rfc, mes: mes, tipo: tipo, reemplazar: tipo === "Complementaria",
+                    num_operacion: $("rf-op").value, fecha_presentacion: $("rf-fecha").value || null, nota: $("rf-nota").value } };
+            } });
+    }
+
+    async function enviar(metodo, ruta, cuerpo, listo) {
+        var rfc = E.rfc;
+        try {
+            await api(ruta, { method: metodo, headers: cuerpo ? { "Content-Type": "application/json" } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+        } catch (e) {
+            if (e.status === 409 && rfc === E.rfc) cargar();     // lo que se ve ya no era lo de ahora: se vuelve a pedir
+            throw e;
+        }
+        if (rfc === E.rfc) { avisar(listo || "Listo."); cargar(); }
+    }
+
+    async function aceptarDialogo() {
+        var cfg = E.dlg, b = $("rf-dlg-ok");
+        if (!cfg || b.disabled) return;
+        var x = cfg.enviar();
+        if (x.cuerpo && x.cuerpo.tipo === "clasificacion" && !Object.keys(x.cuerpo.valor).length) { $("rf-dlg-error").textContent = "Elige el tipo de ISR o de IVA."; return; }
+        b.disabled = true; $("rf-dlg-error").textContent = "";
+        try {
+            await enviar(x.metodo, x.ruta, x.cuerpo, "Guardado.");
+            $("dlg-rf").close(); E.dlg = null;
+        } catch (e) { $("rf-dlg-error").textContent = e.message; }
+        b.disabled = false;
+    }
+
+    /* ------------------------------------------------------------ acciones */
+    async function exportar() {
+        var b = $("btn-excel"), t = b.innerHTML;
+        if (!E.datos || b.disabled) return;
+        b.disabled = true; b.innerHTML = "<b>⏳</b>Generando…";
+        try {
+            var resp = await api("/api/ret-facturas/excel?" + E.pedido);
+            var mt = /filename="?([^";]+)"?/.exec(resp.headers.get("Content-Disposition") || "");
+            Fiscontable.guardarArchivo(await resp.blob(), mt ? mt[1] : E.rfc + "_Retenciones-Facturas.xlsx");
+        } catch (e) { avisar(e.message); }
+        b.disabled = !E.datos; b.innerHTML = t;
+    }
+
+    function irA(tab) {
+        E.tab = tab; E.pagina = 1;
+        Fiscontable.url({ vista: tab });
+        pintarPestanas(); pintarPanel();
+    }
+
+    function eventos() {
+        // abrir primero y luego pintar: el buscador común pone el foco y fija el alto con el menú ya abierto
+        $("btn-empresa").addEventListener("click", function (e) { e.stopPropagation(); var mn = $("menu-empresa"); if (mn.hidden) { mn.hidden = false; pintarMenu(); } else mn.hidden = true; });
+        $("menu-empresa").addEventListener("click", async function (e) {
+            e.stopPropagation();
+            var b = e.target.closest("[data-rfc]"); if (!b) return;
+            $("menu-empresa").hidden = true;
+            var c = E.empresas.find(function (x) { return x.rfc === b.dataset.rfc; });
+            if (c && c.registrado && (!E.empresa || E.empresa.rfc !== c.rfc)) await Fiscontable.elegirEmpresa(c.rfc);
+            else abrirEmpresa(b.dataset.rfc);
+        });
+        document.addEventListener("click", function (e) {
+            $("menu-empresa").hidden = true;
+            if (!e.target.closest(".rf-menu") && !e.target.closest("[data-menu]")) cerrarMenus();
+        });
+        document.addEventListener("keydown", function (e) {
+            if (e.key !== "Escape") return;
+            if (document.querySelector(".rf-menu")) { cerrarMenus(); return; }
+            if (!$("menu-empresa").hidden) $("menu-empresa").hidden = true;
+        });
+        $("sin-empresa").addEventListener("click", function (e) {
+            if (e.target.closest("[data-elegir]")) { e.stopPropagation(); $("menu-empresa").hidden = false; pintarMenu(); }
+        });
+        $("pestanas").addEventListener("click", function (e) { var b = e.target.closest("[data-tab]"); if (b && E.datos) irA(b.dataset.tab); });
+        document.querySelector(".rf-pagina").addEventListener("click", function (e) {
+            var b = e.target.closest("[data-ir]"); if (b && E.datos) { irA(b.dataset.ir); return; }
+            if (!E.datos) return;
+            if ((b = e.target.closest("[data-pagina]"))) { E.pagina += +b.dataset.pagina; pintarPanel(); $("rf-panel").scrollTop = 0; return; }
+            if ((b = e.target.closest("[data-det-lado]"))) { E.det.lado = b.dataset.detLado; E.det.tipo = ""; E.pagina = 1; pintarPanel(); return; }
+            if ((b = e.target.closest("[data-sub]"))) { E.sub = b.dataset.sub; E.pagina = 1; pintarPanel(); return; }
+            if ((b = e.target.closest("[data-grav]"))) { E.ale.grav = b.dataset.grav; E.pagina = 1; pintarPanel(); return; }
+            if ((b = e.target.closest("[data-ver-sin-tipo]"))) { E.det = Object.assign(E.det, { lado: "recibidas", tipo: "_clasificar", impuesto: "", noCuentan: false }); irA("detalle"); return; }
+            if ((b = e.target.closest("[data-menu]"))) { e.stopPropagation(); abrirMenu(b); return; }
+            if ((b = e.target.closest("[data-cerrar]"))) { if (puedeEscribir()) dialogoCierre(b.dataset.cerrar, b.dataset.tipo); return; }
+            if ((b = e.target.closest("[data-reabrir]"))) {
+                if (!puedeEscribir()) return;
+                var mes = b.dataset.mes, id = b.dataset.reabrir;
+                Promise.resolve(Fiscontable.preguntar ? Fiscontable.preguntar("¿Reabrir " + nomMes(mes) + "? El cierre queda en el historial.") : window.confirm("¿Reabrir " + nomMes(mes) + "?")).then(function (si) {
+                    if (si) enviar("DELETE", "/api/ret-facturas/cierres/" + encodeURIComponent(id) + "?rfc=" + encodeURIComponent(E.rfc), null, "Mes reabierto.").catch(function (er) { avisar(er.message); });
+                });
+            }
+        });
+        document.addEventListener("click", function (e) {
+            var b = e.target.closest(".rf-menu [data-op]"); if (!b) return;
+            var op = b.dataset.op, uuid = b.dataset.uuid;
+            cerrarMenus();
+            var r = dialogoMarca(op, uuid);
+            if (r && r.catch) r.catch(function (er) { avisar(er.message); });
+        });
+        $("rf-filtros").addEventListener("change", function (e) {
+            var x = e.target;
+            if (x.dataset.det) { E.det[x.dataset.det] = x.type === "checkbox" ? x.checked : x.value; E.pagina = 1; pintarPanel(); return; }
+            if (x.dataset.rev) { E.rev.solo = x.checked; E.pagina = 1; pintarPanel(); return; }
+            if (x.id === "rf-inicio" && puedeEscribir()) {
+                x.disabled = true;
+                enviar("PUT", "/api/ret-facturas/config", { rfc: E.rfc, inicio: x.value || null }, "Guardado: la bóveda vigila desde " + (x.value ? nomMes(x.value) : "el periodo") + ".")
+                    .catch(function (er) { avisar(er.message); x.disabled = false; });
+            }
+        });
+        var tBusca = null;
+        $("rf-filtros").addEventListener("input", function (e) {
+            if (e.target.dataset.det !== "texto") return;
+            var v = e.target.value;
+            clearTimeout(tBusca);
+            tBusca = setTimeout(function () {
+                E.det.texto = v; E.pagina = 1;
+                var pos = e.target.selectionStart;
+                pintarPanel();
+                var nuevo = document.querySelector('[data-det="texto"]'); if (nuevo) { nuevo.focus(); try { nuevo.setSelectionRange(pos, pos); } catch (er) { /* nada */ } }
+            }, 250);
+        });
+        $("btn-excel").addEventListener("click", exportar);
+        $("btn-iva").addEventListener("click", function (e) {
+            e.preventDefault();
+            var q = new URLSearchParams();
+            if (E.P && E.P.hayEleccion()) {
+                var o = Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas());
+                Object.keys(o).forEach(function (k) { if (o[k]) q.set(k, o[k]); });
+            }
+            location.href = "/herramientas/iva/" + (q.toString() ? "?" + q.toString() : "");
+        });
+        $("dlg-rf").addEventListener("click", function (e) { if (e.target.closest("[data-rf-cerrar]")) { $("dlg-rf").close(); E.dlg = null; } });
+        $("rf-dlg-ok").addEventListener("click", aceptarDialogo);
+    }
+
+    document.addEventListener("DOMContentLoaded", iniciar);
+})();
