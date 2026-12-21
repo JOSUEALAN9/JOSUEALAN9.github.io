@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retenciones en facturas · Fiscontable</title>
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612210039">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612210039">
+    <link rel="stylesheet" href="/herramientas/iva/iva.css?v=202612210039">
+    <link rel="stylesheet" href="/herramientas/ret-facturas/ret-facturas.css?v=202612210039">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612210039">
+</head>
+<body class="bg-slate-50">
+<div id="app-header" data-modulo="ret_facturas" data-titulo="Retenciones en facturas" data-migas="Herramientas|/herramientas/"></div>
+<script src="/assets/js/nucleo.js?v=202612210039"></script>
+<script src="/assets/js/barra.js?v=202612210039"></script>
+
+<!-- 21-dic-2026: «Retenciones en facturas» (el papel de trabajo de lo retenido en facturas recibidas y emitidas). No es «CFDI de
+     Retenciones» (los CFDI de retenciones de la descarga masiva). Contrato: docs/prd/ret_facturas.md del backend. -->
+<main class="xml-pagina rf-pagina">
+    <div class="xml-cabeza fc-cabeza">
+        <h1>Retenciones en facturas</h1>
+        <div class="ctx">
+            <div class="xml-menu">
+                <button type="button" id="btn-empresa" class="ctx-campo" aria-haspopup="menu">
+                    <span class="ctx-campo__texto"><small id="empresa-etiqueta">Empresa</small><strong id="empresa-titulo">Elegir empresa</strong></span>
+                    <span class="ctx-campo__flecha" aria-hidden="true">▾</span>
+                </button>
+                <div id="menu-empresa" class="xml-menu__lista xml-menu__lista--otra" hidden></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sin-empresa" class="ctx-vacio" hidden></div>
+
+    <div id="contenido" class="mod-layout" hidden>
+        <aside class="mod-acciones" aria-label="Acciones">
+            <p class="mod-acciones__grupo">Excel</p>
+            <button type="button" id="btn-excel" class="mod-accion" title="El papel completo: resumen, declaración, detalle de ISR e IVA, emitidas, lo que debió retenerse, bóveda y alertas"><b>▤</b>Descargar Excel</button>
+            <p class="mod-acciones__grupo">Con este periodo</p>
+            <a id="btn-iva" class="mod-accion" href="/herramientas/iva/" title="El IVA retenido de aquí (sin marcas de la bóveda) es el mismo que «Retuviste (a enterar)» del papel de IVA"><b>⇢</b>Papel de trabajo IVA</a>
+            <a id="btn-ret" class="mod-accion" href="/herramientas/retenciones/" title="Las constancias que llegan como CFDI de Retenciones (bancos, plataformas, dividendos): otro módulo" hidden><b>⇢</b>CFDI de Retenciones</a>
+            <p class="mod-acciones__nota">Solo lee y calcula. Las marcas y los cierres de la bóveda son notas internas: no presentan, no pagan ni mandan nada al SAT.</p>
+        </aside>
+        <div class="mod-layout__principal">
+            <div id="periodo-rf"></div>
+            <div id="elige-periodo" class="ctx-vacio" hidden><p class="ctx-vacio__titulo">Elige un año y al menos un mes, o un rango de fechas.</p></div>
+
+            <div id="cuerpo">
+                <div id="rf-franja" class="rf-franja" role="status" aria-live="polite"></div>
+                <div id="rf-resumen" class="rf-resumen" aria-label="Resumen"></div>
+                <div class="ctx-segmento xml-seg rf-pestanas" role="tablist" id="pestanas" aria-label="Qué ver"></div>
+                <div id="rf-filtros" class="rf-filtros"></div>
+                <div id="rf-panel" class="rf-caja" role="tabpanel"></div>
+                <div id="rf-pie" class="rf-pie"></div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Una sola ventana para marcar, clasificar y cerrar (ancho chico y alto fijo: no cambia de tamaño; el error tiene su renglón) -->
+<dialog id="dlg-rf" class="fc-modal fc-modal--chica rf-dlg" aria-labelledby="rf-dlg-titulo">
+    <div class="fc-modal__cabeza">
+        <div><h2 id="rf-dlg-titulo"></h2><p id="rf-dlg-sub"></p></div>
+        <button type="button" class="fc-modal__cerrar" data-rf-cerrar aria-label="Cerrar">✕</button>
+    </div>
+    <div class="fc-modal__cuerpo" id="rf-dlg-cuerpo"></div>
+    <p id="rf-dlg-error" class="rf-dlg__error" role="alert"></p>
+    <div class="fc-modal__pie">
+        <button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-rf-cerrar>Cancelar</button>
+        <button type="button" class="ui-btn ui-btn--primario ui-btn--32" id="rf-dlg-ok">Guardar</button>
+    </div>
+</dialog>
+
+<script src="/assets/js/comun/periodo-meses.js?v=202612210039"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612210039"></script>
+<script src="/herramientas/ret-facturas/ret-facturas.js?v=202612210039"></script>
+</body>
+</html>

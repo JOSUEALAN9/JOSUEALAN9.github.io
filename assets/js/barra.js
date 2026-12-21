@@ -74,6 +74,8 @@
         recibos_nomina: { nombre: "Recibos de nómina",    permiso: "validador" },
         envios:        { nombre: "Envíos por correo",     permiso: "envios" },
         iva:           { nombre: "Papel de trabajo de IVA", permiso: "iva" },
+        // 21-dic-2026: lo retenido en facturas recibidas (a enterar) y emitidas; los mismos permisos que el papel de IVA
+        ret_facturas:  { nombre: "Retenciones en facturas", permiso: "iva" },
         visores:       { nombre: "Visores del SAT",       permiso: "iva" },
         tipo_cambio:   { nombre: "Tipo de cambio",        permiso: null },          // 23-nov-2026 (decisión F): para todas las cuentas
         cierre:        { nombre: "Cierre del mes",        permiso: null },
@@ -161,6 +163,11 @@
               "Abre «Ver el detalle CFDI por CFDI» y revisa los avisos (PPD sin pago, proveedores en listas).",
               "Descargar ▾: Excel del papel de trabajo, CFDI por CFDI.",
               "Ver en formato SAT lo acomoda como la declaración de IVA. Escribe tu saldo a favor de meses anteriores si tienes."],
+        ret_facturas: ["Elige empresa y periodo arriba.",
+                       "Declaración: lo que retuviste en facturas recibidas, por renglón, listo para capturar (en pesos).",
+                       "Detalle: cada factura, pago o nota que cuenta; Debió retenerse: lo que faltó o sobró retener.",
+                       "Bóveda: cierra el mes con su número de operación y te avisa si después llega o se cancela algo.",
+                       "Descargar Excel: el papel completo con el formato del papel de IVA."],
         isn: ["Arriba eliges el impuesto: ISN, hospedaje, informativa de hospedaje, profesiones o alcohol.",
               "Por empresa: Nuevo periodo (o Plantilla → Cargar Excel), revisa y Presentar.",
               "Masivo: elige el mes, marca empresas, Plantilla de las marcadas, llénala y Cargar Excel.",
@@ -260,11 +267,13 @@
         { clave: "tipo_cambio", grupo: "Cierre del mes", nombre: "Tipo de cambio", alias: "tipo de cambio dolar usd dof fix banxico paridad", desc: "El del DOF de cada día y la serie FIX de Banxico, con Excel", url: "/herramientas/tipo-cambio/", permiso: null, icono: I.moneda, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "conciliacion", grupo: "Cierre del mes", nombre: "Conciliación de pagos", alias: "conciliacion ppd complementos de pago cobranza", num: 1, desc: "Facturas a crédito contra sus complementos de pago", url: "/herramientas/conciliacion/", permiso: "conciliacion", icono: I.cruce, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "iva", grupo: "Cierre del mes", nombre: "Papel de trabajo IVA", num: 2, alias: "papel de trabajo de iva", desc: "IVA cobrado y pagado del mes", url: "/herramientas/iva/", permiso: "iva", icono: I.porciento, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 3, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        // 21-dic-2026: junto al papel de IVA. No confundir con «CFDI de Retenciones» (Comprobantes): aquí salen de las FACTURAS
+        { clave: "ret_facturas", grupo: "Cierre del mes", nombre: "Retenciones en facturas", num: 3, alias: "papel de trabajo de retenciones isr iva retenido honorarios arrendamiento resico fletes enterar declaracion retenciones", desc: "ISR e IVA retenido a enterar y lo que te retuvieron", url: "/herramientas/ret-facturas/", permiso: "iva", icono: I.retencion, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 4, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         // 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto»; su primera función es la DIOT en ceros (mismo permiso que
         // Declaraciones presentadas). 4-dic-2026 (pase 49 D3, el dueño): se llama «Presentar declaraciones» («declarar» sigue en el alias)
-        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 5, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "presentar", grupo: "Cierre del mes", num: 5, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 6, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         { clave: "opinion", grupo: "Cumplimiento", nombre: "Opinión 32-D", alias: "opinion de cumplimiento", desc: "De una empresa o de varias a la vez", url: "/herramientas/opinion/", permiso: "opinion", icono: I.escudo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "constancias", grupo: "Cumplimiento", nombre: "Constancia fiscal", alias: "constancia de situacion fiscal csf", desc: "De una empresa o de varias a la vez", url: "/herramientas/constancias/", permiso: "constancias", icono: I.medalla, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
