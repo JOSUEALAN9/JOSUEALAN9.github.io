@@ -5586,6 +5586,10 @@
             document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null }));
             return;
         }
+        // Revisión del 21-dic-2026: al abrir una página el perfil y las consultas del módulo salen juntos. Si el cierre por
+        // inactividad (con su porqué) le tocó a otra consulta, al perfil le llega enseguida el 403 de siempre: esta pestaña ya va
+        // a «Iniciar sesión» con el porqué y este segundo aviso no lo pisa (borraba el motivo y salía «Tu sesión terminó»).
+        if (yendoPorCierre) { document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null })); return; }
         var entrar = urlEntrar("sesion");
         var reintentar = { texto: "Reintentar", accion: function () { promesaPerfil = null; iniciarPerfil(); } };
         if (tipo === "sesion") {
