@@ -426,6 +426,7 @@
         $("btn-reemplazar-csd").hidden = !e.csd;
         $("btn-quitar-csd").hidden = !e.csd;
         pintarLogo();
+        pintarNombresCorreo();
         $("c-loc-usa").checked = !!e.usa_locales; $("c-loc-lista").hidden = !e.usa_locales;      // Configuración › Impuestos locales
         $("c-timbres-empresa").textContent = e.timbres || 0;
         $("c-timbres-cuenta").textContent = F.cfg.timbres_cuenta === null ? "Sin tope" : (F.cfg.timbres_cuenta || 0);
@@ -2700,22 +2701,131 @@
         catch (e) { $("msj-correo").textContent = e.message; }
     }
 
+    /* 20-dic-2026 (el dueño): Configuración › «Logo y nombres» › «Nombres comerciales para correos» de la empresa abierta. Varios; el primero
+       viene elegido en «Lo manda» y es el de los correos que salen solos al timbrar. Sin ninguno, sale la razón social. Se guarda
+       al momento (PUT del emisor, con su permiso de siempre); mientras va la petición la caja queda inerte. Solo se repinta esta
+       caja: repintar todo el emisor borraría lo que se esté escribiendo en otra pestaña de la configuración. */
+    var NOMBRES_TOPE = 10;
+    /* (revisión) un nombre de puros signos o en otro alfabeto quedaba en vacío y el segundo así salía «ya está en la lista»: esos se comparan tal cual */
+    function planoNombre(t) { return String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() || String(t || "").toLowerCase().trim(); }
+    function pintarNombresCorreo() {
+        var e = F.emisor;
+        if (!e || !$("cn-lista")) return;
+        if (F.cnRfc !== e.rfc) { F.cnRfc = e.rfc; $("cn-nuevo").value = ""; $("msj-cn").textContent = ""; }
+        var lista = e.nombres_correo || [];
+        $("cn-empresa").textContent = e.razon_social || e.alias;
+        $("cn-lista").innerHTML = lista.length ? lista.map(function (n, i) {
+            return "<div><b>" + esc(n) + "</b>" + (i === 0 ? "<small>Viene elegido al mandar</small>"
+                : '<button type="button" class="fa-link" data-cn-primero="' + i + '" data-fc-cambia aria-label="Poner primero ' + esc(n) + '">Ponerlo primero</button>') +
+                botonIcono("basura", 'data-cn-quitar="' + i + '" data-fc-cambia', "Quitar " + esc(n), "ui-icono-btn--peligro") + "</div>";
+        }).join("") : '<div class="fa-cnom__vacio">Ninguno todavía: sus correos salen con la razón social de la empresa.</div>';
+        var lleno = lista.length >= NOMBRES_TOPE;
+        $("cn-nuevo").disabled = lleno; $("btn-cn-agregar").disabled = lleno;
+        $("cn-nuevo").placeholder = lleno ? "Ya tienes " + NOMBRES_TOPE + ": quita uno para agregar otro" : "Ej. el nombre de tu marca o sucursal";
+    }
+    async function guardarNombresCorreo(lista, hecho, renglon) {
+        var rfc = F.emisor.rfc, caja = $("caja-cnom"), bien = false;
+        caja.inert = true; $("msj-cn").textContent = "Guardando…";
+        try {
+            var nuevo = await enviar("/api/facturacion/emisores/" + encodeURIComponent(rfc), "PUT", { nombres_correo: lista });
+            F.cfg.empresas = F.cfg.empresas.map(function (e) { return e.rfc === nuevo.rfc ? nuevo : e; });
+            if (F.emisor && F.emisor.rfc === nuevo.rfc) F.emisor = nuevo;
+            $("msj-cn").textContent = hecho; bien = true;
+        } catch (err) { $("msj-cn").textContent = err.message; }
+        caja.inert = false;
+        pintarNombresCorreo();
+        /* (revisión) al repintar la lista, el botón que se oprimió ya no existe y quien usa el teclado se quedaba sin lugar: el
+           foco va a «Quitar» de ese renglón (o del último) y, sin renglones, a «Agregar». A un botón, no al campo: en el
+           teléfono el campo abriría el teclado. */
+        if (typeof renglon === "number") {
+            var botones = $("cn-lista").querySelectorAll("[data-cn-quitar]");
+            (botones[Math.min(renglon, botones.length - 1)] || $("btn-cn-agregar")).focus();
+        }
+        return bien;
+    }
+    async function agregarNombreCorreo() {
+        if (!F.emisor || $("btn-cn-agregar").disabled) return;
+        var nombre = $("cn-nuevo").value.replace(/\s+/g, " ").trim(), lista = (F.emisor.nombres_correo || []).slice();
+        if (!nombre) { $("msj-cn").textContent = "Escribe el nombre que quieres que vea tu cliente."; $("cn-nuevo").focus(); return; }
+        if (lista.some(function (n) { return planoNombre(n) === planoNombre(nombre); })) { $("msj-cn").textContent = "«" + nombre + "» ya está en la lista."; return; }
+        if (await guardarNombresCorreo(lista.concat([nombre]), "✓ Agregado." + (lista.length ? "" : " Ya viene elegido al mandar."))) {
+            $("cn-nuevo").value = ""; $("cn-nuevo").focus();
+        }
+    }
+    function nombresCorreoClic(ev) {
+        var b = ev.target.closest("[data-cn-quitar], [data-cn-primero]");
+        if (!b || b.disabled || !F.emisor) return;
+        var lista = (F.emisor.nombres_correo || []).slice();
+        if (b.hasAttribute("data-cn-quitar")) {
+            var quitado = lista.splice(parseInt(b.dataset.cnQuitar, 10), 1)[0];
+            guardarNombresCorreo(lista, "✓ Se quitó «" + quitado + "»." + (lista.length ? "" : " Sus correos salen con la razón social."), parseInt(b.dataset.cnQuitar, 10));
+        } else {
+            var i = parseInt(b.dataset.cnPrimero, 10), uno = lista.splice(i, 1)[0];
+            lista.unshift(uno);
+            guardarNombresCorreo(lista, "✓ «" + uno + "» viene elegido al mandar.", 0);
+        }
+    }
+
+    /* 20-dic-2026 (revisión de Fable): el mensaje de la ventana trae la frase de lo que viene palomeado (ya no la marca «(lo que va
+       adjunto)»); al palomear otra cosa, la frase cambia aquí mismo. La misma regla que envios.frase_adjuntos en el servidor, que
+       al mandar la vuelve a ajustar a lo que de verdad se palomeó. Si la persona ya la cambió a mano, no se toca. */
+    function fraseAdjuntos(pdf, xml, zip, enlace) {
+        var va = zip ? "Va adjunto un ZIP con el PDF y el XML." : pdf && xml ? "Van adjuntos el PDF y el XML." : pdf ? "Va adjunto el PDF." : xml ? "Va adjunto el XML." : "";
+        if (enlace) va = (va ? va + " También puedes descargar el PDF y el XML aquí: " : "Puedes descargar el PDF y el XML aquí: ") + "(enlace de descarga)";
+        return va;
+    }
+    function ajustarFraseCorreo() {
+        var nueva = fraseAdjuntos($("co-pdf").checked, $("co-xml").checked, $("co-zip").checked, $("co-enlace").checked);
+        var t = $("co-cuerpo"), i = F.coFrase ? t.value.indexOf(F.coFrase) : -1;
+        if (i === -1 || !nueva) return;         // ya la cambió a mano, o nada palomeado (el servidor la quita al mandar)
+        t.value = t.value.slice(0, i) + nueva + t.value.slice(i + F.coFrase.length);
+        F.coFrase = nueva;
+    }
+
+    /* 21-dic-2026 (el dueño: «el asunto usa el nombre elegido»). «Lo manda» de las ventanas de envío (comprobantes y cotizaciones):
+       el servidor manda los nombres y, en el mismo orden, el asunto de cada uno. Al elegir otro nombre el asunto cambia solo,
+       salvo que la persona lo haya escrito a mano (entonces no se toca). */
+    function llenarLoManda(idSel, idAsunto, b) {
+        var sel = $(idSel), nombres = b.nombres || [];
+        sel.textContent = "";
+        nombres.forEach(function (n) { sel.appendChild(new Option(n, n)); });
+        sel.value = b.nombre || nombres[0] || "";
+        sel.disabled = nombres.length < 2;
+        sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Logo y nombres." : "";
+        sel._asuntos = b.asuntos || [];
+        $(idAsunto).value = sel._asuntos[sel.selectedIndex] || b.asunto || "";
+        sel._asuntoPuesto = $(idAsunto).value;
+    }
+    function asuntoDelNombre(idSel, idAsunto) {
+        var sel = $(idSel), asunto = $(idAsunto), nuevo = (sel._asuntos || [])[sel.selectedIndex];
+        if (nuevo === undefined || asunto.value !== sel._asuntoPuesto) return;      // lo escribió a mano: no se pisa
+        asunto.value = nuevo; sel._asuntoPuesto = nuevo;
+    }
+
     async function abrirCorreo(id) {
         var x = F.emitidas.filter(function (e) { return e.id === id; })[0];
-        F.coId = id;
-        $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
-        $("co-error").hidden = true;
+        /* (revisión, 21-dic-2026; lección 90) Dos clics seguidos en dos facturas: si la respuesta de la primera llegaba al final,
+           la ventana quedaba con el correo, el asunto y el mensaje de una y mandaba la otra. Solo se pinta la del último clic, y
+           a cuál se le manda se decide con la respuesta que se pintó. */
+        var turno = F.coTurno = (F.coTurno || 0) + 1;
         try {
             var b = await json("/api/facturacion/comprobantes/" + id + "/correo");
+            if (turno !== F.coTurno || $("dlg-correo").open) return;
+            F.coId = id;
+            $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
+            $("co-error").hidden = true;
             $("co-para").value = b.para; $("co-cc").value = b.cc; $("co-asunto").value = b.asunto; $("co-cuerpo").value = b.cuerpo;
             $("co-pdf").checked = b.adjuntar_pdf; $("co-xml").checked = b.adjuntar_xml; $("co-enlace").checked = b.con_enlace; $("co-zip").checked = false;
+            F.coFrase = fraseAdjuntos(b.adjuntar_pdf, b.adjuntar_xml, false, b.con_enlace);
+            /* 20-dic-2026 (el dueño: «elegirlo al enviar»): sus nombres comerciales y la razón social; viene el primero */
+            llenarLoManda("co-nombre", "co-asunto", b);
             $("co-historial").innerHTML = b.envios.length ? "<b>Envíos:</b> " + b.envios.map(function (e) {
                 return esc(fechaCorta(e.cuando + "Z") + " · " + e.canal + (e.para ? " a " + e.para : "") + (/autom/.test(e.quien || "") ? " (al timbrar)" : "") + " · " +
                     (e.estado === "ok" ? "✓ salió" : e.estado === "reintentado" ? "✗ no salió; se reintentó: " + (e.detalle || "") : "✗ no salió: " + (e.detalle || "")));
             }).join("<br>") : "";
             $("dlg-correo").showModal();
             if (!b.para) $("co-para").focus();
-        } catch (e) { aviso(e.message, "error"); }
+        } catch (e) { if (turno === F.coTurno) aviso(e.message, "error"); }
     }
 
     async function mandarCorreo() {
@@ -2724,7 +2834,7 @@
         b.disabled = true; b.textContent = "Mandando…"; $("co-error").hidden = true;
         try {
             var r = await enviar("/api/facturacion/comprobantes/" + F.coId + "/enviar", "POST", {
-                para: $("co-para").value, cc: $("co-cc").value, asunto: $("co-asunto").value, cuerpo: $("co-cuerpo").value,
+                para: $("co-para").value, cc: $("co-cc").value, asunto: $("co-asunto").value, cuerpo: $("co-cuerpo").value, nombre_correo: $("co-nombre").value || null,
                 adjuntar_pdf: $("co-pdf").checked, adjuntar_xml: $("co-xml").checked, adjuntar_zip: $("co-zip").checked, con_enlace: $("co-enlace").checked, guardar_correo: $("co-guardar").checked });
             $("dlg-correo").close();
             aviso("✓ " + $("co-folio").textContent + " se mandó a " + r.para.join(", ") + ".");
@@ -3233,12 +3343,18 @@
             try { await api("/api/facturacion/cotizaciones/" + c.id, { method: "DELETE" }); cargarCotizaciones(); } catch (x) { aviso(x.message, "error"); }
         }
     }
-    function abrirCorreoCot(c) {
-        F.cotCorreo = c;
+    async function abrirCorreoCot(c) {
         var rec = (F.receptores || []).find(function (r) { return r.rfc === c.receptor_rfc; });
+        var turno = F.cotTurno = (F.cotTurno || 0) + 1;      // (revisión; lección 90) solo se pinta la del último clic
+        /* 21-dic-2026 (el dueño): la cotización también sale con los nombres comerciales de su empresa («Lo manda») y el asunto
+           lleva el nombre elegido; los dos los dice el servidor */
+        try { var b = await json("/api/facturacion/cotizaciones/" + c.id + "/correo"); }
+        catch (e) { if (turno === F.cotTurno) aviso(e.message, "error"); return; }
+        if (turno !== F.cotTurno || $("dlg-cot-correo").open) return;
+        F.cotCorreo = c;                                     // a cuál se le manda: la de la respuesta que se pintó
         $("cc-folio").textContent = c.folio_txt;
         $("cc-para").value = c.correo || (rec && rec.correo) || "";
-        $("cc-asunto").value = "Cotización " + c.folio_txt + " · " + (F.emisor.razon_social || F.emisor.alias || "");
+        llenarLoManda("cc-nombre", "cc-asunto", b);
         $("cc-mensaje").value = "";
         $("cc-error").hidden = true;
         $("dlg-cot-correo").showModal();
@@ -3247,7 +3363,8 @@
         var b = $("btn-cc-enviar"), c = F.cotCorreo; if (!c) return;
         b.disabled = true; b.textContent = "Mandando…";
         try {
-            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null });
+            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null,
+                nombre_correo: $("cc-nombre").value || null });
             $("dlg-cot-correo").close(); aviso("✓ Cotización " + c.folio_txt + " enviada a " + $("cc-para").value + ".", "ok");
             cargarCotizaciones();
         } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; }
@@ -4027,6 +4144,12 @@
         $("btn-guardar-correo").addEventListener("click", guardarCorreo);
         $("btn-probar-correo").addEventListener("click", probarCorreo);
         $("btn-co-enviar").addEventListener("click", mandarCorreo);
+        ["co-pdf", "co-xml", "co-zip", "co-enlace"].forEach(function (id) { $(id).addEventListener("change", ajustarFraseCorreo); });
+        $("co-nombre").addEventListener("change", function () { asuntoDelNombre("co-nombre", "co-asunto"); });
+        $("cc-nombre").addEventListener("change", function () { asuntoDelNombre("cc-nombre", "cc-asunto"); });
+        $("btn-cn-agregar").addEventListener("click", agregarNombreCorreo);
+        $("cn-nuevo").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); agregarNombreCorreo(); } });
+        $("cn-lista").addEventListener("click", nombresCorreoClic);
         $("btn-wa-abrir").addEventListener("click", abrirWa);
         $("btn-wa-nuevo").addEventListener("click", async function () { if (await Fiscontable.preguntar("El enlace anterior dejará de servir. ¿Crear uno nuevo?")) abrirWhatsapp(F.waId, true); });
         $("btn-wa-copiar").addEventListener("click", function () {
