@@ -7,7 +7,7 @@
  *     un código que llega por correo (se salta en un equipo de confianza). También: cambiar una contraseña temporal,
  *     configurar dos pasos (administrador), «olvidé», enlace del correo (#enlace=…) y crear cuenta con licencia
  *     (#licencia, desde la página principal).
- * Mensajes según cómo se llegó (motivo): sesion | reconectando | salio | servidor.
+ * Mensajes según cómo se llegó (motivo): sesion | inactividad | reconectando | salio | servidor.
  */
 (function () {
     "use strict";
@@ -26,6 +26,9 @@
     var olvidePin = q.get("pin") === "olvide";
     var motivo = olvidePin ? "olvide" : porBloqueo ? "bloqueo" : (datos.motivo || q.get("motivo") || "");
     var volver = datos.volver || q.get("volver") || "";
+    // 21-dic-2026: tras cuántas horas sin actividad se cerró la sesión (barra.js lo deja por dentro; solo un número entero razonable)
+    var horasCierre = +datos.horas;
+    if (!(horasCierre >= 1 && horasCierre <= 720 && Math.floor(horasCierre) === horasCierre)) horasCierre = 24;
     if (!volver && document.referrer) volver = document.referrer;       // «Iniciar sesión» desde otra página de la web
     if (location.search && history.replaceState) history.replaceState(null, "", location.pathname);   // queda solo …/login
     // Solo páginas de esta misma web (el servidor también lo revisa), y nunca la propia pantalla de inicio de sesión
@@ -66,6 +69,8 @@
     };
     var MENSAJES = {
         sesion: ["Tu sesión terminó. Vuelve a iniciar sesión.", ""],
+        // 21-dic-2026 (el dueño: «déjalo en 24 horas»): la cerró la página o el servidor tras sus horas sin actividad
+        inactividad: ["Tu sesión se cerró porque pasaron " + horasCierre + " horas sin actividad. Vuelve a iniciar sesión.", ""],
         bloqueo: ["Sesión bloqueada por inactividad.", ""],
         olvide: ["Inicia sesión para crear tu PIN nuevo.", ""],
         reconectando: ["Reconectando…", ""],
