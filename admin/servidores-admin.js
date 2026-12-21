@@ -26,6 +26,10 @@
  * 21-dic-2026 (el dueño: la VPS tenía el kernel nuevo instalado y nadie sabía que pedía reinicio): con s.reinicio (core/reinicio_maquina),
  *   el renglón «Reinicio de la máquina», a lo ancho, después de «Interruptores»: «Vostro: al día · VPS: pide reinicio» y, solo si pide,
  *   desde cuándo, qué lo pide y el comando. Solo avisa: nada reinicia solo.
+ * 21-dic-2026 (docs/prd/llave_vostro.md): con s.llave_vostro, después de «Interruptores», el renglón «Llave maestra de la Vostro»: en
+ *   archivo (como hoy, en gris), del Vault de Oracle (bien), del chip TPM porque Oracle no contestó o la negó (aviso), del chip porque
+ *   Oracle trae otra llave o la base no la reconoce (falla), el ensayo del chip o «solo Oracle» (azul); con la huella, desde cuándo y la
+ *   copia del chip. Si atiende la VPS, «Sin revisar» (solo lo sabe la Vostro). Con aviso del llavero va a lo ancho.
  */
 (function () {
     "use strict";
@@ -35,6 +39,7 @@
 
     function horaCentro(iso) {
         if (!iso) return "";
+        if (typeof iso === "number") iso = new Date(iso * 1000).toISOString();   // segundos desde 1970 (p. ej. llave_vostro.desde)
         var s = String(iso);
         if (!/[zZ]|[+-]\d\d:\d\d$/.test(s)) s += "Z";            // lo que viene sin zona es UTC (la marca de la copia)
         var d = new Date(s);
@@ -45,6 +50,48 @@
     function fila(etiqueta, valor, nota, clase) {
         return '<div class="srv-fila' + (clase ? " " + clase : "") + '"><dt>' + esc(etiqueta) + "</dt><dd>" + valor +
             (nota ? '<small>' + nota + "</small>" : "") + "</dd></div>";
+    }
+
+    // 21-dic-2026 (docs/prd/llave_vostro.md): «Llave maestra de la Vostro», de dónde la sacó al arrancar (s.llave_vostro, lo arma
+    // core/llave_vostro.estado; la clave del caso viene en «estado»; con «archivo» solo trae «modo»). Un backend de antes no la trae: no
+    // se pinta. Bien o en gris va en una celda como las demás; lo demás (aviso, falla o un ajuste fuera de lo normal, con su texto más
+    // largo) a lo ancho, para no estirar una fila de tres.
+    var LLAVE = {
+        archivo: ["gris", "En archivo (como siempre)", "Se puede pasar al llavero (Vault y chip TPM): docs/LLAVE_VOSTRO.md."],
+        otra_maquina: ["gris", "Sin revisar: atiende la VPS", "Esto solo lo sabe la Vostro: se ve cuando ella atiende."],
+        vault: ["ok", "Del Vault de Oracle", ""],
+        vault_solo: ["azul", "Del Vault de Oracle (sin el chip)", "Solo Oracle (FISCONTABLE_LLAVERO_ORDEN=boveda): si no contesta, Fiscontable espera."],
+        vault_copia_atras: ["aviso", "Del Vault · copia del chip atrasada", ""],
+        vault_sin_copia: ["aviso", "Del Vault · sin copia en el chip", "Si Oracle falla, Fiscontable no arranca: corre llavero.sh --revisar (docs/LLAVE_VOSTRO.md).", true],
+        tpm_solo: ["azul", "Del chip TPM (ensayo)", "Ensayo del paso 4 (FISCONTABLE_LLAVERO_ORDEN=tpm): al terminar, quita ese renglón y reinicia."],
+        tpm_sin_oracle: ["aviso", "Del chip TPM: Oracle no contestó", "Arrancó con la copia del chip; el siguiente arranque prueba Oracle otra vez."],
+        tpm_negada: ["aviso", "Del chip TPM: Oracle la negó", "Si no quitaste tú el permiso, revisa en Oracle el usuario fiscontable-vostro-llave.", true],
+        tpm_otra_llave: ["mal", "Del chip TPM: Oracle trae otra llave", "Si alguien entró a tu cuenta de Oracle, primero corta la llave de API (docs/LLAVE_VOSTRO.md, «Si algo pasa»)."],
+        otra_llave: ["mal", "No es la llave de esta base: solo lectura", "Ningún secreto guardado lleva esta huella: no se escribe nada con ella. Para volver a la llave de tu gestor: llavero.sh --recuperar."],
+        desconocido: ["aviso", "No se sabe de dónde llegó", ""],
+        error: ["mal", "No se pudo leer", ""]
+    };
+    var COPIA_CHIP = { al_dia: "Copia en el chip: al día", resellada: "Copia en el chip: puesta al día en este arranque",
+                       atras: "Copia en el chip: atrasada (la de antes sigue igual)", falta: "Sin copia en el chip", no_abre: "La copia del chip no abre" };
+    function filaLlaveVostro(lv) {
+        if (!lv || typeof lv !== "object") return "";
+        var clave = lv.estado || (lv.modo === "archivo" ? "archivo" : lv.modo === "?" ? "error" : "desconocido");
+        var caso = LLAVE[clave] || LLAVE.desconocido;
+        var tono = caso[0], aviso = String(lv.aviso || "").trim().replace(/^Llave del TPM: /, ""), partes = [];
+        if (aviso && tono === "ok") tono = "aviso";             // un aviso que no cambió el caso (p. ej. el modo v1 en el secreto)
+        if (lv.modo === "llavero") {
+            if (lv.huella) partes.push("Huella <code>" + esc(lv.huella) + "</code>");
+            if (lv.desde) partes.push("llegó al arrancar, " + esc(horaCentro(lv.desde)));
+            if (lv.tpm && COPIA_CHIP[lv.tpm] && clave.indexOf("tpm") !== 0) partes.push(esc(COPIA_CHIP[lv.tpm]));
+            if (lv.transicion) partes.push("la línea del archivo sigue puesta hasta el paso 5");
+        }
+        var nota = partes.join(" · ");
+        if (nota && !/\.$/.test(nota)) nota += ".";
+        if (aviso) nota += (nota ? " " : "") + "⚠ " + esc(aviso) + (/[.!?»)]$/.test(aviso) ? "" : ".");
+        else if (clave === "desconocido" || clave === "error") nota += (nota ? " " : "") + esc(lv.texto || "");
+        if (caso[2] && !(caso[3] && aviso)) nota += (nota ? " " : "") + esc(caso[2]);   // (caso[3]: el aviso del llavero ya lo dice)
+        var titulo = clave === "vault_sin_copia" && lv.tpm === "no_abre" ? "Del Vault · la copia del chip no abre" : caso[1];
+        return fila("Llave maestra de la Vostro", chip(titulo, tono), nota, tono === "ok" || tono === "gris" ? "" : "srv-fila--ancha");
     }
 
     function pintar(s) {
@@ -67,6 +114,7 @@
         var TONO_LS = { al_dia: "ok", atrasada: "aviso", caido: "mal", apagado: "gris", sin_datos: "gris", error: "mal" };
         var filaLs = !lsr ? "" : fila("Réplica de la base (Litestream)", chip(lsr.etiqueta || "No se pudo leer", TONO_LS[lsr.estado] || "gris"),
             esc(lsr.detalle || ""));
+        var filaLlaveMaestra = filaLlaveVostro(s.llave_vostro);
         var notaCopia = c.fallos ? esc(c.fallos + " intento(s) fallido(s): " + (c.ultimo_error || "")) : (c.nota ? esc(c.nota) : "Hora del centro");
         var version = (v.vostro ? 'Vostro <code>' + esc(v.vostro) + "</code>" : "Vostro: sin revisar") + " · " +
             (v.vps ? 'VPS <code>' + esc(v.vps) + "</code>" : "VPS: sin revisar") + " " +
@@ -156,7 +204,7 @@
             fila("Interruptores", sw(i.relevo, "Relevo de la VPS") + sw(i.vps_trabaja, "La VPS trabaja cuando la Vostro cae"),
                  '<a href="#" id="srv-a-tareas">Se cambian en Tareas automáticas</a>' +
                  (u.noche ? " · Lo último que hizo la VPS: " + esc((u.resumen || "").replace(/^Lo que hizo la VPS con la Vostro caída /, "")) : "")) +
-            filaReinicio + filasArbitro + filasTodo + filasRec +
+            filaLlaveMaestra + filaReinicio + filasArbitro + filasTodo + filasRec +
             '</dl><p class="srv-msj" id="srv-msj" role="status"></p>';
         document.getElementById("srv-a-tareas").addEventListener("click", function (ev) {
             ev.preventDefault();
