@@ -749,3 +749,9 @@ small.fa-ext__aviso-linea { margin-top: 4px; }
     .fa-cnom b { flex-basis: 100%; }
     .fa-cnom small { margin-right: auto; }
 }
+
+/* 21-dic-2026 (regla del 8-dic: una ventana abierta no cambia de tamaño). En «Mandar … por correo» y «Mandar la cotización» el
+   renglón del error queda apartado desde que se abren (dos renglones): un 400 al mandar (p. ej. «Lo manda» con un nombre que se
+   quitó con la ventana abierta) ya no la hace crecer. */
+#co-error, #cc-error { min-height: 60px; box-sizing: border-box; }
+#co-error[hidden], #cc-error[hidden] { display: block !important; visibility: hidden; }

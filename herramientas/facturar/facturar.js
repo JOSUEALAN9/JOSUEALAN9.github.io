@@ -2782,6 +2782,26 @@
         F.coFrase = nueva;
     }
 
+    /* 21-dic-2026 (el dueño: «el asunto usa el nombre elegido»). «Lo manda» de las ventanas de envío (comprobantes y cotizaciones):
+       el servidor manda los nombres y, en el mismo orden, el asunto de cada uno. Al elegir otro nombre el asunto cambia solo,
+       salvo que la persona lo haya escrito a mano (entonces no se toca). */
+    function llenarLoManda(idSel, idAsunto, b) {
+        var sel = $(idSel), nombres = b.nombres || [];
+        sel.textContent = "";
+        nombres.forEach(function (n) { sel.appendChild(new Option(n, n)); });
+        sel.value = b.nombre || nombres[0] || "";
+        sel.disabled = nombres.length < 2;
+        sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Logo y nombres." : "";
+        sel._asuntos = b.asuntos || [];
+        $(idAsunto).value = sel._asuntos[sel.selectedIndex] || b.asunto || "";
+        sel._asuntoPuesto = $(idAsunto).value;
+    }
+    function asuntoDelNombre(idSel, idAsunto) {
+        var sel = $(idSel), asunto = $(idAsunto), nuevo = (sel._asuntos || [])[sel.selectedIndex];
+        if (nuevo === undefined || asunto.value !== sel._asuntoPuesto) return;      // lo escribió a mano: no se pisa
+        asunto.value = nuevo; sel._asuntoPuesto = nuevo;
+    }
+
     async function abrirCorreo(id) {
         var x = F.emitidas.filter(function (e) { return e.id === id; })[0];
         F.coId = id;
@@ -2793,12 +2813,7 @@
             $("co-pdf").checked = b.adjuntar_pdf; $("co-xml").checked = b.adjuntar_xml; $("co-enlace").checked = b.con_enlace; $("co-zip").checked = false;
             F.coFrase = fraseAdjuntos(b.adjuntar_pdf, b.adjuntar_xml, false, b.con_enlace);
             /* 20-dic-2026 (el dueño: «elegirlo al enviar»): sus nombres comerciales y la razón social; viene el primero */
-            var sel = $("co-nombre"), nombres = b.nombres || [];
-            sel.textContent = "";
-            nombres.forEach(function (n) { sel.appendChild(new Option(n, n)); });
-            sel.value = b.nombre || nombres[0] || "";
-            sel.disabled = nombres.length < 2;
-            sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Logo y nombres." : "";
+            llenarLoManda("co-nombre", "co-asunto", b);
             $("co-historial").innerHTML = b.envios.length ? "<b>Envíos:</b> " + b.envios.map(function (e) {
                 return esc(fechaCorta(e.cuando + "Z") + " · " + e.canal + (e.para ? " a " + e.para : "") + (/autom/.test(e.quien || "") ? " (al timbrar)" : "") + " · " +
                     (e.estado === "ok" ? "✓ salió" : e.estado === "reintentado" ? "✗ no salió; se reintentó: " + (e.detalle || "") : "✗ no salió: " + (e.detalle || "")));
@@ -3323,12 +3338,16 @@
             try { await api("/api/facturacion/cotizaciones/" + c.id, { method: "DELETE" }); cargarCotizaciones(); } catch (x) { aviso(x.message, "error"); }
         }
     }
-    function abrirCorreoCot(c) {
+    async function abrirCorreoCot(c) {
         F.cotCorreo = c;
         var rec = (F.receptores || []).find(function (r) { return r.rfc === c.receptor_rfc; });
+        /* 21-dic-2026 (el dueño): la cotización también sale con los nombres comerciales de su empresa («Lo manda») y el asunto
+           lleva el nombre elegido; los dos los dice el servidor */
+        try { var b = await json("/api/facturacion/cotizaciones/" + c.id + "/correo"); }
+        catch (e) { aviso(e.message, "error"); return; }
         $("cc-folio").textContent = c.folio_txt;
         $("cc-para").value = c.correo || (rec && rec.correo) || "";
-        $("cc-asunto").value = "Cotización " + c.folio_txt + " · " + (F.emisor.razon_social || F.emisor.alias || "");
+        llenarLoManda("cc-nombre", "cc-asunto", b);
         $("cc-mensaje").value = "";
         $("cc-error").hidden = true;
         $("dlg-cot-correo").showModal();
@@ -3337,7 +3356,8 @@
         var b = $("btn-cc-enviar"), c = F.cotCorreo; if (!c) return;
         b.disabled = true; b.textContent = "Mandando…";
         try {
-            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null });
+            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null,
+                nombre_correo: $("cc-nombre").value || null });
             $("dlg-cot-correo").close(); aviso("✓ Cotización " + c.folio_txt + " enviada a " + $("cc-para").value + ".", "ok");
             cargarCotizaciones();
         } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; }
@@ -4118,6 +4138,8 @@
         $("btn-probar-correo").addEventListener("click", probarCorreo);
         $("btn-co-enviar").addEventListener("click", mandarCorreo);
         ["co-pdf", "co-xml", "co-zip", "co-enlace"].forEach(function (id) { $(id).addEventListener("change", ajustarFraseCorreo); });
+        $("co-nombre").addEventListener("change", function () { asuntoDelNombre("co-nombre", "co-asunto"); });
+        $("cc-nombre").addEventListener("change", function () { asuntoDelNombre("cc-nombre", "cc-asunto"); });
         $("btn-cn-agregar").addEventListener("click", agregarNombreCorreo);
         $("cn-nuevo").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); agregarNombreCorreo(); } });
         $("cn-lista").addEventListener("click", nombresCorreoClic);
