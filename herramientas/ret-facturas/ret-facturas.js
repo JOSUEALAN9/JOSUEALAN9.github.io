@@ -326,8 +326,8 @@
                 '<div><p class="rf-sub">Te retuvieron tus clientes</p>' + lista(x.emitidas) + "</div>" +
                 '<div><p class="rf-sub">Cuadre con el papel de IVA</p><dl><dt>IVA retenido a enterar</dt><dd>' + m(x.cuadre_iva.recibidas_flujo) +
                 "</dd><dt>IVA retenido por tus clientes</dt><dd>" + m(x.cuadre_iva.emitidas_flujo) + "</dd></dl></div></div></section>";
-        }).join("") + '<p class="rf-nota">Cada renglón se redondea a pesos (art. 20 CFF) y el concepto es la suma de sus renglones. Los nombres de los renglones son ' +
-            "provisionales hasta copiarlos de la declaración. «Cuadre con el papel de IVA»: sin las marcas de la bóveda, es el mismo IVA retenido del papel de IVA. " +
+        }).join("") + '<p class="rf-nota">Se declara el total de cada concepto redondeado a pesos (art. 20 CFF); los renglones van con centavos. Los nombres de los renglones son ' +
+            "provisionales hasta copiarlos de la declaración. «Cuadre con el papel de IVA»: sin las marcas de la bóveda, es el mismo IVA retenido del papel de IVA, con centavos (sin redondear). " +
             "Del acuse guardado solo se sabe qué conceptos trae (no sus importes).</p>";
         pintarPie(0, null, p.meses.length + (p.meses.length === 1 ? " mes" : " meses"));
     }
