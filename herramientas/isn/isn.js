@@ -150,6 +150,7 @@
                     case "presentada":
                         if (f.presentada) return '<td><span class="xml-sello xml-sello--verde">Presentada</span></td>';
                         if (f.faltan && f.faltan.length) return '<td title="' + esc(f.faltan.join(" ")) + '"><span class="xml-sello xml-sello--ambar">Falta información</span></td>';
+                        if (f.por_confirmar) return '<td title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla"><span class="xml-sello xml-sello--ambar">Por confirmar</span></td>';
                         return '<td title="Listo para llenar en Tributanet"><span class="xml-sello isn-sello-listo">Por presentar · listo</span></td>';
                     case "diferencia": return '<td class="xml-num' + (f.diferencia ? " isn-dif" : "") + '">' + (f.diferencia ? m(f.diferencia) : "") + "</td>";
                     case "acuse": return "<td>" + (f.tiene_acuse ? '<a class="xml-enlace" data-acuse="' + f.id + '" href="' + API + "/api/isn/acuse/" + f.id + '">Acuse</a>' : "") +
@@ -564,6 +565,7 @@
         var p = x.periodo;
         if (p && p.presentada) return '<span class="isn-estado-ok">Presentada' + (p.folio ? " · folio " + esc(p.folio) : "") + "</span>";
         if (p && p.faltan.length) return '<span class="isn-estado-falta">' + esc(p.faltan.join(" ")) + "</span>";
+        if (p && p.por_confirmar) return '<span class="xml-sello xml-sello--ambar" title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla">Por confirmar</span>';
         if (p) return '<span class="xml-sello isn-sello-listo">Lista</span>' + (p.presentar ? "" : ' <span class="isn-nota">Excel: No</span>');
         return '<span class="isn-estado-gris">Sin capturar' + (x.datos ? "" : " · faltan datos de la empresa") + "</span>";
     }

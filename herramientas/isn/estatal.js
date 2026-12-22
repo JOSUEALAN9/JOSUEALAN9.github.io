@@ -124,6 +124,7 @@
     function estatus(f) {
         if (f.presentada) return '<span class="xml-sello xml-sello--verde">Presentada</span>';
         if (f.faltan && f.faltan.length) return '<span class="xml-sello xml-sello--ambar" title="' + esc(f.faltan.join(" ")) + '">Falta información</span>';
+        if (f.por_confirmar) return '<span class="xml-sello xml-sello--ambar" title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla">Por confirmar</span>';
         return '<span class="xml-sello isn-sello-listo">Por presentar · lista</span>';
     }
 
@@ -438,6 +439,7 @@
         var p = x.periodo;
         if (p && p.presentada) return '<span class="isn-estado-ok">Presentada' + (p.folio ? " · folio " + esc(p.folio) : "") + "</span>";
         if (p && p.faltan.length) return '<span class="isn-estado-falta">' + esc(p.faltan.join(" ")) + "</span>";
+        if (p && p.por_confirmar) return '<span class="xml-sello xml-sello--ambar" title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla">Por confirmar</span>';
         if (p) return '<span class="xml-sello isn-sello-listo">Lista</span>' + (p.en_ceros ? ' <span class="isn-nota">en ceros</span>' : "") + (p.presentar === 0 ? ' <span class="isn-nota">Excel: No</span>' : "");
         return '<span class="isn-estado-gris">Sin capturar' + (x.datos ? "" : " · faltan datos de la empresa") + "</span>";
     }

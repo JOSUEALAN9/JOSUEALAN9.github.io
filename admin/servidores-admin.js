@@ -45,6 +45,9 @@
  *   revisó después de la caída. Solo el administrador ve esta tarjeta: aquí sí dice «VPS» y «Vostro».
  *   (Revisión) «Folios saltados», «Emitidas…» y «Saldo de timbres» van en celdas, lado a lado (no cada una a lo ancho): con las tres a lo
  *   ancho la tarjeta pasaba de 900 a 1,620 px de alto en la computadora. En el celular (una columna) siguen una debajo de otra.
+ * 22-dic-2026 (el dueño: «Que presente la VPS»; etapa 6, B7): una celda más, «Presentar ISN y estatales»: qué está prendido, la apertura de una
+ *   sola vez para el ensayo (qué es y cuántos minutos le quedan) y cómo quedó la última; «Abrir para el ensayo» (qué, RFC, año, mes y el
+ *   PIN) solo cuando la VPS atiende con todo. Los minutos se cambian en su lugar, sin repintar la tarjeta.
  */
 (function () {
     "use strict";
@@ -151,17 +154,16 @@
     function filasFactura(f) {
         if (!f || f.prendida !== true) return "";
         if (f.error) return fila("La VPS factura", chip("No se pudo leer", "mal"), esc(f.error), "srv-fila--ancha");
-        var fa = f.factura || {}, ent = f.entrada || {}, pres = (f.presenta || []).length ? "Presenta desde la VPS: " + esc((f.presenta || []).join(", ")) + "."
-            : "Presentar sigue esperando a la Vostro.";
+        var fa = f.factura || {}, ent = f.entrada || {};      // (presentar tiene su propia celda: filaPresentar, 22-dic-2026)
         var valor, nota;
         if (f.en_vps) {
             valor = chip(fa.sale ? "Sí" : "No", fa.sale ? "ok" : "aviso") +
                 (fa.boton_abrir ? ' <button type="button" class="srv-btn" id="srv-abrir-factura">Abrir facturar</button>' : "");
-            nota = fa.sale ? "Factura, cancela y mueve timbres. " + pres
-                : "Facturar espera: " + esc(fa.por_que || "") + (/[.]$/.test(fa.por_que || "") ? "" : ".") + " " + pres;
+            nota = fa.sale ? "Factura, cancela y mueve timbres."
+                : "Facturar espera: " + esc(fa.por_que || "") + (/[.]$/.test(fa.por_que || "") ? "" : ".");
         } else {
             valor = chip("Prendida", "ok");
-            nota = "Cuando atienda la VPS, factura si la copia iba a 30 s o menos al entrar (si no, la abres tú con PIN). " + pres;
+            nota = "Cuando atienda la VPS, factura si la copia iba a 30 s o menos al entrar (si no, la abres tú con PIN).";
         }
         var h = fila("La VPS factura", valor, nota, "srv-fila--ancha srv-e6");
         var reves = !f.en_vps && ent.golpe && ent.conocida ? " Entró la Vostro después de una caída de golpe de la VPS: puede haber facturas " +
@@ -174,7 +176,8 @@
                 // (revisión) la otra máquina ya volvió, pero los envíos que se detuvieron siguen esperando su plazo de 24 h
                 : f.plazo_hasta ? "Lo nuevo ya sale normal. Los envíos que se detuvieron por la caída de golpe siguen esperando el visto bueno hasta " +
                     esc(f.plazo_texto || "") + " («Mandar así» en Envíos, o suéltalos aquí con tu PIN)."
-                : "Solo después de una caída de golpe (24 h).") + reves, "srv-fila--ancha");
+                : "Solo después de una caída de golpe (24 h).") + reves, "srv-fila--dos");
+        h += filaPresentar(f);                    // (22-dic-2026) a su lado en la computadora: la tarjeta no crece un renglón
         var sal = f.saltos || [];
         h += fila("Folios saltados", sal.length ? '<ul class="srv-rev srv-rev--chica">' + sal.map(function (x) {
                 return '<li class="srv-rev__item"><div class="srv-rev__txt"><b>Serie ' + esc(x.serie || "(sin serie)") + " de " + esc(rfcCorto(x.rfc)) +
@@ -201,6 +204,58 @@
                     : "Se leyó el saldo real de " + esc(sd.leidos || 0) + " empresa(s) después de la caída.", "srv-e6-celda");
         }
         return h;
+    }
+    // 22-dic-2026 (B7): presentar desde la VPS
+    var NOMBRE_PRES = { isn: "ISN", estatales: "estatales", diot: "DIOT" }, relojPres = null;
+    var COMO_PRES = { presentada: "se presentó", rechazada: "el portal no la aceptó", no_salio: "no se alcanzó a presentar", no_se_sabe: "no se sabe si quedó: revísala en Tributanet" };
+    function quedan(vence) { var n = Math.max(0, Math.ceil(vence - Date.now() / 1000)); return n ? "quedan " + Math.ceil(n / 60) + " min" : "ya venció"; }
+    function filaPresentar(f) {
+        var p = f.presentar, on = (f.presenta || []).map(function (x) { return NOMBRE_PRES[x] || x; });
+        if (!p) return fila("Presentar ISN y estatales", chip("No se pudo leer", "aviso"), "", "srv-e6-celda");
+        var u = p.ultima, v = p.viva;
+        var valor = v ? chip("Abierto una vez", "azul") + ' <span class="srv-quedan" data-vence="' + esc(v.vence_en) + '">' + esc(quedan(v.vence_en)) + "</span>"
+            : on.length ? chip("Prendido: " + on.join(" y "), "ok") : chip("Espera a la Vostro", "gris");
+        if (!p.por_que_no && !v && on.length < 2) valor += ' <button type="button" class="srv-btn" id="srv-abrir-presentar">Abrir para el ensayo</button>';
+        var nota = v ? esc(v.que) + ". Preséntala desde su pantalla; se cierra al usarse o al terminar el tiempo."
+            : f.en_vps && p.por_que_no ? "No se puede abrir: " + esc(p.por_que_no) + "." : "La DIOT sigue esperando a la Vostro.";
+        if (u) nota += " Último ensayo: " + esc(u.que) + ", " + esc(COMO_PRES[u.resultado] || COMO_PRES.no_se_sabe) + (u.folio ? " (folio " + esc(u.folio) + ")" : "") + ".";
+        return fila("Presentar ISN y estatales", valor, nota, "srv-e6-celda");
+    }
+    function enlazarPresentar(f) {
+        clearInterval(relojPres); relojPres = null;
+        var t = caja.querySelector(".srv-quedan");
+        if (t) relojPres = setInterval(function () {
+            if (!t.isConnected) { clearInterval(relojPres); return; }
+            t.textContent = quedan(+t.getAttribute("data-vence"));
+        }, 15000);
+        var boton = document.getElementById("srv-abrir-presentar");
+        if (boton) boton.addEventListener("click", async function () {
+            var m = document.getElementById("srv-msj"), d = new Date(), pas = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+            var meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            var campo = function (k) { return document.querySelector('dialog.fc-identidad[open] [data-pres="' + k + '"]'); };
+            boton.disabled = true;
+            try {
+                var hecho = await Fiscontable.confirmarIdentidad("abrir_presentar_vps", async function (conf) {
+                    var rfc = campo("rfc").value.trim().toUpperCase();
+                    if (!/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(rfc)) throw new Error("Escribe el RFC completo.");
+                    var r = await fetch(API + "/api/admin/sistema/servidores/abrir-presentar", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ impuesto: campo("impuesto").value, rfc: rfc, anio: +campo("anio").value, mes: +campo("mes").value, confirmacion: conf }) });
+                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                    var x = await r.json();
+                    m.textContent = "✓ " + x.mensaje; m.className = "srv-msj srv-msj--ok";
+                    return x;
+                }, { titulo: "Abrir una presentación en la VPS", boton: "Abrir una vez",
+                     resumen: "<p>Para el ensayo: una sola declaración, por una hora o hasta que se use. Tiene efecto fiscal: elige un RFC tuyo, ya capturado y, si se puede, sin impuesto a cargo.</p>" +
+                        '<div class="srv-pres"><label class="ui-campo"><span class="ui-etiqueta">Qué</span><select class="ui-input" data-pres="impuesto">' +
+                        (((f || {}).presentar || {}).impuestos || []).map(function (x) { return '<option value="' + esc(x.clave) + '">' + esc(x.nombre) + "</option>"; }).join("") + "</select></label>" +
+                        '<label class="ui-campo"><span class="ui-etiqueta">RFC</span><input class="ui-input" data-pres="rfc" maxlength="13" autocomplete="off" spellcheck="false"></label>' +
+                        '<label class="ui-campo"><span class="ui-etiqueta">Mes</span><select class="ui-input" data-pres="mes">' + meses.map(function (x, i) {
+                            return '<option value="' + (i + 1) + '"' + (i === pas.getMonth() ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></label>" +
+                        '<label class="ui-campo"><span class="ui-etiqueta">Año</span><input class="ui-input" data-pres="anio" inputmode="numeric" maxlength="4" value="' + pas.getFullYear() + '"></label></div>' });
+                if (hecho) { var texto = m.textContent; await cargar(); m = document.getElementById("srv-msj"); if (m) { m.textContent = texto; m.className = "srv-msj srv-msj--ok"; } }
+            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+            boton.disabled = false;
+        });
     }
     function enlazarFactura() {
         [["srv-abrir-factura", "abrir_facturar_vps", "/api/admin/sistema/servidores/abrir-facturar", "Abrir facturar en la VPS", "Abrir facturar",
@@ -374,6 +429,7 @@
         });
         enlazarRestaurar();
         enlazarFactura();
+        enlazarPresentar(s.factura_vps);
         var btnReg = document.getElementById("srv-regresar");
         if (btnReg) btnReg.addEventListener("click", async function (ev) {
             var b = ev.currentTarget, m = document.getElementById("srv-msj");

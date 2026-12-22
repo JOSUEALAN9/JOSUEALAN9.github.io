@@ -3565,7 +3565,7 @@
 
     /* Lo que se va a presentar, para la ventana de confirmación con PIN: una tabla corta (empresa · detalle · importe),
        el total y lo que no va. o: { aviso, filas: [{nombre, detalle, importe}], noVan: [{nombre, motivo}], pie } */
-    function resumenPresentacion(o) {
+    function resumenPresentacion(o) {      // dudas: [{nombre, texto}] lo que quedó sin saberse si se presentó: se revisa y se marca la casilla (22-dic-2026)
         o = o || {};
         var filas = o.filas || [], hayImporte = filas.some(function (f) { return f.importe != null; });
         var dinero = function (v) { return "$" + Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -3576,6 +3576,9 @@
                 return "<tr><td>" + esc(f.nombre) + "</td><td>" + esc(f.detalle || "") + "</td>" + (hayImporte ? '<td class="fc-num">' + (f.importe == null ? "—" : dinero(f.importe)) + "</td>" : "") + "</tr>";
             }).join("") + "</tbody>" + (hayImporte && filas.length > 1 ? '<tfoot><tr><td colspan="2">Total · ' + filas.length + ' declaraciones</td><td class="fc-num">' + dinero(total) + "</td></tr></tfoot>" : "") +
             "</table></div>" +
+            ((o.dudas || []).length ? '<div class="fc-identidad__dudas"><b>Revisa esto en Tributanet antes de presentar:</b><ul>' + o.dudas.map(function (x) {
+                return "<li>" + esc(x.nombre) + ": " + esc(x.texto) + "</li>"; }).join("") + "</ul>" +
+                '<label><input type="checkbox" data-i="dudas"> Ya lo revisé: no ' + (o.dudas.length === 1 ? "está presentada" : "están presentadas") + ".</label></div>" : "") +
             ((o.noVan || []).length ? '<p class="fc-identidad__novan"><b>No van</b> (no están listas): ' + o.noVan.map(function (x) { return esc(x.nombre) + (x.motivo ? " — " + esc(x.motivo) : ""); }).join(" · ") + "</p>" : "") +
             '<p class="fc-identidad__pie">' + esc(o.pie || "Esto no se puede deshacer. Escribe tu PIN para presentar.") + "</p>";
     }
@@ -3592,14 +3595,18 @@
         var lista = await pedir(o.revisar, { ids: o.ids });
         var van = lista.filter(function (x) { return x.puede; }), noVan = lista.filter(function (x) { return !x.puede; });
         if (!van.length) { await avisar("No hay nada listo para presentar:\n" + noVan.map(function (x) { return "• " + (x.nombre || x.rfc || "") + ": " + x.motivo; }).join("\n")); return null; }
-        var respuesta = null;
+        var respuesta = null, dudosas = van.filter(function (x) { return x.duda; });
         var hecho = await confirmarIdentidad("presentar_declaracion", async function (c) {
-            respuesta = await pedir(o.presentar, { ids: van.map(function (x) { return x.id; }), confirmacion: c });
+            var casilla = document.querySelector('dialog.fc-identidad[open] [data-i="dudas"]');
+            if (dudosas.length && !(casilla && casilla.checked)) throw new Error("Falta marcar que ya lo revisaste en Tributanet.");
+            respuesta = await pedir(o.presentar, { ids: van.map(function (x) { return x.id; }), confirmacion: c,
+                                                    confirmo_dudas: dudosas.map(function (x) { return x.id; }) });
         }, {
             titulo: o.titulo || ("Presentar " + van.length + (van.length === 1 ? " declaración" : " declaraciones")),
             boton: "Presentar " + van.length,
             resumen: resumenPresentacion({
                 aviso: o.aviso,
+                dudas: dudosas.map(function (x) { return { nombre: (x.nombre || x.rfc) + (x.mes_nombre ? ", " + x.mes_nombre + " " + x.anio : ""), texto: x.duda }; }),
                 filas: van.map(function (x) { return { nombre: x.nombre || x.rfc, detalle: o.detalle ? o.detalle(x) : "", importe: x.a_cargo }; }),
                 noVan: noVan.map(function (x) { return { nombre: x.nombre || x.rfc, motivo: x.motivo }; })
             })
