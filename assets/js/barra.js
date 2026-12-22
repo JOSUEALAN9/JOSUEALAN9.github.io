@@ -3630,7 +3630,7 @@
                 respuesta = await pedir(o.presentar, { ids: si.map(function (x) { return x.id; }), confirmacion: c, corte_visto: corte.corte || "",
                     dudas_vistas: si.reduce(function (s, x) { return s.concat(x.dudas_vistas || []); }, []) });
             }, {
-                titulo: o.titulo || ("Presentar " + van.length + (van.length === 1 ? " declaración" : " declaraciones")),
+                titulo: o.titulo || (libres < van.length ? "Presentar declaraciones" : "Presentar " + van.length + (van.length === 1 ? " declaración" : " declaraciones")),
                 boton: "Presentar " + libres, desdeArriba: !!(corte.corte || libres < van.length),
                 resumen: resumenPresentacion({
                     aviso: o.aviso, corte: corte.corte_texto,

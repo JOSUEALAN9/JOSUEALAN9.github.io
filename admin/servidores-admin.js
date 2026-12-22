@@ -252,7 +252,7 @@
                     var x = await r.json();
                     m.textContent = "✓ " + x.mensaje; m.className = "srv-msj srv-msj--ok";
                 }, { titulo: "Apagar presentar en la VPS", boton: "Apagar presentar", peligro: true,
-                     resumen: "<p>La VPS deja de presentar ISN y estatales en este momento. Lo que ya se mandó al portal no se detiene.</p><p>Desde aquí no se vuelve a abrir: se hace en la Vostro.</p>" });
+                     resumen: "<p>La VPS deja de presentar ISN y estatales en este momento. Lo que ya se estaba mandando al portal no se detiene.</p><p>Desde aquí no se vuelve a abrir: se hace en la Vostro.</p>" });
                 if (hecho) { var texto = m.textContent; await cargar(); m = document.getElementById("srv-msj"); if (m) { m.textContent = texto; m.className = "srv-msj srv-msj--ok"; } }
             } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
             apaga.disabled = false;
