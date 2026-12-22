@@ -2590,16 +2590,17 @@ html.fc-incrustado .fc-reportar { display: none; }
 .fc-identidad__tabla th { position: sticky; top: 0; background: rgb(var(--g-50)); font-size: 12px; color: rgb(var(--g-600)); font-weight: 600; }
 .fc-identidad__tabla tfoot td { font-weight: 700; background: rgb(var(--g-50)); border-bottom: 0; }
 .fc-identidad__tabla .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 22-dic-2026: lo que quedó sin saberse si se presentó (ISN y estatales): se revisa y se marca antes del PIN */
-.fc-identidad__dudas { max-height: 220px; overflow: auto; padding: 12px 14px; border: 1px solid rgb(var(--av-600) / .35); border-radius: 10px; background: rgb(var(--av-50)); font-size: var(--t-13); color: rgb(var(--g-800)); }
-.fc-identidad__dudas ul { margin: 6px 0 10px; padding-left: 18px; list-style: disc; }
-.fc-identidad__dudas label { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 28px; }
-.fc-identidad__dudas-nota { margin: 6px 0 0; font-size: var(--t-12, 12px); color: rgb(var(--g-600)); }
+/* 22-dic-2026 (ISN y estatales): el aviso de un corte, una vez arriba; lo que quedó sin saberse si se presentó, en su renglón con su casilla */
+.fc-identidad__corte { margin: 0; padding: 10px 14px; border: 1px solid rgb(var(--av-600) / .35); border-radius: 10px; background: rgb(var(--av-50)); font-size: var(--t-13); color: rgb(var(--g-800)); }
+.fc-identidad__tabla .fc-identidad__en-duda td { border-bottom: 0; background: rgb(var(--av-50)); }
+.fc-identidad__tabla .fc-identidad__duda td { padding-top: 0; background: rgb(var(--av-50)); color: rgb(var(--g-800)); }
+.fc-identidad__duda label { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 32px; }
+.fc-identidad__dudas-nota { margin: 0; font-size: var(--t-12, 12px); color: rgb(var(--g-600)); }
 /* (revisión) en estas dos ventanas el error es parte del uso (falta la casilla, el RFC, el año): su lugar está apartado desde el principio,
    para dos renglones, y la ventana no cambia de tamaño al salir (regla del 8-dic-2026) */
-.fc-identidad:has(.fc-identidad__dudas, .srv-pres) [data-i="error"] { min-height: 2.9em; }
-.fc-identidad:has(.fc-identidad__dudas, .srv-pres) [data-i="error"][hidden] { display: block !important; visibility: hidden; }
-.fc-identidad__novan { margin: 0; font-size: var(--t-13); color: rgb(var(--av-700, var(--g-700))); }
+.fc-identidad:has(.fc-identidad__duda, .fc-identidad__corte, .srv-pres) [data-i="error"] { min-height: 2.9em; }
+.fc-identidad:has(.fc-identidad__duda, .fc-identidad__corte, .srv-pres) [data-i="error"][hidden] { display: block !important; visibility: hidden; }
+.fc-identidad__novan { margin: 0; max-height: 84px; overflow: auto; font-size: var(--t-13); color: rgb(var(--av-700, var(--g-700))); }
 .fc-identidad__pie { margin: 0; font-size: var(--t-13); color: rgb(var(--g-600)); }
 
 /* Aviso de carga sobre una tabla (17-nov; Fiscontable.avisoCarga en nucleo.js): barra que corre + etiqueta flotante */

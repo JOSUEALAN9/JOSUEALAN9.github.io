@@ -51,6 +51,7 @@
  *   (Revisión) Los minutos se cuentan con lo que FALTA según el servidor (`quedan_s`), no con el reloj del celular; al llegar a cero la tarjeta
  *   se vuelve a pedir sola (antes se quedaba en «Abierto una vez · ya venció» hasta recargar). El año se revisa antes de mandarlo (con letras, el
  *   servidor contestaba «código 422»).
+ *   «Apagar presentar» (PIN) cierra ISN y estatales en la VPS en el momento; solo cierra (core/candado_presenta).
  */
 (function () {
     "use strict";
@@ -218,10 +219,13 @@
         var u = p.ultima, v = p.viva;
         // (revisión) la hora de aquí en que vence: ahora + lo que el servidor dice que falta (el reloj del celular puede ir mal)
         var vence = v ? (typeof v.quedan_s === "number" ? Date.now() / 1000 + v.quedan_s : +v.vence_en) : 0;
-        var valor = v ? chip("Abierto una vez", "azul") + ' <span class="srv-quedan" data-vence="' + esc(vence) + '">' + esc(quedan(vence)) + "</span>"
+        var valor = p.candado ? chip("Apagado desde aquí", "aviso") : v ? chip("Abierto una vez", "azul") + ' <span class="srv-quedan" data-vence="' + esc(vence) + '">' + esc(quedan(vence)) + "</span>"
             : on.length ? chip("Prendido: " + on.join(" y "), "ok") : chip("Espera a la Vostro", "gris");
+        if (p.boton_apagar) valor += ' <button type="button" class="srv-btn" id="srv-apagar-presentar">Apagar presentar</button>';
         if (!p.por_que_no && !v && on.length < 2) valor += ' <button type="button" class="srv-btn" id="srv-abrir-presentar">Abrir para el ensayo</button>';
-        var nota = v ? esc(v.que) + ". Preséntala desde su pantalla; se cierra al usarse o al terminar el tiempo."
+        var nota = p.candado ? (!p.candado.en ? "No se pudo leer si está apagado, así que cuenta como apagado: la VPS no presenta ISN ni estatales. Avísale a Claude."
+            : "Desde el " + esc(horaCentro(p.candado.en)) + (f.en_vps ? " la VPS no presenta" : ", la VPS no presentará") + " ISN ni estatales. Se quita en la Vostro: instalar_permiso.sh --presenta … --quitar-candado.")
+            : v ? esc(v.que) + ". Preséntala desde su pantalla; se cierra al usarse o al terminar el tiempo."
             : f.en_vps && p.por_que_no ? "No se puede abrir: " + esc(p.por_que_no) + "." : "La DIOT sigue esperando a la Vostro.";
         if (u) nota += " Último ensayo: " + esc(u.que) + ", " + esc(COMO_PRES[u.resultado] || COMO_PRES.no_se_sabe) + (u.folio ? " (folio " + esc(u.folio) + ")" : "") + ".";
         return fila("Presentar ISN y estatales", valor, nota, "srv-e6-celda");
@@ -235,6 +239,24 @@
             t.textContent = quedan(vence);
             if (vence <= Date.now() / 1000) { clearInterval(relojPres); relojPres = null; cargar(); }      // (revisión) venció a la vista: se vuelve a pedir
         }, 15000);
+        // «Apagar presentar» (22-dic-2026): con la Vostro caída, la única forma de cerrarlo. Solo cierra
+        var apaga = document.getElementById("srv-apagar-presentar");
+        if (apaga) apaga.addEventListener("click", async function () {
+            var m = document.getElementById("srv-msj");
+            apaga.disabled = true;
+            try {
+                var hecho = await Fiscontable.confirmarIdentidad("apagar_presentar_vps", async function (conf) {
+                    var r = await fetch(API + "/api/admin/sistema/servidores/apagar-presentar", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ confirmacion: conf }) });
+                    if (!r.ok) throw new Error(await Fiscontable.leerError(r));
+                    var x = await r.json();
+                    m.textContent = "✓ " + x.mensaje; m.className = "srv-msj srv-msj--ok";
+                }, { titulo: "Apagar presentar en la VPS", boton: "Apagar presentar", peligro: true,
+                     resumen: "<p>La VPS deja de presentar ISN y estatales en este momento. Lo que ya se mandó al portal no se detiene.</p><p>Desde aquí no se vuelve a abrir: se hace en la Vostro.</p>" });
+                if (hecho) { var texto = m.textContent; await cargar(); m = document.getElementById("srv-msj"); if (m) { m.textContent = texto; m.className = "srv-msj srv-msj--ok"; } }
+            } catch (e) { m.textContent = e.message; m.className = "srv-msj srv-msj--mal"; }
+            apaga.disabled = false;
+        });
         var boton = document.getElementById("srv-abrir-presentar");
         if (boton) boton.addEventListener("click", async function () {
             var m = document.getElementById("srv-msj"), d = new Date(), pas = new Date(d.getFullYear(), d.getMonth() - 1, 1);
