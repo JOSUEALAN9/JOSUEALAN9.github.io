@@ -48,6 +48,9 @@
  * 22-dic-2026 (el dueño: «Que presente la VPS»; etapa 6, B7): una celda más, «Presentar ISN y estatales»: qué está prendido, la apertura de una
  *   sola vez para el ensayo (qué es y cuántos minutos le quedan) y cómo quedó la última; «Abrir para el ensayo» (qué, RFC, año, mes y el
  *   PIN) solo cuando la VPS atiende con todo. Los minutos se cambian en su lugar, sin repintar la tarjeta.
+ *   (Revisión) Los minutos se cuentan con lo que FALTA según el servidor (`quedan_s`), no con el reloj del celular; al llegar a cero la tarjeta
+ *   se vuelve a pedir sola (antes se quedaba en «Abierto una vez · ya venció» hasta recargar). El año se revisa antes de mandarlo (con letras, el
+ *   servidor contestaba «código 422»).
  */
 (function () {
     "use strict";
@@ -213,7 +216,9 @@
         var p = f.presentar, on = (f.presenta || []).map(function (x) { return NOMBRE_PRES[x] || x; });
         if (!p) return fila("Presentar ISN y estatales", chip("No se pudo leer", "aviso"), "", "srv-e6-celda");
         var u = p.ultima, v = p.viva;
-        var valor = v ? chip("Abierto una vez", "azul") + ' <span class="srv-quedan" data-vence="' + esc(v.vence_en) + '">' + esc(quedan(v.vence_en)) + "</span>"
+        // (revisión) la hora de aquí en que vence: ahora + lo que el servidor dice que falta (el reloj del celular puede ir mal)
+        var vence = v ? (typeof v.quedan_s === "number" ? Date.now() / 1000 + v.quedan_s : +v.vence_en) : 0;
+        var valor = v ? chip("Abierto una vez", "azul") + ' <span class="srv-quedan" data-vence="' + esc(vence) + '">' + esc(quedan(vence)) + "</span>"
             : on.length ? chip("Prendido: " + on.join(" y "), "ok") : chip("Espera a la Vostro", "gris");
         if (!p.por_que_no && !v && on.length < 2) valor += ' <button type="button" class="srv-btn" id="srv-abrir-presentar">Abrir para el ensayo</button>';
         var nota = v ? esc(v.que) + ". Preséntala desde su pantalla; se cierra al usarse o al terminar el tiempo."
@@ -226,7 +231,9 @@
         var t = caja.querySelector(".srv-quedan");
         if (t) relojPres = setInterval(function () {
             if (!t.isConnected) { clearInterval(relojPres); return; }
-            t.textContent = quedan(+t.getAttribute("data-vence"));
+            var vence = +t.getAttribute("data-vence");
+            t.textContent = quedan(vence);
+            if (vence <= Date.now() / 1000) { clearInterval(relojPres); relojPres = null; cargar(); }      // (revisión) venció a la vista: se vuelve a pedir
         }, 15000);
         var boton = document.getElementById("srv-abrir-presentar");
         if (boton) boton.addEventListener("click", async function () {
@@ -238,8 +245,9 @@
                 var hecho = await Fiscontable.confirmarIdentidad("abrir_presentar_vps", async function (conf) {
                     var rfc = campo("rfc").value.trim().toUpperCase();
                     if (!/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(rfc)) throw new Error("Escribe el RFC completo.");
+                    if (!/^20\d\d$/.test(campo("anio").value.trim())) throw new Error("Escribe el año con sus cuatro números.");
                     var r = await fetch(API + "/api/admin/sistema/servidores/abrir-presentar", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ impuesto: campo("impuesto").value, rfc: rfc, anio: +campo("anio").value, mes: +campo("mes").value, confirmacion: conf }) });
+                        body: JSON.stringify({ impuesto: campo("impuesto").value, rfc: rfc, anio: +campo("anio").value.trim(), mes: +campo("mes").value, confirmacion: conf }) });
                     if (!r.ok) throw new Error(await Fiscontable.leerError(r));
                     var x = await r.json();
                     m.textContent = "✓ " + x.mensaje; m.className = "srv-msj srv-msj--ok";

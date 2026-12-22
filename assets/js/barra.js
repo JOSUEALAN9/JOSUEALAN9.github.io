@@ -3578,7 +3578,9 @@
             "</table></div>" +
             ((o.dudas || []).length ? '<div class="fc-identidad__dudas"><b>Revisa esto en Tributanet antes de presentar:</b><ul>' + o.dudas.map(function (x) {
                 return "<li>" + esc(x.nombre) + ": " + esc(x.texto) + "</li>"; }).join("") + "</ul>" +
-                '<label><input type="checkbox" data-i="dudas"> Ya lo revisé: no ' + (o.dudas.length === 1 ? "está presentada" : "están presentadas") + ".</label></div>" : "") +
+                '<label><input type="checkbox" data-i="dudas"> Ya lo revisé: no ' + (o.dudas.length === 1 ? "está presentada" : "están presentadas") + ".</label>" +
+                // (revisión) y si SÍ está: que no la mande
+                '<p class="fc-identidad__dudas-nota">Si ya está presentada, cancela: no la mandes otra vez. «Revisar en el portal» la deja como presentada.</p></div>' : "") +
             ((o.noVan || []).length ? '<p class="fc-identidad__novan"><b>No van</b> (no están listas): ' + o.noVan.map(function (x) { return esc(x.nombre) + (x.motivo ? " — " + esc(x.motivo) : ""); }).join(" · ") + "</p>" : "") +
             '<p class="fc-identidad__pie">' + esc(o.pie || "Esto no se puede deshacer. Escribe tu PIN para presentar.") + "</p>";
     }
