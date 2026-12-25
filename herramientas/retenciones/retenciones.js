@@ -18,7 +18,7 @@
  * 16-dic-2026 (el dueño): «Confirmar» / «Cambiar» / «Deshacer» del impuesto deducido del tipo de pago (o que no coincide) en el
  * detalle, «Confirmar todas» por retenedor en el papel y «Confirmar las N deducidas» de lo que se ve; solo si el servidor lo
  * acepta (puede_decidir en /registros, /detalle y /papel). Rutas: POST /api/retenciones/impuesto y /api/retenciones/impuestos/confirmar.
- * 25-dic-2026 (el dueño): «Validar ante el SAT» (POST /api/retenciones/validar; el avance, GET /api/retenciones/validacion).
+ * 25-dic-2026 (el dueño): «Validar estado SAT» (POST /api/retenciones/validar; el avance, GET /api/retenciones/validacion).
  */
 (function () {
     "use strict";
@@ -228,7 +228,8 @@
     function alCambiarPeriodo() {
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
         enlaces();
-        if (periodoYaCargado()) {
+        // (25-dic-2026, revisión) con la tabla en camino no se afina lo de antes: se quedaría sin lo que acaba de contestar el SAT y con los botones apagados
+        if (periodoYaCargado() && !E.cargando) {
             E.nCarga++; pintarConteos(); pintarPestanas(); aplicar(); pintarAvanzados();
             if (E.ver === "papel") cargarPapel();
             avisarListo();
@@ -740,13 +741,14 @@
         var hay = !!E.datos && hayEleccion() && !!c && c.rfc === E.rfc && c.lado === E.lado;          // lo cargado es de lo que se ve
         var puede = !!(E.datos && E.datos.puede_decidir), toca = hay ? porValidar() : [];
         // El botón: solo a quien el servidor se lo acepta; apagado si no hay nada que validar o si lo que se ve ya va en camino
-        b.hidden = E.datos ? !puede : $("contenido").classList.contains("rt-sin-acceso");
+        b.hidden = E.datos ? !puede : $("contenido").classList.contains("rt-sin-acceso") || !!(Fiscontable.soloConsulta && Fiscontable.soloConsulta());
         var enCamino = !papel && toca.length && v.pendientes.some(function (x) { return toca.every(function (f) { return enFechas(f, x); }); });
         b.disabled = !hay || !!E.cargando || VAL.pidiendo || !!enCamino || (papel ? !(E.papel && (E.papel.periodos || []).length) : !toca.length);
         b.title = enCamino ? "Ya se lo pedimos al SAT" : "Consulta en el SAT si están vigentes o canceladas";
         if (E.cargando && E.datos && !hay) return;          // va en camino la otra pestaña: la nota cambia al llegar, junto con la tabla
         // La nota: lo pedido que toca algo de lo que se ve; si no salió, por qué; y lo que falta validar
-        var deAqui = function (x) { return papel || E.filas.some(function (f) { return !f._cancelada && enFechas(f, x); }); };
+        var anio = Number(anioPapel());          // las del año del papel se expiden ese año o el siguiente (las constancias anuales)
+        var deAqui = function (x) { return papel ? x.hasta >= anio + "-01-01" && x.desde <= (anio + 1) + "-12-31" : E.filas.some(function (f) { return !f._cancelada && enFechas(f, x); }); };
         var va = hay && v.pendientes.filter(deAqui)[0], u = hay && !va && v.ultima && v.ultima.estado !== "completado" && v.ultima.estado !== "cancelado" && deAqui(v.ultima) ? v.ultima : null;
         var n = hay ? VAL.sin : 0, m = hay ? VAL.noap : 0, partes = [];
         if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
@@ -754,7 +756,7 @@
             if (u) partes.push(esc(u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."
                 : "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no salió: " + String(u.mensaje || "el SAT no contestó").replace(/[.\s]*$/, "") + "."));
             if (n) partes.push(n.toLocaleString("es-MX") + " sin validar ante el SAT." + (v.sin_efirma
-                ? ' Para validar' + (n === 1 ? "la" : "las") + ', <a href="/clientes/?editar=' + encodeURIComponent(E.rfc || "") + '&ficha=accesos">guarda su e.firma</a>.'
+                ? !puede ? " Falta guardar su e.firma." : ' Para validar' + (n === 1 ? "la" : "las") + ', <a href="/clientes/?editar=' + encodeURIComponent(E.rfc || "") + '&ficha=accesos">guarda su e.firma</a>.'
                 : u ? "" : n === 1 ? " Se valida sola de madrugada." : " Se validan solas de madrugada."));
         }
         if (m) partes.push(m.toLocaleString("es-MX") + (m === 1 ? " no aparece en el SAT." : " no aparecen en el SAT."));
@@ -803,7 +805,8 @@
         if (!termino.length) { pintarValidacion(); vigilarValidacion(); return; }
         var u = v.ultima, r = u && u.estado === "completado" && termino.some(function (x) { return x.id === u.id; }) && u.resumen;
         if (r) {
-            var dice = [[r.vigentes, "vigente", "vigentes"], [r.canceladas, "cancelada", "canceladas"], [r.no_aparecen, "no aparece", "no aparecen"]]
+            var dice = [[r.vigentes, "vigente", "vigentes"], [r.canceladas, "cancelada", "canceladas"], [r.no_aparecen, "no aparece", "no aparecen"],
+                         [r.sin_validar, "sigue sin validar", "siguen sin validar"]]
                 .filter(function (x) { return x[0]; }).map(function (x) { return x[0].toLocaleString("es-MX") + " " + (x[0] === 1 ? x[1] : x[2]); }).join(", ");
             listo("El SAT contestó" + (dice ? ": " + dice : "") + ".");
         }
