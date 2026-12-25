@@ -2201,28 +2201,33 @@
         // 25-dic-2026 (revisión): desde que se manda se recuerda con su clave, aunque fuera una prefactura ya guardada: con F5 a media
         // respuesta se pregunta por ella en vez de empezar en blanco (y volver a hacerla con otra clave)
         F.firmaGuardada = null; F.enCamino = true; recordarCaptura();
+        var cap = F.pendiente, rfc = F.emisor.rfc, otraEmpresa = function () { return !F.emisor || F.emisor.rfc !== rfc; };
         try {
             var r;
-            if (F.borradorId) F.pendiente.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
+            // 25-dic-2026 (revisión): la captura y su empresa, las de este envío. Si tarda más de un minuto se puede cambiar de empresa antes
+            // de la respuesta: lo que llegue ya no toca (ni borra) lo de la otra
+            if (F.borradorId) cap.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
             /* Hasta dos preguntas, cada una una vez: la del corte (etapa 6) y «¿de verdad es otra factura?» */
             for (var vuelta = 0; ; vuelta++) {
-                try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente }); break; }
+                try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: rfc, captura: cap }); break; }
                 catch (e) {
+                    if (otraEmpresa()) throw e;
                     if (pidioManifiesto(e)) return;
-                    if (vuelta < 2 && pideCorte(e) && !F.pendiente.confirmo_corte) {
+                    if (vuelta < 2 && pideCorte(e) && !cap.confirmo_corte) {
                         if (!(await Fiscontable.preguntar(e.message))) throw new Error(NO_CONFIRMO_CORTE);
-                        F.pendiente.confirmo_corte = true;
+                        cap.confirmo_corte = true;
                         continue;
                     }
-                    if (vuelta < 2 && !F.pendiente.confirmar_duplicado && !pideCorte(e) && !sinConfirmar(e) && e.status === 409 &&
+                    if (vuelta < 2 && !cap.confirmar_duplicado && !pideCorte(e) && !sinConfirmar(e) && e.status === 409 &&
                         await Fiscontable.preguntar(e.message + "\n\nAcepta solo si de verdad es otra factura.")) {
-                        F.pendiente.confirmar_duplicado = true;
+                        cap.confirmar_duplicado = true;
                         continue;
                     }
                     throw e;
                 }
             }
             F.enCamino = false;
+            if (otraEmpresa()) { aviso("Quedó timbrada la " + (r.serie ? r.serie + "-" : "") + r.folio + " de " + rfc + ", la empresa de antes. Está en sus Emitidas.", "alerta"); return; }
             $("dlg-confirmar").close();
             F.ultimo = r;
             if (!$("conf-loc").hidden && $("conf-loc-chk").checked && (F.locNuevos || []).length) guardarLocalesNuevos(F.locNuevos, F.emisor.rfc);
@@ -2251,6 +2256,7 @@
                 $("can-error").hidden = false;
             }
         } catch (e) {
+            if (otraEmpresa()) { aviso("Lo que mandaste a timbrar con " + rfc + ", la empresa de antes: " + (sinRespuesta(e) ? "no llegó la respuesta; revisa sus Emitidas en un minuto." : e.message), "alerta"); return; }
             if (pidioManifiesto(e)) return;          // también tras aceptar «¿de verdad es otra factura?»
             $("dlg-confirmar").close();
             /* Sin confirmar (19-nov): la respuesta del PAC se perdió. El formulario se queda igual (misma clave): volver a
