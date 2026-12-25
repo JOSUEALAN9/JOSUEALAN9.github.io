@@ -18,6 +18,7 @@
  * 16-dic-2026 (el dueño): «Confirmar» / «Cambiar» / «Deshacer» del impuesto deducido del tipo de pago (o que no coincide) en el
  * detalle, «Confirmar todas» por retenedor en el papel y «Confirmar las N deducidas» de lo que se ve; solo si el servidor lo
  * acepta (puede_decidir en /registros, /detalle y /papel). Rutas: POST /api/retenciones/impuesto y /api/retenciones/impuestos/confirmar.
+ * 25-dic-2026 (el dueño): «Validar estado SAT» (POST /api/retenciones/validar; el avance, GET /api/retenciones/validacion).
  */
 (function () {
     "use strict";
@@ -227,7 +228,8 @@
     function alCambiarPeriodo() {
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
         enlaces();
-        if (periodoYaCargado()) {
+        // (25-dic-2026, revisión) con la tabla en camino no se afina lo de antes: se quedaría sin lo que acaba de contestar el SAT y con los botones apagados
+        if (periodoYaCargado() && !E.cargando) {
             E.nCarga++; pintarConteos(); pintarPestanas(); aplicar(); pintarAvanzados();
             if (E.ver === "papel") cargarPapel();
             avisarListo();
@@ -364,7 +366,8 @@
         var lado = E.lado, rfc = E.rfc, por = E.por, hay = hayEleccion(), r = rango();
         var yo = ++E.nCarga;
         $("conteo-filas").textContent = "Cargando…";
-        E.cargando = true; pintarNotaDeducidas();           // la cuenta del botón «Confirmar» espera a la lista nueva (lección 32)
+        clearTimeout(VAL.reloj);
+        E.cargando = true; pintarNotaDeducidas(); pintarValidacion();           // la cuenta del botón «Confirmar» espera a la lista nueva (lección 32)
         mostrarCarga();
         if (!E.tablas[lado] || !E.cargado || E.cargado.rfc !== rfc) estado("cargando", hay ? "Cargando las retenciones de " + periodoCorto() + "…" : "Cargando…");
         var q = "?rfc=" + encodeURIComponent(rfc) + "&lado=" + ladoApi(lado) + (r.desde ? "&desde=" + r.desde : "") + (r.hasta ? "&hasta=" + r.hasta : "") +
@@ -407,6 +410,7 @@
         aplicar();
         avisarListo();
         if (E.ver === "papel") cargarPapel();
+        vigilarValidacion();
     }
 
     /* Sin acceso a la empresa (403): sin «Subir XML», «Pedir al SAT» ni la barra de la tabla; vuelven al cargar una que sí */
@@ -661,11 +665,12 @@
         pintarNotaDeducidas();
         if (E.ver === "papel") return;
         if (!E.datos || !hayEleccion()) { $("cifras").innerHTML = ""; notaEstado(0); return; }
-        var t = { cantidad: 0, canceladas: 0, sin_validar: 0, monto_operacion: 0, isr_retenido: 0, iva_retenido: 0, ieps_retenido: 0, monto_retenido: 0 };
+        var t = { cantidad: 0, canceladas: 0, sin_validar: 0, no_aparecen: 0, monto_operacion: 0, isr_retenido: 0, iva_retenido: 0, ieps_retenido: 0, monto_retenido: 0 };
         E.filas.forEach(function (f) {
             if (f._cancelada) { t.canceladas++; return; }
             t.cantidad++;
-            if (f.estado_sat !== "Vigente") t.sin_validar++;
+            if (f.estado_sat === "No aparece en el SAT") t.no_aparecen++;          // ya se validó: el SAT no la tiene
+            else if (f.estado_sat !== "Vigente") t.sin_validar++;
             ["monto_operacion", "isr_retenido", "iva_retenido", "ieps_retenido", "monto_retenido"].forEach(function (k) { t[k] += Number(f[k]) || 0; });
         });
         // 23-nov-2026 (auditoría descarga_xml-6): las canceladas ante el SAT no suman; se ven tachadas
@@ -674,7 +679,7 @@
             (t.ieps_retenido ? cifra("IEPS retenido", "$" + dinero(t.ieps_retenido)) : "") +
             cifra("Total retenido", "$" + dinero(t.monto_retenido), "rt-cifra--total") +
             (t.canceladas ? cifra("Canceladas (no suman)", t.canceladas.toLocaleString("es-MX"), "rt-cifra--tenue") : "");
-        notaEstado(t.sin_validar);
+        notaEstado(t.sin_validar, t.no_aparecen);
     }
     /* 16-dic-2026: cuántas de las que se ven traen un impuesto deducido del tipo de pago (o que no coincide con él) sin confirmar
        (la misma regla que el filtro «Impuesto deducido»: lección 10) y «Confirmar las N» (solo confirma; con la cuenta que se ve:
@@ -714,11 +719,98 @@
         finally { E.confirmando = false; pintarNotaDeducidas(); }          // si entre tanto se cambió de empresa, el botón no se queda apagado
         trasDecidir(rfc);
     }
-    /* Cuántas no se han revisado ante el SAT (23-nov-2026): su estado lo trae la lista de la madrugada */
-    function notaEstado(n) {
-        var p = $("nota-estado");
-        p.hidden = !n;
-        p.textContent = n ? n.toLocaleString("es-MX") + " retención(es) sin validar ante el SAT: su estado se revisa de madrugada con la e.firma de la empresa." : "";
+    /* ============================================================ validar ante el SAT
+       25-dic-2026 (el dueño: «no me aparece validar, el botón para hacerlo»). El estado lo trae la lista del SAT (23-nov-2026): la pide la
+       madrugada o, ya, este botón, para lo que se ve o lo marcado. El SAT tarda de minutos a horas: la nota dice a qué hora se pidió (el
+       servidor lo recuerda: al recargar sigue ahí) y, al llegar, la tabla se vuelve a pedir sola. */
+    var VAL = { reloj: null, n: 0, sin: 0, noap: 0, pidiendo: false };
+    function validacion() { return (E.datos && E.datos.validacion) || { pendientes: [], ultima: null, sin_efirma: false }; }
+    function enFechas(f, p) { var d = String(f.fecha_exp || "").slice(0, 10); return d >= p.desde && d <= p.hasta; }
+    // Lo que validaría el botón: lo marcado o lo que se ve, sin las canceladas (en el SAT no se «descancelan»)
+    function porValidar() {
+        var u = new Set(uuidsParaAcciones());
+        return ((E.datos && E.datos.filas) || []).filter(function (f) { return u.has(f.uuid) && !f._cancelada; });
+    }
+    function cuando(iso) {
+        var d = new Date(iso), h = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+        return (d.toDateString() === new Date().toDateString() ? "" : "el " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + " ") + "a las " + h;
+    }
+    function notaEstado(sin, noap) { VAL.sin = sin || 0; VAL.noap = noap || 0; pintarValidacion(); }
+    function pintarValidacion() {
+        var p = $("nota-estado"), b = $("btn-validar"), v = validacion(), papel = E.ver === "papel", c = E.cargado;
+        var hay = !!E.datos && hayEleccion() && !!c && c.rfc === E.rfc && c.lado === E.lado;          // lo cargado es de lo que se ve
+        var puede = !!(E.datos && E.datos.puede_decidir), toca = hay ? porValidar() : [];
+        // El botón: solo a quien el servidor se lo acepta; apagado si no hay nada que validar o si lo que se ve ya va en camino
+        b.hidden = E.datos ? !puede : $("contenido").classList.contains("rt-sin-acceso") || !!(Fiscontable.soloConsulta && Fiscontable.soloConsulta());
+        var enCamino = !papel && toca.length && v.pendientes.some(function (x) { return toca.every(function (f) { return enFechas(f, x); }); });
+        b.disabled = !hay || !!E.cargando || VAL.pidiendo || !!enCamino || (papel ? !(E.papel && (E.papel.periodos || []).length) : !toca.length);
+        b.title = enCamino ? "Ya se lo pedimos al SAT" : "Consulta en el SAT si están vigentes o canceladas";
+        if (E.cargando && E.datos && !hay) return;          // va en camino la otra pestaña: la nota cambia al llegar, junto con la tabla
+        // La nota: lo pedido que toca algo de lo que se ve; si no salió, por qué; y lo que falta validar
+        var anio = Number(anioPapel());          // las del año del papel se expiden ese año o el siguiente (las constancias anuales)
+        var deAqui = function (x) { return papel ? x.hasta >= anio + "-01-01" && x.desde <= (anio + 1) + "-12-31" : E.filas.some(function (f) { return !f._cancelada && enFechas(f, x); }); };
+        var va = hay && v.pendientes.filter(deAqui)[0], u = hay && !va && v.ultima && v.ultima.estado !== "completado" && v.ultima.estado !== "cancelado" && deAqui(v.ultima) ? v.ultima : null;
+        var n = hay ? VAL.sin : 0, m = hay ? VAL.noap : 0, partes = [];
+        if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
+        else {
+            if (u) partes.push(esc(u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."
+                : "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no salió: " + String(u.mensaje || "el SAT no contestó").replace(/[.\s]*$/, "") + "."));
+            if (n) partes.push(n.toLocaleString("es-MX") + " sin validar ante el SAT." + (v.sin_efirma
+                ? !puede ? " Falta guardar su e.firma." : ' Para validar' + (n === 1 ? "la" : "las") + ', <a href="/clientes/?editar=' + encodeURIComponent(E.rfc || "") + '&ficha=accesos">guarda su e.firma</a>.'
+                : u ? "" : n === 1 ? " Se valida sola de madrugada." : " Se validan solas de madrugada."));
+        }
+        if (m) partes.push(m.toLocaleString("es-MX") + (m === 1 ? " no aparece en el SAT." : " no aparecen en el SAT."));
+        p.hidden = !partes.length;
+        p.classList.toggle("rt-nota--sat", !!va);
+        var html = (va ? '<span class="xml-giro" aria-hidden="true"></span>' : "") + "<span>" + partes.join(" ") + "</span>";
+        if (p.dataset.html !== html) { p.dataset.html = html; p.innerHTML = html; }          // solo si cambió: no reinicia el giro ni quita el foco
+    }
+    async function pedirValidacion() {
+        var b = $("btn-validar");
+        if (b.disabled || !E.rfc || !E.datos) return;
+        var rfc = E.rfc, lado = E.lado, cuerpo = { rfc: rfc, lado: ladoApi(lado) };
+        if (E.ver === "papel") { cuerpo.anio = String(anioPapel()); cuerpo.por = "periodo"; }
+        else cuerpo.uuids = porValidar().map(function (f) { return f.uuid; });
+        VAL.pidiendo = true; pintarValidacion();
+        try {
+            var r = await (await enviarJSON("POST", "/api/retenciones/validar", cuerpo)).json();
+            if (rfc !== E.rfc || lado !== E.lado || !E.datos) return;
+            E.datos.validacion = r.validacion;
+            if (r.estado === "al_dia") listo("Ya están al día: se acaban de validar.");
+            else listo("Se lo pedimos al SAT. Puede tardar.");
+            vigilarValidacion();
+        } catch (e) { avisar(e.message); }
+        finally { VAL.pidiendo = false; pintarValidacion(); }
+    }
+    /* Pregunta al servidor mientras haya algo pedido: seguido al principio, con calma después. Con la pestaña de fondo no pregunta; al
+       volver, sí. Una falla se reintenta sin decir nada. */
+    function vigilarValidacion() {
+        clearTimeout(VAL.reloj);
+        var pend = validacion().pendientes;
+        if (!E.rfc || !pend.length || document.hidden) return;
+        var min = (Date.now() - new Date(pend[0].pedida_en).getTime()) / 60000;
+        VAL.reloj = setTimeout(preguntarValidacion, min < 10 ? 15000 : min < 60 ? 60000 : 180000);
+    }
+    async function preguntarValidacion() {
+        clearTimeout(VAL.reloj);
+        var rfc = E.rfc, lado = E.lado, yo = ++VAL.n, antes = validacion().pendientes, v;
+        if (!rfc || !antes.length || document.hidden) return;
+        try { v = await apiJSON("/api/retenciones/validacion?rfc=" + encodeURIComponent(rfc) + "&lado=" + ladoApi(lado)); }
+        catch (e) { if (yo === VAL.n) vigilarValidacion(); return; }
+        // Otra empresa, otra pestaña o la tabla en camino: lo que llegue con ella ya trae su estado
+        if (yo !== VAL.n || rfc !== E.rfc || lado !== E.lado || !E.datos || E.cargando) return;
+        E.datos.validacion = v;
+        var siguen = v.pendientes.map(function (x) { return x.id; });
+        var termino = antes.filter(function (x) { return siguen.indexOf(x.id) === -1; });
+        if (!termino.length) { pintarValidacion(); vigilarValidacion(); return; }
+        var u = v.ultima, r = u && u.estado === "completado" && termino.some(function (x) { return x.id === u.id; }) && u.resumen;
+        if (r) {
+            var dice = [[r.vigentes, "vigente", "vigentes"], [r.canceladas, "cancelada", "canceladas"], [r.no_aparecen, "no aparece", "no aparecen"],
+                         [r.sin_validar, "sigue sin validar", "siguen sin validar"]]
+                .filter(function (x) { return x[0]; }).map(function (x) { return x[0].toLocaleString("es-MX") + " " + (x[0] === 1 ? x[1] : x[2]); }).join(", ");
+            listo("El SAT contestó" + (dice ? ": " + dice : "") + ".");
+        }
+        trasDecidir(rfc);          // la tabla (y el papel de trabajo), ya con su estado; al llegar se sigue preguntando si queda algo
     }
 
     /* ============================================================ selección y alcance */
@@ -730,6 +822,7 @@
     function pintarAlcance() {
         var t = tabla(), sel = t ? t.seleccion.size : 0, n = uuidsParaAcciones().length;
         var papel = E.ver === "papel";
+        pintarValidacion();
         $("acciones-alcance").textContent = papel ? "Papel de trabajo de " + anioPapel() + "." : !n ? "No hay retenciones en la tabla."
             : sel ? (n === 1 ? "Sobre la seleccionada." : "Sobre las " + n.toLocaleString("es-MX") + " seleccionadas.")
             : (n === 1 ? "Sobre la retención que ves." : "Sobre las " + n.toLocaleString("es-MX") + " retenciones que ves.");
@@ -1256,7 +1349,7 @@
         $("cifras").innerHTML = cifra("Año", esc(p.anio)) + cifra("ISR retenido", "$" + m(t.isr_retenido)) + cifra("IVA retenido", "$" + m(t.iva_retenido)) +
             (t.ieps_retenido ? cifra("IEPS retenido", "$" + m(t.ieps_retenido)) : "") + cifra("Total retenido", "$" + m(t.monto_retenido), "rt-cifra--total") +
             (canc.length ? cifra("Canceladas (no suman)", canc.length.toLocaleString("es-MX"), "rt-cifra--tenue") : "");
-        notaEstado(p.sin_validar);
+        notaEstado((p.sin_validar || 0) - (p.no_aparecen || 0), p.no_aparecen);
         var quien = E.lado === "recibida" ? "Retenedor" : "Receptor";
         if (!(p.periodos || []).length) {
             $("papel").innerHTML = '<div class="ui-vacio">' + Fiscontable.icono("documento") + "<b>Sin retenciones " + nombreLado().toLowerCase() + " en " + esc(p.anio) + "</b>" +
@@ -1420,6 +1513,8 @@
         $("btn-limpiar-sel").addEventListener("click", function () { if (tabla()) tabla().limpiarSeleccion(); pintarSeleccion(); });
         $("btn-excel").addEventListener("click", descargarExcel);
         $("btn-confirmar-deducidas").addEventListener("click", confirmarQueSeVen);
+        $("btn-validar").addEventListener("click", pedirValidacion);
+        document.addEventListener("visibilitychange", function () { if (document.hidden) clearTimeout(VAL.reloj); else preguntarValidacion(); });
         $("btn-zip").addEventListener("click", descargarZip);
         $("btn-subir").addEventListener("click", function () { if (!this.disabled) $("subir").click(); });
         $("subir").addEventListener("change", function () { subir(this.files); });
