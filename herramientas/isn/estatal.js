@@ -103,9 +103,23 @@
 
     /* ------------------------------------------------------------ tabla por empresa */
     async function cargar() {
-        if (!E.rfc) { E.datos = { periodos: [], anios: [], empresa: null }; pintar(); return; }
-        try { E.datos = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json(); }
-        catch (e) { aviso(e.message, true); return; }
+        var turno = E.turno = (E.turno || 0) + 1, datos;
+        if (!E.rfc) { E.datosDe = null; E.datos = { periodos: [], anios: [], empresa: null }; pintar(); return; }
+        // 25-dic-2026: dos cambios de empresa seguidos: gana la última (salían los periodos de una empresa con el nombre de otra, con «Presentar» a la mano)
+        if (E.datosDe !== E.rfc) {                         // mientras llega, nada de la anterior
+            E.datos = { periodos: [], anios: [], empresa: null }; E.datosDe = E.rfc;
+            $("resumen").innerHTML = ""; $("datos-empresa").hidden = true; $("sin-filas").hidden = true;
+            $("tbody").innerHTML = '<tr><td colspan="' + columnas().length + '">Cargando…</td></tr>';
+        }
+        try { datos = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json(); }
+        catch (e) {
+            if (turno !== E.turno) return;
+            aviso(e.message, true);
+            if (E.datosVistos !== E.rfc) $("tbody").innerHTML = '<tr><td colspan="4">No se pudo cargar. Vuelve a elegir la empresa.</td></tr>';
+            return;
+        }
+        if (turno !== E.turno) return;
+        E.datos = datos; E.datosVistos = E.rfc;
         pintar();
     }
 
@@ -394,11 +408,11 @@
             return true;
         } catch (e) { aviso(e.message, true); return false; }
     }
-    async function presentar(ids, texto, despues) {
+    async function presentar(ids, mes, despues) {
         try {
-            // Una sola ventana con lo que va y el PIN (14-nov); texto: el título que ya armaba cada pantalla
+            // Una sola ventana con lo que va y el PIN (14-nov), con las mismas palabras que la del ISN (25-dic-2026)
             var r = await Fiscontable.presentarConPin({ revisar: "/api/estatales/presentar/revisar", presentar: "/api/estatales/presentar", ids: ids,
-                titulo: "Presentar " + E.imp.nombre.toLowerCase(), aviso: String(texto || "").split("\n")[0],
+                titulo: "Presentar " + E.imp.nombre.toLowerCase() + " de " + mes, aviso: "Se presentan ante la SEFIPLAN (Tributanet) con los datos capturados:",
                 detalle: function (x) { return (x.mes_nombre ? x.mes_nombre + " " : "") + (x.anio || "") + (x.importe != null ? " · base $" + m(x.importe) : ""); } });
             if (!r) return false;
             panelAvance.cerrar();
@@ -720,7 +734,7 @@
         $("p-enviar").addEventListener("click", async function () {
             var ids = elegidos(); if (!ids.length) return;
             var mes = MESES[+$("p-mes").value - 1] + " " + $("p-anio").value;
-            if (await presentar(ids, "Se van a PRESENTAR " + ids.length + " declaración(es) de " + E.imp.nombre.toLowerCase() + " de " + mes + " ante la SEFIPLAN.")) $("modal-presentar").hidden = true;
+            if (await presentar(ids, mes)) $("modal-presentar").hidden = true;
         });
         document.querySelectorAll(".isn-pestanas button").forEach(function (b) { b.addEventListener("click", function () { ponerVista(b.dataset.vista); }); });
         $("mv-anio").addEventListener("change", function () { E.mvMarcas = {}; cargarMasivo(); });
@@ -759,8 +773,7 @@
         $("mv-presentar").addEventListener("click", function () {
             var mk = marcadas(), van = mk.filter(function (x) { return x.periodo && !x.periodo.presentada && !x.periodo.faltan.length; });
             if (!van.length) return;
-            presentar(van.map(function (x) { return x.periodo.id; }), "Se van a PRESENTAR " + van.length + " declaración(es) de " + E.imp.nombre.toLowerCase() + " de " + mesMasivo() + " ante la SEFIPLAN:\n\n" +
-                van.map(function (x) { return "• " + (x.nombre || x.rfc) + (esInf() ? "" : " — a cargo $" + m(x.periodo.a_cargo)); }).join("\n"));
+            presentar(van.map(function (x) { return x.periodo.id; }), mesMasivo());
         });
         $("btn-plantilla").addEventListener("click", function () {
             if (!E.rfc) { aviso("Elige una empresa.", true); return; }

@@ -767,3 +767,13 @@ small.fa-ext__aviso-linea { margin-top: 4px; }
    quitó con la ventana abierta) ya no la hace crecer. */
 #co-error, #cc-error { min-height: 60px; box-sizing: border-box; }
 #co-error[hidden], #cc-error[hidden] { display: block !important; visibility: hidden; }
+
+/* 25-dic-2026: las cotizaciones en el teléfono (el folio y el cliente no se veían y «Facturar» se salía): arriba quién y cuánto, abajo los botones */
+@media (max-width: 640px) {
+    #lista-cotizaciones .fa-item { flex-wrap: wrap; }
+    #lista-cotizaciones .fa-item__txt { flex: 1 1 60%; }
+    #lista-cotizaciones .fa-item__txt b { white-space: normal; }
+    #lista-cotizaciones .fa-item > button, #lista-cotizaciones .fa-item > select { min-height: 40px; }
+    #lista-cotizaciones .fa-item > .fa-btn, #lista-cotizaciones .fa-item > select { flex: 1 1 28%; justify-content: center; }
+    #lista-cotizaciones .fa-item__monto + .fa-btn { flex-basis: 28%; }
+}

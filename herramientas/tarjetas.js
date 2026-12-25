@@ -20,7 +20,7 @@
                     return '<a href="' + esc(m.url) + '" class="util' + (ok ? "" : " util--vedado") + '" style="--tono:' + m.tono + ";--tono-suave:" + m.suave + '"' +
                         (ok ? "" : porPlan ? ' data-plan="' + esc(m.clave) + '"' : ' aria-disabled="true" data-fc-quieto title="' + esc(motivo) + '"') + ">" +
                         (porPlan ? '<span class="util__cinta util__cinta--plan">🔒 No incluido en tu plan</span>' : "") +
-                        '<span class="util__icono">' + svg(m.icono) + "</span><h3>" + esc(m.nombre) + "</h3><p>" + esc(m.desc) + '.</p><span class="util__cta">' +
+                        '<span class="util__icono">' + svg(m.icono) + "</span><h3>" + esc(m.nombre) + "</h3><p>" + esc(m.desc) + (/[.?!]$/.test(m.desc) ? "" : ".") + '</p><span class="util__cta">' +
                         (ok ? "Abrir" : porPlan ? "Mejorar mi plan →" : "No disponible") + "</span></a>";
                 }).join("") + "</div>";
             });

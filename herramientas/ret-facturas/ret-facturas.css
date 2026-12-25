@@ -51,7 +51,7 @@
 .rf-vacio { padding: 40px 18px; text-align: center; color: rgb(var(--g-600)); font-size: 14px; }
 
 .rf-tabla { border-collapse: separate; border-spacing: 0; font-size: 12.5px; color: rgb(var(--g-900)); width: max-content; min-width: 100%; }
-.rf-tabla th, .rf-tabla td { padding: 7px 10px; white-space: nowrap; border-bottom: 1px solid rgb(var(--g-100)); text-align: left; vertical-align: top; background: rgb(var(--g-0)); }
+.rf-tabla th, .rf-tabla td { padding: 7px 10px; white-space: nowrap; border-bottom: 1px solid rgb(var(--g-100)); text-align: left; vertical-align: middle; background: rgb(var(--g-0)); }
 .rf-tabla thead th { position: sticky; top: 0; z-index: 2; background: rgb(var(--g-900)); color: rgb(var(--g-0)); font-size: 11.5px; font-weight: 700; }
 .rf-tabla tfoot td { position: sticky; bottom: 0; background: rgb(var(--g-100)); font-weight: 800; }
 .rf-tabla .rf-num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -82,7 +82,7 @@
 .rf-nota { padding: 10px 14px 14px; font-size: 12px; color: rgb(var(--g-500)); }
 
 .rf-alertas { list-style: none; margin: 0; padding: 6px 0; }
-.rf-alertas li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 14px; border-bottom: 1px solid rgb(var(--g-100)); font-size: 13px; }
+.rf-alertas li { display: flex; gap: 8px; align-items: baseline; padding: 8px 14px; border-bottom: 1px solid rgb(var(--g-100)); font-size: 13px; }
 .rf-alertas li small { color: rgb(var(--g-500)); white-space: nowrap; }
 
 .rf-dlg { height: min(540px, 100dvh); }
@@ -105,4 +105,9 @@
     .rf-franja { flex-wrap: wrap; gap: 6px 12px; }
     .rf-franja__texto { display: none; }
     .rf-menu { left: 12px !important; right: 12px !important; }
+    /* 25-dic-2026: en Declaración el concepto baja de renglón para que el importe se vea sin deslizar */
+    .rf-mes .rf-tabla { width: 100%; }
+    .rf-mes .rf-tabla td:first-child, .rf-mes .rf-tabla th { white-space: normal; }
+    .rf-mes .rf-tabla th, .rf-mes .rf-tabla td { padding-left: 8px; padding-right: 8px; }
+    .rf-mes .rf-tabla tr.rf-renglon td:first-child { padding-left: 18px; }
 }

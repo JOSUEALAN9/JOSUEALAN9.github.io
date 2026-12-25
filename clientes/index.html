@@ -650,7 +650,15 @@
     .cli-tarjeta__cabeza { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .cli-tarjeta__cabeza .cli-nombre { flex: 1; }
     @media (max-width: 760px) { .cli-tabla th:nth-child(3), .cli-tabla td:nth-child(3) { display: none; } }
-    @media (max-width: 640px) { .cli-celda-mas .ui-btn { display: none; } .cli-celda-nombre { max-width: 46vw; } .cli-tabla td, .cli-tabla th { padding-left: 8px; padding-right: 8px; } .cli-avatar { display: none; } }
+    @media (max-width: 640px) { .cli-celda-mas .ui-btn { display: none; } .cli-tabla td, .cli-tabla th { padding-left: 8px; padding-right: 8px; } .cli-avatar { display: none; }
+        /* 25-dic-2026: en el teléfono cada empresa son dos renglones: su nombre completo y, abajo, sus accesos (el nombre salía «Agua Puri…» en 76 px) */
+        .cli-tabla thead { display: none; }
+        .cli-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) 48px; border-bottom: 1px solid rgb(var(--g-100)); }
+        .cli-tabla tr:last-child { border-bottom: 0; }
+        .cli-tabla td { height: auto; border-bottom: 0; min-width: 0; }
+        .cli-celda-nombre { max-width: none; }
+        .cli-tabla td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; padding: 0 8px 10px 40px; }
+        .cli-celda-mas { align-self: center; } }
     .cli-si { color: rgb(var(--ok-600)); font-weight: 700; } .cli-no { color: rgb(var(--av-600)); font-weight: 600; } .cli-nada { color: rgb(var(--g-300)); }
     /* Mismo tamaño en todas las pestañas: la ventana no brinca al cambiar */
     .ficha-caja-modal { width: min(var(--modal-mediana), 100%); height: var(--modal-alto); }

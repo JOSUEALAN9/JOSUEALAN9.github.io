@@ -400,8 +400,10 @@
         $("punto-config").hidden = e.listo;
         var falta = $("falta-config");
         if (!prod) {
-            falta.innerHTML = "<b>Modo de pruebas:</b> se timbra con el RFC de prueba del SAT (" + esc(F.cfg.prueba.rfc) +
-                "). No gasta timbres ni tiene validez fiscal; sirve para conocer el módulo. Tus series y folios sí avanzan.";
+            // 25-dic-2026: a un integrante con «Solo estas» el servidor le quita el RFC de prueba (no es de los suyos): la página entera
+            // se quedaba en blanco
+            falta.innerHTML = "<b>Modo de pruebas:</b> se timbra con el RFC de prueba del SAT" + (F.cfg.prueba ? " (" + esc(F.cfg.prueba.rfc) + ")" : "") +
+                ". No gasta timbres ni tiene validez fiscal; sirve para conocer el módulo. Tus series y folios sí avanzan.";
             falta.className = "fa-aviso";
             falta.hidden = false;
         } else {
@@ -3038,7 +3040,7 @@
             $("dlg-correo").close();
             aviso("✓ " + $("co-folio").textContent + " se mandó a " + r.para.join(", ") + ".");
             cargarEmitidas();                       // la línea «Enviada a …» de esa factura (también recarga los clientes)
-        } catch (e) { $("co-error").textContent = e.message; $("co-error").hidden = false; cargarEmitidas(); }
+        } catch (e) { $("co-error").textContent = e.message; $("co-error").hidden = false; $("co-error").scrollIntoView({ block: "nearest" }); cargarEmitidas();          /* en el teléfono quedaba abajo, sin verse */ }
         b.disabled = false; b.textContent = "Mandar";
     }
 
@@ -3583,7 +3585,7 @@
                 nombre_correo: $("cc-nombre").value || null });
             $("dlg-cot-correo").close(); aviso("✓ Cotización " + c.folio_txt + " enviada a " + $("cc-para").value + ".", "ok");
             cargarCotizaciones();
-        } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; }
+        } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; $("cc-error").scrollIntoView({ block: "nearest" }); }
         b.disabled = false; b.textContent = "Mandar";
     }
     function pintarCotConfig() {
