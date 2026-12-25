@@ -1277,6 +1277,12 @@ a.mod-accion { text-decoration: none; }
     .fc-barra:has(.fc-espacio:not([hidden])) .fc-migas { flex: none; }
     .fc-barra .fc-ayuda { margin-left: 2px; }
 }
+/* y en una laptop chica, Configuración (que trae «Módulos» y la casita) se salía 51 px: el perfil quedaba fuera de la pantalla */
+@media (min-width: 900px) and (max-width: 1160px) {
+    .fc-barra:has(.fc-espacio:not([hidden])) .fc-casa { display: none; }
+    .fc-barra .fc-espacio__nombre { max-width: 110px; }
+}
+@media (min-width: 900px) and (max-width: 950px) { .fc-barra .fc-espacio__nombre { display: none; } }
 
 /* [hidden] siempre gana (antes una clase como "block" o "flex" de Tailwind lo dejaba visible) */
 [hidden] { display: none !important; }
