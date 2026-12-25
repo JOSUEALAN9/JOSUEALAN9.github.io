@@ -32,7 +32,7 @@
 .fa-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .fa-columna { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .fa-lateral { position: sticky; top: 76px; }
-@media (max-width: 960px) { .fa-layout { grid-template-columns: 1fr; } .fa-lateral { position: static; } }
+@media (max-width: 960px) { .fa-layout { grid-template-columns: minmax(0, 1fr); } .fa-lateral { position: static; } }
 
 .fa-caja { background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
 .fa-caja__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -191,6 +191,8 @@
 .fa-rel b { white-space: nowrap; color: rgb(var(--ac-800)); }
 .fa-rel__uuids { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .fa-rel__uuids span { font-family: ui-monospace, monospace; font-size: 12px; background: rgb(var(--g-0)); border: 1px solid rgb(var(--g-200)); border-radius: 6px; padding: 1px 6px; display: inline-flex; gap: 4px; align-items: center; }
+.fa-rel__uuids span { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .fa-rel { flex-wrap: wrap; } .fa-rel__uuids { flex-basis: 100%; } }
 .fa-rel__uuids button { border: 0; background: none; color: rgb(var(--g-500)); cursor: pointer; padding: 0 2px; }
 .fa-rel__uuids button:hover { color: rgb(var(--er-600)); }
 .fa-caja--doble { grid-column: span 2; }
@@ -234,6 +236,14 @@
 .fa-contador--ico { position: absolute; top: -6px; right: -6px; margin: 0; }
 .fa-estado { margin: 10px 20px 0; font-size: 12.5px; color: rgb(var(--ac-800)); background: rgb(var(--ac-50)); border-radius: 10px; padding: 7px 10px; }
 .fa-estado:empty { display: none; }
+/* 25-dic-2026: «Seguimos con lo que llevabas · Empezar de nuevo» */
+.fa-sigue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px 20px 0; padding: 7px 12px; border-radius: 10px; font-size: 12.5px; color: rgb(var(--g-800)); background: rgb(var(--g-50)); border: 1px solid rgb(var(--g-200)); }
+.fa-sigue[hidden] { display: none; }
+.fa-sigue .fa-link { font-size: 12.5px; }
+.fa-pie-captura { flex-wrap: wrap; }
+.fa-solo-rfc { margin-top: -6px; }
+.fa-solo-rfc .fa-link { white-space: nowrap; }
+@media (max-width: 480px) { #dlg-captura-abierta .fa-pie-captura { flex-direction: column-reverse; } #dlg-captura-abierta .fa-pie-captura .ui-btn { width: 100%; } }
 .fa-asistente__pie { display: flex; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid rgb(var(--g-100)); margin-top: 10px; }
 .fa-asistente__pie #btn-paso-sig { margin-left: auto; }
 .fa-error--linea { margin: 0; padding: 6px 10px; }
