@@ -799,7 +799,7 @@
     }
 
     /* ---------------------------------------------------- nueva factura */
-    function estadoCaptura(texto) { $("estado-borrador").textContent = texto; $("estado-borrador").hidden = !texto; }
+    function estadoCaptura(texto) { $("estado-borrador").classList.toggle("fa-estado--ojo", /^Ojo:/.test(texto || "")); $("estado-borrador").textContent = texto; $("estado-borrador").hidden = !texto; }
 
     function conceptoVacio() {
         return { cantidad: 1, clave_unidad: "E48", clave_prod: "01010101", descripcion: "", valor_unitario: "", descuento: "", iva: "16", objeto_imp: "02",
