@@ -255,8 +255,11 @@
     async function cargarSesion() {
         if (E.modo !== "portal") return;
         // (A4) con la empresa elegida: si alguien de tu despacho ya tiene abierta una sesión con ella, se usa esa
-        try { E.sesion = await api("/api/descarga-xml/portal/sesion" + (E.elegido ? "?rfc=" + encodeURIComponent(E.elegido.rfc) : "")); }
-        catch (e) { E.sesion = { abierta: false, entrando: false }; }
+        var quien = E.elegido, sesion;
+        try { sesion = await api("/api/descarga-xml/portal/sesion" + (quien ? "?rfc=" + encodeURIComponent(quien.rfc) : "")); }
+        catch (e) { sesion = { abierta: false, entrando: false }; }
+        if (E.elegido !== quien) return;
+        E.sesion = sesion;
         pintarAcceso();
     }
 
@@ -836,6 +839,7 @@
             if (activas.length) iniciarSondeo(activas.some(function (s) { return s.origen === "portal"; }) ? 2500 : 5000);
             else detenerSondeo();
         } catch (e) {
+            if (!E.elegido || E.elegido.rfc !== rfc) return;
             tablaSolicitudes().error(e.message, cargarSolicitudes);
         }
     }
@@ -1078,12 +1082,14 @@
 
     async function verResultados(id) {
         sinAlerta();
+        var quien = E.elegido, turno = E.turnoVer = (E.turnoVer || 0) + 1;
         try {
             var d = await api("/api/descarga-xml/solicitudes/" + encodeURIComponent(id));
+            if (turno !== E.turnoVer || (quien && E.elegido !== quien)) return;         // ya pidió otra o cambió de empresa
             E.abierta = id;
             Fiscontable.url({ ver: id });               // con F5 se vuelve a abrir este resultado
             pintarResultados(d);
-        } catch (e) { alerta(e.message); }
+        } catch (e) { if (turno === E.turnoVer && (!quien || E.elegido === quien)) alerta(e.message); }
     }
 
     function cifra(valor, nombre, nota) {

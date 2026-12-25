@@ -1805,8 +1805,8 @@
         Object.keys(cambios).forEach(function (k) { x[k] = cambios[k]; });
         try { sessionStorage.setItem(LLAVE_VC, JSON.stringify(x)); } catch (e) { /* sin almacenamiento: vale hasta salir de la página */ }
     }
-    async function elegirEmpresaVerComo(rfc) {
-        var c = null, previa = perfilActual.empresa_activa;
+    async function elegirEmpresaVerComo(rfc, propio) {
+        var c = null, previa = perfilActual.empresa_activa, turno = ++turnoEmpresa;
         if (rfc) {
             if (clientesCache === null) {
                 try {
@@ -1814,6 +1814,7 @@
                     if (resp.ok) clientesCache = await resp.json();
                 } catch (e) { /* sin red: abajo se dice */ }
             }
+            if (turno !== turnoEmpresa) return;
             c = (clientesCache || []).filter(function (x) { return x.rfc === rfc; })[0];
             if (!c) { aviso("Esa empresa no está en el directorio de clientes de esta persona."); return; }
         }
@@ -1824,12 +1825,34 @@
         pintarEmpresa();
         if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.rfc, e.rfc);
         else if (e) ponerTitulo(e.alias || e.rfc);
-        window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: e }));
+        anunciarCambio("fiscontable:empresa", e, propio);
     }
 
+    /* 25-dic-2026 (revisión): los módulos se ponen a escuchar la empresa y el periodo cuando terminan de abrir. Lo que se elegía arriba mientras
+       tanto se perdía: la barra decía B y el módulo seguía con A («Trabajando con A. No es tu empresa activa»). A quien llega tarde se le repite
+       el último cambio que hizo la persona (no el que pidió el propio módulo: ese ya lo sabe). */
+    var ultimoCambio = {};
+    function anunciarCambio(tipo, detalle, propio) {
+        ultimoCambio[tipo] = propio ? null : { detail: detalle };
+        window.dispatchEvent(new CustomEvent(tipo, { detail: detalle }));
+    }
+    (function () {
+        var poner = window.addEventListener;
+        window.addEventListener = function (tipo, fn) {
+            poner.apply(window, arguments);
+            if (!/^fiscontable:(empresa|periodo)$/.test(tipo) || !ultimoCambio[tipo] || typeof fn !== "function") return;
+            setTimeout(function () { if (ultimoCambio[tipo]) fn.call(window, new CustomEvent(tipo, ultimoCambio[tipo])); }, 0);
+        };
+    })();
+
+    // La primera de dos contestó al final: quizá también se guardó al final. Se vuelve a dejar en el servidor lo último elegido
+    function reponer(que, cuerpo) {
+        fetch(API + "/api/mi-perfil/" + que, { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) })
+            .catch(function () { /* sin red: la siguiente página dirá cuál quedó */ });
+    }
     var turnoEmpresa = 0, empresaPuesta = 0;          // dos cambios seguidos: la respuesta del primero no pisa al segundo si llega al final
-    async function elegirEmpresa(rfc) {
-        if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc); }
+    async function elegirEmpresa(rfc, propio) {
+        if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc, propio); }
         anotarEmpresaReciente(rfc);
         cerrarEmpresas();
         var turno = ++turnoEmpresa;
@@ -1840,7 +1863,7 @@
             });
             if (!resp.ok) throw new Error(await window.Fiscontable.leerError(resp));
             var r = await resp.json();
-            if (turno < empresaPuesta) return;
+            if (turno < empresaPuesta) { reponer("empresa", { rfc: (perfilActual.empresa_activa || {}).rfc || null }); return; }
             empresaPuesta = turno;
             var previa = perfilActual.empresa_activa;
             perfilActual.empresa_activa = r.empresa_activa;
@@ -1850,7 +1873,7 @@
             // 25-dic-2026: si se elige otra mientras la anterior todavía carga, el velo y «Ahora ves…» dicen la última (decían la primera)
             if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.nombre || e.rfc, e.rfc);
             else if (e) ponerTitulo(e.alias || e.nombre || e.rfc);
-            window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: r.empresa_activa }));
+            anunciarCambio("fiscontable:empresa", r.empresa_activa, propio);
         } catch (e) {
             aviso(e.message || "No se pudo cambiar de empresa.");
         }
@@ -2092,16 +2115,18 @@
         }
     }
 
-    async function elegirPeriodoGeneral(valor) {
+    var turnoPeriodo = 0, periodoPuesto = 0;
+    async function elegirPeriodoGeneral(valor, propio) {
         var periodo = valor && valor.indexOf("m:") === 0 ? valor.slice(2) : null;
         if (perfilActual && perfilActual.viendo_como) {          // solo lectura: vale en esta pestaña y no se guarda (ver elegirEmpresa)
             guardarVerComo({ periodo: periodo });
             perfilActual.periodo_activo = periodo;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarPeriodo();
-            window.dispatchEvent(new CustomEvent("fiscontable:periodo", { detail: periodo }));
+            anunciarCambio("fiscontable:periodo", periodo, propio);
             return;
         }
+        var turno = ++turnoPeriodo;
         try {
             var resp = await fetch(API + "/api/mi-perfil/periodo", {
                 method: "PUT", credentials: "include",
@@ -2109,11 +2134,14 @@
             });
             if (!resp.ok) throw new Error(await window.Fiscontable.leerError(resp));
             var r = await resp.json();
+            if (turno < periodoPuesto) { reponer("periodo", { periodo: perfilActual.periodo_activo || null }); return; }          // ya eligió otro mes
+            periodoPuesto = turno;
             perfilActual.periodo_activo = r.periodo_activo;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarPeriodo();
-            window.dispatchEvent(new CustomEvent("fiscontable:periodo", { detail: r.periodo_activo }));
+            anunciarCambio("fiscontable:periodo", r.periodo_activo, propio);
         } catch (e) {
+            if (turno !== turnoPeriodo) return;
             pintarPeriodo();      // regresa el botón al valor que sí quedó guardado
             aviso(e.message || "No se pudo cambiar el periodo.");
         }
@@ -6987,7 +7015,7 @@
         abrirModalPerfil: abrirModalPerfil,
         // La empresa elegida en el selector general (o null). Los módulos también
         // pueden escuchar window "fiscontable:empresa" para enterarse de un cambio.
-        elegirEmpresa: function (rfc) { return elegirEmpresa(rfc); },
+        elegirEmpresa: function (rfc) { return elegirEmpresa(rfc, true); },
         // 25-nov-2026 (paquete avi): abre la campana en una empresa (y en un círculo), p. ej. desde Inicio o la ficha
         abrirAvisos: function (o) { abrirActividad(o || {}); },
         atenderAviso: atenderAvisoId,
@@ -7006,7 +7034,7 @@
         periodoActivo: function () {
             return perfil().then(function (p) { return p && !p._error ? (p.periodo_activo || null) : null; });
         },
-        elegirPeriodo: function (periodo) { return elegirPeriodoGeneral(periodo ? "m:" + periodo : null); },
+        elegirPeriodo: function (periodo) { return elegirPeriodoGeneral(periodo ? "m:" + periodo : null, true); },
         // Componente reutilizable para cualquier módulo (ver comentario arriba)
         selectorPeriodo: selectorPeriodo,
         textoPeriodo: textoPeriodo,

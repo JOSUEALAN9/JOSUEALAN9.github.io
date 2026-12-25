@@ -341,17 +341,20 @@
 
     async function cargar() {
         clearTimeout(P.reloj);
+        var turno = P.turno = (P.turno || 0) + 1;            // 25-dic-2026: si cambian la empresa o el año a media carga, cuenta la última
         P.empresa = await Fiscontable.empresaActiva().catch(function () { return null; });
+        if (turno !== P.turno) return;
         if (!P.empresa) { P.datos = null; pintarEstado(); return; }
         try {
             var d = await (await api("/api/visores/panel?rfc=" + encodeURIComponent(P.empresa.rfc) + "&anio=" + anio())).json();
-            if (!P.empresa || d.rfc !== P.empresa.rfc) return;
+            if (turno !== P.turno) return;
             await llaves(P.empresa.rfc);
-            if (!P.empresa || d.rfc !== P.empresa.rfc) return;
+            if (turno !== P.turno) return;
             P.datos = d; pintar();
             if ((d.en_curso || []).length) P.reloj = setTimeout(vigilar, 8000);     // mientras lee, se actualiza solo
             else respaldo("");                   // 2-dic-2026 (pase 48 D): sin e.firma o si falla, se ofrece la contraseña
         } catch (e) {
+            if (turno !== P.turno) return;
             $("vn-estado").innerHTML = '<span class="vn-punto vn-punto--viejo"></span>' + esc(e.message);
         }
     }

@@ -61,6 +61,9 @@
 
     function abrirEmpresa(rfc) {
         E.rfc = rfc || null; E.datos = null;
+        // 25-dic-2026: mientras llega lo suyo (o si falla), nada de la anterior
+        ["res-cobrado", "res-acreditable", "res-resultado", "pestanas"].forEach(function (id) { $(id).innerHTML = ""; });
+        $("saldo-favor").value = ""; $("aviso-marcas").hidden = true; Object.keys(TABLAS).forEach(function (l) { TABLAS[l].ponerDatos([]); });
         $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
         $("empresa-titulo").textContent = E.rfc ? nombreDe(E.rfc) : "Elegir empresa";
         var c = E.rfc && E.empresas.find(function (x) { return x.rfc === E.rfc; });
@@ -109,13 +112,13 @@
         var pedido = q.toString();
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
         $("conteo").textContent = "Calculando…";
+        var yo = (E.nCarga = (E.nCarga || 0) + 1);       // si cambias el periodo mientras carga, gana el último
         try {
-            var yo = (E.nCarga = (E.nCarga || 0) + 1);       // si cambias el periodo mientras carga, gana el último
             var datos = await apiJSON("/api/iva/papel?" + pedido);
             if (yo !== E.nCarga || E.rfc !== datos.rfc) return;
             E.datos = datos; E.pedido = pedido;
             if ($("dlg-sat").open) $("dlg-sat").close();
-        } catch (e) { $("conteo").textContent = e.message; return; }
+        } catch (e) { if (yo === E.nCarga) $("conteo").textContent = e.message; return; }
         $("saldo-favor").value = leerLocal("saldo:" + clavePeriodo()) || "";
         pintarResumen();
         pintarAvisosPapel();

@@ -75,7 +75,13 @@
         ponerVista(E.vista, true);
         retomarTrabajo();
         if (q.get("abrir")) setTimeout(function () { abrirDesdeUrl(q.get("abrir")); }, 700);
-        window.addEventListener("fiscontable:empresa", function (e) { E.empresa = e.detail; if (e.detail) abrir(e.detail.rfc); });
+        window.addEventListener("fiscontable:empresa", function (e) {
+            E.empresa = e.detail;
+            if (!e.detail) return;
+            // las ventanas de la anterior se cierran: «Guardar» ponía los datos de A en B
+            if (e.detail.rfc !== E.rfc) ["modal-datos", "modal-presentar", "modal-descargar", "modal-plantilla"].forEach(function (id) { $(id).hidden = true; });
+            abrir(e.detail.rfc);
+        });
     }
 
     async function cargarEmpresas() {
@@ -106,8 +112,10 @@
         var turno = E.turno = (E.turno || 0) + 1, datos;
         if (!E.rfc) { E.datosDe = null; E.datos = { periodos: [], anios: [], empresa: null }; pintar(); return; }
         // 25-dic-2026: dos cambios de empresa seguidos: gana la última (salían los periodos de una empresa con el nombre de otra, con «Presentar» a la mano)
-        if (E.datosDe !== E.rfc) {                         // mientras llega, nada de la anterior
-            E.datos = { periodos: [], anios: [], empresa: null }; E.datosDe = E.rfc;
+        var clave = E.rfc + "|" + E.anio;
+        if (E.datosDe !== clave) {                         // mientras llega, nada de la anterior (ni del otro año)
+            E.datos = { periodos: [], anios: [], empresa: null }; E.datosDe = clave;
+            candadoObligacion();
             $("resumen").innerHTML = ""; $("datos-empresa").hidden = true; $("sin-filas").hidden = true;
             $("tbody").innerHTML = '<tr><td colspan="' + columnas().length + '">Cargando…</td></tr>';
         }
@@ -115,11 +123,11 @@
         catch (e) {
             if (turno !== E.turno) return;
             aviso(e.message, true);
-            if (E.datosVistos !== E.rfc) $("tbody").innerHTML = '<tr><td colspan="4">No se pudo cargar. Vuelve a elegir la empresa.</td></tr>';
+            if (E.datosVistos !== clave) $("tbody").innerHTML = '<tr><td colspan="4">No se pudo cargar. Vuelve a elegir la empresa o el año.</td></tr>';
             return;
         }
         if (turno !== E.turno) return;
-        E.datos = datos; E.datosVistos = E.rfc;
+        E.datos = datos; E.datosVistos = clave;
         pintar();
     }
 
@@ -379,9 +387,13 @@
         cargarListos();
     }
     async function cargarListos() {
+        // 25-dic-2026 (revisión): dos cambios de mes seguidos: gana el último (con diciembre elegido salía marcada, y se presentaba, la de octubre)
+        var turno = E.turnoListos = (E.turnoListos || 0) + 1;
         $("p-filas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
+        contarElegidos();
         try {
             var d = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + $("p-anio").value)).json();
+            if (turno !== E.turnoListos) return;
             var filas = d.periodos.filter(function (f) { return f.mes === +$("p-mes").value && !f.presentada; });
             $("p-filas").innerHTML = filas.length ? filas.map(function (f) {
                 var listo = !f.faltan.length;
@@ -390,7 +402,7 @@
                     '<td class="xml-num">' + m(f.importe) + '</td><td class="xml-num">' + m(f.impuesto_b) + '</td><td class="xml-num">' + m(f.a_cargo) + "</td>" +
                     "<td>" + (listo ? '<span class="xml-sello isn-sello-listo">Lista</span>' : '<span class="isn-motivo">' + esc(f.faltan.join(" ")) + "</span>") + "</td></tr>";
             }).join("") : '<tr><td colspan="6">No hay declaración por presentar de ese mes. Captúrala o cárgala con el Excel.</td></tr>';
-        } catch (e) { $("p-filas").innerHTML = ""; $("p-error").textContent = e.message; $("p-error").hidden = false; }
+        } catch (e) { if (turno !== E.turnoListos) return; $("p-filas").innerHTML = ""; $("p-error").textContent = e.message; $("p-error").hidden = false; }
         contarElegidos();
     }
     function elegidos() { return Array.from(document.querySelectorAll("#p-filas input[data-id]:checked")).map(function (c) { return +c.dataset.id; }); }
@@ -443,9 +455,14 @@
         }
     }
     async function cargarMasivo() {
+        var turno = E.turnoMasivo = (E.turnoMasivo || 0) + 1, lista = [];          // gana el último mes elegido (se presentan, y se borran, los de la lista)
+        E.masivo = [];
         $("mv-filas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
-        try { E.masivo = await (await api("/api/estatales/" + IMP + "/masivo?anio=" + $("mv-anio").value + "&mes=" + $("mv-mes").value)).json(); }
-        catch (e) { E.masivo = []; aviso(e.message, true); }
+        contarMasivo();
+        try { lista = await (await api("/api/estatales/" + IMP + "/masivo?anio=" + $("mv-anio").value + "&mes=" + $("mv-mes").value)).json(); }
+        catch (e) { if (turno === E.turnoMasivo) aviso(e.message, true); }
+        if (turno !== E.turnoMasivo) return;
+        E.masivo = lista;
         pintarMasivo();
     }
     function llave(x) { return x.rfc + "|" + (x.periodo ? x.periodo.establecimiento || "" : ""); }
@@ -567,11 +584,12 @@
         pintarMesesDescarga();
     }
     async function pintarMesesDescarga() {
-        var anio = +$("d-anio").value, hoy = new Date(), tengo = {};
+        var anio = +$("d-anio").value, hoy = new Date(), tengo = {}, turno = E.turnoMeses = (E.turnoMeses || 0) + 1;
         try {
             var d = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + anio)).json();
             d.periodos.forEach(function (p) { if (p.tiene_acuse && p.tipo === "Normal" && (!esInf() || (p.establecimiento || "") === $("d-est").value)) tengo[p.mes] = true; });
         } catch (e) { /* nada */ }
+        if (turno !== E.turnoMeses) return;
         var ultimo = anio < hoy.getFullYear() ? 12 : hoy.getMonth();
         $("d-meses").innerHTML = MESES.map(function (n, i) {
             var mes = i + 1, ya = !!tengo[mes], posible = mes <= ultimo;

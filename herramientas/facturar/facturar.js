@@ -252,6 +252,9 @@
             nuevaFactura(); F.empresa = nueva; elegirEmpresa();
         });
     }
+    // 25-dic-2026 (lección 330): lo que contesta el servidor de una empresa solo vale si sigue siendo la elegida. Las facturas de A salían (y se
+    // podían cancelar) con B arriba, si la respuesta de A llegaba al final
+    function sigueEn(rfc) { return !!F.empresa && F.empresa.rfc === rfc; }
     function hayCaptura() {
         if (F.borradorId || F.recurrenteId || F.facturandoCot || F.cotizacionId || F.sustituye) return true;
         if ($("r-rfc").value.trim() || $("r-nombre").value.trim()) return true;
@@ -324,6 +327,14 @@
         aviso("");
         pintarEmisor();
         prepararAutoriza();
+        if (F.listasDe !== F.empresa.rfc) {               // mientras llega lo suyo, nada de la anterior (ni «Cancelar» sus facturas)
+            if (F.listasDe) {
+                F.emitidas = []; F.intentos = []; F.receptores = []; F.productos = []; F.borradores = []; F.recurrentes = []; F.cot = []; F.cotCfg = null; F.pendientes = [];
+                $("filas-emitidas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
+                $("lista-cotizaciones").innerHTML = $("lista-borradores").innerHTML = $("pg-lista").innerHTML = ""; $("recurrentes-hoy").hidden = true;
+            }
+            F.listasDe = F.empresa.rfc;
+        }
         vista(F.vista || "nueva");
         cargarEmitidas();
         cargarReceptores();
@@ -338,8 +349,10 @@
     }
 
     async function cargarRecurrentes() {
-        var caja = $("recurrentes-hoy");
-        try { F.recurrentes = await json("/api/facturacion/recurrentes?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.recurrentes = []; }
+        var caja = $("recurrentes-hoy"), rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/recurrentes?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.recurrentes = lista;
         caja.hidden = !F.recurrentes.length;
         /* 21-nov-2026 (revisión de Fable): un renglón por recurrente, con la fecha que le tocaba. Una atrasada o una que falló
            ya no sale sola: se timbra aquí o se omite ese periodo («Omitir este periodo», con confirmación). */
@@ -697,6 +710,7 @@
 
     function actualizarEmisor(nuevo) {
         F.cfg.empresas = F.cfg.empresas.map(function (e) { return e.rfc === nuevo.rfc ? nuevo : e; });
+        if (F.emisor && F.emisor.rfc !== nuevo.rfc) return;          // 25-dic-2026: se guardó algo de A y ya se está en B: el emisor sigue siendo B
         F.emisor = nuevo;
         pintarEmisor();
     }
@@ -1601,7 +1615,10 @@
     /* ---------- catálogo de productos (por empresa) ---------- */
     async function cargarProductos() {
         if (!F.empresa) return;
-        try { F.productos = await json("/api/facturacion/productos?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.productos = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/productos?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.productos = lista;
         pintarProductos();
     }
 
@@ -2029,8 +2046,11 @@
     /* Sus clientes (guardados en Mis clientes o al timbrar): al elegirlo o escribir su RFC se llenan sus datos */
     async function cargarReceptores() {
         if (!F.empresa) return;
-        try { F.receptores = await json("/api/facturacion/receptores?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.receptores = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/receptores?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.receptores = lista;
         var vistos = {};
         var opciones = F.receptores.map(function (r) { vistos[r.rfc] = 1; return '<option value="' + esc((r.clave || r.rfc) + " · " + r.nombre) + '"></option>'; });
         F.emitidas.forEach(function (x) {
@@ -2199,10 +2219,13 @@
     /* ---------------------------------------------------- emitidas */
     async function cargarEmitidas() {
         if (!F.empresa) return;
-        try { F.emitidas = await json("/api/facturacion/comprobantes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.emitidas = []; $("filas-emitidas").innerHTML = '<tr><td colspan="6">' + esc(e.message) + "</td></tr>"; return; }
+        var rfc = F.empresa.rfc, lista, enDuda = [];
+        try { lista = await json("/api/facturacion/comprobantes?rfc=" + encodeURIComponent(rfc)); if (!sigueEn(rfc)) return; F.emitidas = lista; }
+        catch (e) { if (!sigueEn(rfc)) return; F.emitidas = []; $("filas-emitidas").innerHTML = '<tr><td colspan="6">' + esc(e.message) + "</td></tr>"; return; }
         /* Timbrados que todavía no se confirman con el PAC (19-nov): van aparte, arriba de la lista */
-        try { F.intentos = await json("/api/facturacion/intentos?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.intentos = []; }
+        try { enDuda = await json("/api/facturacion/intentos?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.intentos = enDuda;
         clearTimeout(F.esperaIntentos);
         if (F.intentos.some(function (x) { return x.estado !== "revisar"; })) F.esperaIntentos = setTimeout(cargarEmitidas, 30000);
         cargarReceptores();
@@ -2512,8 +2535,11 @@
     /* ---------------------------------------------------- complemento de pago (Pagos) */
     async function cargarPendientes() {
         if (!F.empresa) return;
-        try { F.pendientes = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.pendientes = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.pendientes = lista;
         /* pase 50: las de otro sistema ya confirmadas siguen en la lista (arriba) hasta timbrar su recibo o quitarlas */
         F.pendientes = Object.keys(F.externas).map(function (u) { return F.externas[u]; }).concat(F.pendientes);
         $("n-pendientes").textContent = F.pendientes.length;
@@ -3481,12 +3507,15 @@
     var COT_ESTADOS = { abierta: "Abierta", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada", cancelada: "Cancelada" };
     async function cargarCotizaciones() {
         if (!F.empresa) return;
-        try { var d = await json("/api/facturacion/cotizaciones?rfc=" + encodeURIComponent(F.empresa.rfc)); F.cot = d.cotizaciones; F.cotCfg = d.config; }
-        catch (e) { F.cot = []; }
+        var rfc = F.empresa.rfc, d = null;
+        try { d = await json("/api/facturacion/cotizaciones?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.cot = d ? d.cotizaciones : []; if (d) F.cotCfg = d.config;
         var abiertas = F.cot.filter(function (c) { return c.estado_real === "abierta" || c.estado_real === "enviada" || c.estado_real === "aceptada"; }).length;
         $("n-cotizaciones").textContent = abiertas; $("n-cotizaciones").hidden = !abiertas;
         pintarCotizaciones();
-        if (F.sub === "cotizaciones") pintarCotConfig();
+        if (F.sub === "cotizaciones" && F.cotCfg) pintarCotConfig();
     }
     function pintarCotizaciones() {
         var q = ($("buscar-cot").value || "").trim().toLowerCase(), f = $("filtro-cot").value;
@@ -3604,8 +3633,11 @@
     /* ---------------------------------------------------- prefacturas */
     async function cargarBorradores() {
         if (!F.empresa) return;
-        try { F.borradores = await json("/api/facturacion/borradores?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.borradores = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/borradores?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.borradores = lista;
         $("n-borradores").textContent = F.borradores.length;
         $("n-borradores").hidden = !F.borradores.length;
         // Enlace directo a una prefactura (p. ej. el aviso «Prefactura de la recarga…»)
@@ -4219,9 +4251,11 @@
 
     async function copiarDe(clave) {
         if (F.vista === "pagos") vista("nueva");
+        var cambios = F.cambiosEmpresa;
         try {
             var r = clave.slice(0, 2) === "e:" ? await json("/api/facturacion/comprobantes/" + clave.slice(2) + "/captura")
                 : await json("/api/facturacion/desde-xml?rfc=" + encodeURIComponent(F.empresa.rfc) + "&uuid=" + encodeURIComponent(clave.slice(2)));
+            if (F.cambiosEmpresa !== cambios) return;
             $("dlg-copiar").close();
             F.borradorId = null;
             ponerCaptura(r.captura, r.avisos);
@@ -4248,11 +4282,12 @@
         var cinta = $("cinta-logo"), inicial = (F.emisor.razon_social || F.emisor.alias || "·").charAt(0);
         if (!F.emisor.logo) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; return; }
         try {
-            var b = await (await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/logo?_=" + Date.now())).blob();
+            var rfc = F.emisor.rfc, b = await (await api("/api/facturacion/emisores/" + encodeURIComponent(rfc) + "/logo?_=" + Date.now())).blob();
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
             var url = URL.createObjectURL(b);
             caja.innerHTML = '<img alt="Logo" src="' + url + '">';
             cinta.innerHTML = '<img alt="" src="' + url + '">';
-        } catch (e) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; }
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; } }
     }
 
     async function subirLogo(archivo) {

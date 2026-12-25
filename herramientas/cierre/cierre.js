@@ -155,13 +155,17 @@
     async function cargar() {
         if (E.tabla) E.tabla.cargando("Revisando el cierre de tus empresas…");
         else $("ci-tabla").innerHTML = '<div class="ui-vacio"><span>Revisando el cierre de tus empresas…</span></div>';
-        try { E.datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
+        var turno = E.turno = (E.turno || 0) + 1, datos;            // dos meses seguidos: gana el último elegido
+        try { datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
         catch (e) {
+            if (turno !== E.turno) return;
             if (E.tabla) E.tabla.error(e.message, cargar);
             else $("ci-tabla").innerHTML = '<div class="ui-vacio"><b>No se pudo cargar</b><span>' + esc(e.message) + '</span><button type="button" class="ui-btn ui-btn--secundario" id="ci-reintentar">Reintentar</button></div>';
             var b = $("ci-reintentar"); if (b) b.addEventListener("click", cargar);
             return;
         }
+        if (turno !== E.turno) return;
+        E.datos = datos;
         pintar();
     }
 

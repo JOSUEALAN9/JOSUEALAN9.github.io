@@ -62,7 +62,7 @@
         // 15-nov, el dueño: «solo una sección para eso»: XML automáticos, revisión del Buzón y lo programado, todo aquí. Lo que
         // aparezca en otro módulo (el botón «Automática» de Descarga XML, «Ver todas»…) trae a esta sección.
         { id: "automatico", grupo: "Tu cuenta", titulo: "Lo automático", ico: ICO.reloj,
-          desc: "Todo lo que Fiscontable hace solo por tus empresas: sus XML y retenciones de madrugada, la revisión del Buzón y lo programado (constancias, opiniones, declaraciones).",
+          desc: "Lo que Fiscontable hace solo, de madrugada, con la e.firma guardada de cada empresa.",
           palabras: "automatico automatica automáticos programar programaciones programado madrugada constancia opinión declaraciones xml descarga masiva retenciones buzón tributario revisión frecuencia validación listas bajar solos",
           pintar: pintarAutomatico },
         { id: "despacho", grupo: "Tu cuenta", titulo: "Mi despacho", ico: ICO.equipo, solo_despacho: true,
@@ -1068,9 +1068,7 @@
             { clave: "xml", nombre: mods.indexOf("buzon") !== -1 ? "XML, retenciones y Buzón" : "XML y retenciones", si: mods.indexOf("descarga_xml") !== -1 || mods.indexOf("buzon") !== -1, pintar: pintarXmlAuto },
             { clave: "programado", nombre: "Lo programado", si: true, pintar: pintarProgramaciones }
         ].filter(function (p) { return p.si; });
-        c.innerHTML = '<p class="cf-texto cf-auto__intro">Corre de madrugada con la e.firma guardada de cada empresa. Lo que se enciende solo al ' +
-            "guardar una e.firma nueva lo verás aquí también.</p>" +
-            '<div class="cf-auto__nosalio" hidden></div>' +
+        c.innerHTML = '<div class="cf-auto__nosalio" hidden></div>' +
             partes.map(function (p) { return '<div class="cf-tarjeta cf-tarjeta--plana" data-auto-parte="' + p.clave + '"><div></div></div>'; }).join("");
         pintarNoSalio(c.querySelector(".cf-auto__nosalio"));
         partes.forEach(function (p) { p.pintar(c.querySelector('[data-auto-parte="' + p.clave + '"] > div')); });
@@ -1101,7 +1099,7 @@
        (assets/js/comun/automatico.js). El anuncio de la campana trae aquí (?seccion=automatico&sub=anoche&dia=…). */
     function pintarAnoche(c) {
         var caja = c.closest(".cf-tarjeta") || c;
-        c.innerHTML = '<p class="cf-texto">Lo que Fiscontable hizo solo cada noche por tus empresas. Pica un proceso para ver cada empresa y, si algo no salió, reintentarlo.</p><div data-anoche></div>';
+        c.innerHTML = '<div data-anoche></div>';
         window.FcAutomatico.pintar(c.querySelector("[data-anoche]"), { base: "/api/programadas/automatico" });
         return caja;
     }

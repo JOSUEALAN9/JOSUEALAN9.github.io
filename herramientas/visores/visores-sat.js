@@ -130,16 +130,19 @@
             clearTimeout(S.reloj);
             if (viva) S.reloj = setTimeout(function () { cargar(true); }, 3000);
             else if (silencio && S.lecturas[0] && S.lecturas[0].estado === "completado" && S.lecturas[0].pantallas) { decir("✓ Lectura guardada de " + (empresa.alias || empresa.nombre || empresa.rfc) + "."); abrir(S.lecturas[0].id); }
-        } catch (e) { if (!silencio) decir(e.message, true); }
+        } catch (e) { if (!silencio && S.empresa && S.empresa.rfc === empresa.rfc) decir(e.message, true); }
     }
     async function abrir(id) {
+        var empresa = S.empresa, turno = S.turnoAbrir = (S.turnoAbrir || 0) + 1;
         try {
-            S.abierta = await (await api("/api/visores/sat/" + encodeURIComponent(id))).json();
+            var leida = await (await api("/api/visores/sat/" + encodeURIComponent(id))).json();
+            if (S.empresa !== empresa || turno !== S.turnoAbrir) return;          // cambió de empresa (o abrió otra) mientras llegaba
+            S.abierta = leida;
             var conTablas = S.abierta.detalle.findIndex(function (x) { return x.tablas.length; });
             S.pantalla = S.abierta.visor === "facturas" ? "cruce" : (conTablas < 0 ? 0 : conTablas);
             pintarLista(); pintarDetalle();
             $("vs-detalle").scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } catch (e) { decir(e.message, true); }
+        } catch (e) { if (S.empresa === empresa && turno === S.turnoAbrir) decir(e.message, true); }
     }
 
     async function leer() {
@@ -219,7 +222,7 @@
         });
         async function empresa() {
             S.empresa = await Fiscontable.empresaActiva().catch(function () { return null; });
-            S.abierta = null; pintarDetalle(); decir("");
+            S.abierta = null; S.lecturas = []; $("vs-lista").innerHTML = ""; pintarDetalle(); decir("");
             await cargar();
             var pedido = Fiscontable.url("sat");
             if (pedido && S.lecturas.some(function (l) { return l.id === pedido; })) abrir(pedido);
