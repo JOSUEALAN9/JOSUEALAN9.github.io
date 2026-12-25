@@ -5593,6 +5593,8 @@
     var LLAVES_PERSONALES = ["fc-barra-ultima", "fc-aviso-acceso", "fc-letreros", "fc-empresas-recientes", "fc-foto", "fc-ya-entro", "fc-recientes"];
     var PREFIJOS_PERSONALES = ["iva:saldo:"];
     function olvidarCuenta() {
+        // 25-dic-2026: quien guarda algo de la persona al salir de la página (la captura de Facturar) ya no lo vuelve a escribir
+        window.dispatchEvent(new CustomEvent("fiscontable:olvidar"));
         try {
             LLAVES_PERSONALES.forEach(function (k) { localStorage.removeItem(k); });
             for (var i = localStorage.length - 1; i >= 0; i--) {

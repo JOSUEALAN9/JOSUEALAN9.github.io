@@ -84,6 +84,8 @@
                             <button type="button" id="btn-borrador" class="fa-ico" title="Guardar como prefactura"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M7 3v6h8V3M7 21v-7h10v7"/></svg></button>
                         </div>
                     </div>
+                    <!-- 25-dic-2026: al regresar a Facturar, lo que llevaba en esta pestaña (recuperarCaptura) -->
+                    <p id="sigue" class="fa-sigue" role="status" hidden><span id="sigue-txt"></span> <button type="button" id="btn-sigue-nueva" class="fa-link">Empezar de nuevo</button></p>
                     <p id="estado-borrador" class="fa-estado" hidden></p>
 
                     <!-- Paso 1 -->
@@ -735,6 +737,7 @@
         <h2>Mandar <span id="co-folio"></span> por correo</h2>
         <div class="fa-rejilla">
             <label class="fa-campo fa-c6"><span>Lo manda <i>(el nombre que ve tu cliente)</i></span><select id="co-nombre"></select></label>
+            <p id="co-solo-rfc" class="fa-nota fa-c6 fa-solo-rfc" hidden><span></span> <button type="button" class="fa-link" data-poner-nombre>Ponerle nombre</button></p>
             <label class="fa-campo fa-c6"><span>Para <i>(separa con comas)</i></span><input id="co-para"></label>
             <label class="fa-campo fa-c6"><span>Copia</span><input id="co-cc"></label>
             <label class="fa-campo fa-c6"><span>Asunto</span><input id="co-asunto" maxlength="200"></label>
@@ -762,6 +765,7 @@
         <h2>Mandar la cotización <span id="cc-folio"></span></h2>
         <div class="fa-rejilla">
             <label class="fa-campo fa-c6"><span>Lo manda <i>(el nombre que ve tu cliente)</i></span><select id="cc-nombre"></select></label>
+            <p id="cc-solo-rfc" class="fa-nota fa-c6 fa-solo-rfc" hidden><span></span> <button type="button" class="fa-link" data-poner-nombre>Ponerle nombre</button></p>
             <label class="fa-campo fa-c6"><span>Para <i>(separa con comas)</i></span><input id="cc-para"></label>
             <label class="fa-campo fa-c6"><span>Asunto</span><input id="cc-asunto" maxlength="200"></label>
             <label class="fa-campo fa-c6"><span>Mensaje <i>(si lo dejas vacío va uno de fábrica con el total y la vigencia)</i></span><textarea id="cc-mensaje" class="fa-texto" rows="5"></textarea></label>
