@@ -367,7 +367,9 @@
     /* ---------------------------------------------------------------- vista de la empresa activa */
     async function cargarEmpresa() {
         var caja = $("tb-empresa");
+        var turno = E.turnoEmpresa = (E.turnoEmpresa || 0) + 1;          // 25-dic-2026: si cambian la empresa o el mes a media carga, cuenta la última
         var empresa = await Fiscontable.empresaActiva();
+        if (turno !== E.turnoEmpresa) return;
         E.empresa = empresa;
         if (!empresa) {
             caja.innerHTML = '<div class="ui-vacio">' + Fiscontable.icono("edificio") + "<b>Elige una empresa</b><span>Arriba, en el selector de empresa, o haz clic en una fila de «Mis empresas».</span></div>";
@@ -377,7 +379,8 @@
         var periodo = await Fiscontable.periodoActivo();
         var d;
         try { d = await api("/api/tablero/empresa?rfc=" + encodeURIComponent(empresa.rfc) + (periodo ? "&periodo=" + periodo : "")); }
-        catch (e) { caja.innerHTML = '<div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>No se pudo cargar</b><span>" + esc(e.message) + "</span></div>"; return; }
+        catch (e) { if (turno === E.turnoEmpresa) caja.innerHTML = '<div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>No se pudo cargar</b><span>" + esc(e.message) + "</span></div>"; return; }
+        if (turno !== E.turnoEmpresa) return;
         var mes = d.mes_nombre.charAt(0).toUpperCase() + d.mes_nombre.slice(1);
         var cifra = function (titulo, valor, nota) { return '<div class="tb-cifra"><small>' + esc(titulo) + "</small><b>" + esc(valor) + "</b><span>" + esc(nota || "") + "</span></div>"; };
         var iva = d.iva_estimado;

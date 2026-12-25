@@ -100,10 +100,23 @@
 
     /* ------------------------------------------------------------ tabla */
     async function cargar() {
-        if (!E.rfc) { E.datos = { periodos: [], anios: [], tasa_sugerida: {} }; pintar(); return; }
-        try {
-            E.datos = await (await api("/api/isn/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json();
-        } catch (e) { aviso(e.message, true); return; }
+        var turno = E.turno = (E.turno || 0) + 1, datos;
+        if (!E.rfc) { E.datosDe = null; E.datos = { periodos: [], anios: [], tasa_sugerida: {} }; pintar(); return; }
+        // 25-dic-2026: dos cambios de empresa seguidos: gana la última (salían los periodos de una empresa con el nombre de otra, con «Presentar» a la mano)
+        if (E.datosDe !== E.rfc) {                         // mientras llega, nada de la anterior
+            E.datos = { periodos: [], anios: [], tasa_sugerida: {} }; E.datosDe = E.rfc;
+            $("resumen").innerHTML = ""; $("datos-empresa").hidden = true; $("sin-filas").hidden = true;
+            $("tbody").innerHTML = '<tr><td colspan="' + COLS.length + '">Cargando…</td></tr>';
+        }
+        try { datos = await (await api("/api/isn/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json(); }
+        catch (e) {
+            if (turno !== E.turno) return;
+            aviso(e.message, true);
+            if (E.datosVistos !== E.rfc) $("tbody").innerHTML = '<tr><td colspan="4">No se pudo cargar. Vuelve a elegir la empresa.</td></tr>';
+            return;
+        }
+        if (turno !== E.turno) return;
+        E.datos = datos; E.datosVistos = E.rfc;
         pintar();
     }
 
@@ -470,7 +483,7 @@
                 // "¿Presentar?" del Excel: las que dicen No salen sin marcar (se pueden marcar aquí)
                 return "<tr><td><input type=\"checkbox\" data-id=\"" + f.id + "\"" + (listo ? (f.presentar ? " checked" : "") : " disabled") + "></td>" +
                     "<td><b>" + esc(f.nombre || f.rfc) + "</b><br><span class=\"isn-nota\">" + esc(f.rfc) + " · " + esc(f.tipo) + "</span></td>" +
-                    '<td class="xml-num">' + f.trabajadores + '</td><td class="xml-num">' + m(f.base) + '</td><td class="xml-num">' + m(f.impuesto) +
+                    '<td class="xml-num p-chica">' + f.trabajadores + '</td><td class="xml-num p-chica">' + m(f.base) + '</td><td class="xml-num p-chica">' + m(f.impuesto) +
                     '</td><td class="xml-num">' + m(f.a_cargo) + "</td><td>" + (listo ? '<span class="xml-sello isn-sello-listo">Listo</span>' +
                     (f.presentar ? "" : '<br><span class="isn-nota">Excel: No</span>')
                     : '<span class="isn-motivo">' + esc(f.faltan.join(" ")) + "</span>") + "</td></tr>";

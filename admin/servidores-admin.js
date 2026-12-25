@@ -342,7 +342,8 @@
             (v.coinciden === true ? chip("Coinciden", "ok") : v.coinciden === false ? chip("Distintas", "aviso") : chip("Sin revisar", "gris"));
         var notaVersion = v.aviso ? "⚠ " + esc(v.aviso) : v.vps_desde ? "La de la VPS es la de la última copia (" + esc(horaCentro(v.vps_desde)) + ")." :
             "La de la VPS se sabe con la siguiente copia.";
-        var corriente = luz.estado === "sin_datos" ? chip("Sin datos", "gris") : (luz.alerta ? chip("Atención", "mal") : chip("Bien", "ok"));
+        // 25-dic-2026: sin quien mire la corriente no se dice «Bien» (lección 215)
+        var corriente = luz.estado === "sin_datos" ? chip("Sin datos", "gris") : /^sin_(instalar|detector)$/.test(luz.estado || "") ? chip("Nadie la vigila", "aviso") : (luz.alerta ? chip("Atención", "mal") : chip("Bien", "ok"));
         var llave = (ll.relevo ? chip("Relevo prendido", "ok") : chip("Relevo apagado", "gris")) + " " +
             (ll.estado === "ok" ? chip("Vigilante: bien", "ok") : ll.estado === "sin_configurar" ? chip("Vigilante sin configurar", "gris") : chip("Vigilante: no pudo revisar", "mal"));
         var notaLlave = (ll.ultima_lectura ? "Última lectura de la llave: " + esc(horaCentro(ll.ultima_lectura.momento || ll.ultima_lectura)) +

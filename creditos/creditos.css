@@ -16,7 +16,7 @@
 .cr-paquete[aria-checked="true"] { border-color: rgb(var(--ac-500)); background: rgb(var(--ok-50)); }
 .cr-paquete b { display: block; font-size: 18px; color: rgb(var(--g-900)); }
 .cr-paquete span { font-size: 13px; color: rgb(var(--g-600)); }
-.cr-paquete em { display: inline-block; margin-top: 4px; font-style: normal; font-size: 11.5px; font-weight: 700; color: rgb(var(--ok-600)); }
+.cr-paquete em { display: block; margin-top: 4px; font-style: normal; font-size: 11.5px; font-weight: 700; color: rgb(var(--ok-600)); }
 .cr-paquete input { margin-top: 6px; width: 100%; border: 1px solid rgb(var(--g-300)); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
 .cr-cuentas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 14px; }
 .cr-cuenta { border: 1px dashed rgb(var(--g-300)); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; color: rgb(var(--g-700)); }

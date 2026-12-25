@@ -82,7 +82,7 @@
         $("btnVolverEmpresa").hidden = E.origen !== "externos";
         $("seg-rol").hidden = E.origen !== "empresa";
         $("origenTexto").textContent = E.origen === "externos" ? "XML externos · no se guardan" :
-            (E.empresa ? (E.empresa.alias || E.empresa.rfc) + " · " + mesTexto((E.periodo || "") + "-01") : "");
+            (E.empresa ? (E.empresa.alias || E.empresa.rfc) + (E.periodo ? " · " + mesTexto(E.periodo + "-01") : "") : "");
         var cambios = E.filas.filter(function (f) { return f.cambio; }).length;
         if (cambios) Fiscontable.toast && Fiscontable.toast(cambios + " XML cambiaron de estado desde la última revisión.");
     }

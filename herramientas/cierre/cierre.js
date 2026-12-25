@@ -73,7 +73,7 @@
             .concat(d.equipo ? [{ clave: "responsable_txt", etiqueta: "Responsable", tipo: "texto" }] : [])
             .concat([{ clave: "rfc", etiqueta: "RFC", tipo: "texto" }]);
         // En el celular el nombre ocupa menos para que se vean dos o tres pasos sin deslizar
-        var anchos = { empresa: window.innerWidth < 560 ? 150 : 250, avance: 104, situacion: 120, responsable_txt: 160, rfc: 130 };
+        var anchos = { empresa: window.innerWidth < 560 ? 150 : 230, avance: 124, situacion: 120, responsable_txt: 160, rfc: 130 };
         d.columnas.forEach(function (k) { anchos[k] = k === "declaracion" ? 100 : k === "constancia" || k === "validados" || k === "estatales" || k === "voucheo" ? 90 : 70; });
         $("ci-tabla").innerHTML = "";
         E.tabla = FCTabla.estandar({

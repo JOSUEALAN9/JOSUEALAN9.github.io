@@ -148,7 +148,7 @@
 .dm-f .dm-opcional { text-transform: none; letter-spacing: 0; font-weight: 500; color: rgb(var(--g-500)); }
 .dm-f .campo__control { height: 40px; }
 .dm-f select.campo__control { min-width: 112px; }
-.dm-f--rfc { flex: 1 1 120px; max-width: 240px; }   /* un RFC son 13 caracteres: no se estira con la pantalla */
+.dm-f--rfc { flex: 1 1 158px; max-width: 240px; }   /* un RFC son 13 caracteres: no se estira con la pantalla */
 .dm-f--rfc .campo__control { width: 100%; }
 .dm-periodo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .dm-periodo__botones { display: flex; gap: 8px; }

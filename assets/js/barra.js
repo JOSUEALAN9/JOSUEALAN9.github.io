@@ -474,7 +474,7 @@
         ancla.outerHTML =
             '<header class="fc-barra">' +
               '<div class="fc-barra__interior">' +
-                '<a class="fc-marca" href="' + INICIO + '">' +
+                '<a class="fc-marca" href="' + INICIO + '" title="Inicio">' +
                   '<span class="fc-marca__sello">' + simboloMarca() + "</span>" +
                   '<span class="fc-marca__nombre">fiscontable<span class="fc-marca__app">app</span></span>' +
                 "</a>" +
@@ -505,7 +505,7 @@
                     ico(D.campana) +
                     '<span class="fc-contador" id="fc-act-contador" hidden>0</span>' +
                   "</button>" +
-                  '<button type="button" class="fc-accion" id="fc-btn-descargas" aria-haspopup="dialog" aria-label="Mis descargas">' +
+                  '<button type="button" class="fc-accion" id="fc-btn-descargas" aria-haspopup="dialog" aria-label="Mis descargas" title="Mis descargas">' +
                     ico(D.descarga) +
                     '<span class="fc-accion__etiqueta">Descargas</span>' +
                     '<span class="fc-contador" id="fc-contador" hidden>0</span>' +
@@ -878,6 +878,26 @@
     D.buscar = "M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4";
     D.abajo = "M6 9l6 6 6-6";
 
+    // 25-dic-2026: lo elegido a la vista. Mueve solo su barra (nunca la página) y solo si lo elegido quedó fuera
+    function asomar(barra, elegido) {
+        if (!barra || !elegido) return;
+        var b = barra.getBoundingClientRect(), r = elegido.getBoundingClientRect(), aire = 16;
+        if (!b.width || !r.width) return;
+        if (r.right > b.right) barra.scrollLeft += r.right - b.right + aire; else if (r.left < b.left) barra.scrollLeft -= b.left - r.left + aire;
+        if (r.bottom > b.bottom) barra.scrollTop += r.bottom - b.bottom + aire; else if (r.top < b.top) barra.scrollTop -= b.top - r.top + aire;
+    }
+    // Las pestañas que se deslizan (teléfono): «Cotizaciones» elegida salía cortada
+    new MutationObserver(function (cambios) {
+        cambios.forEach(function (c) {
+            if (c.target.getAttribute("aria-selected") !== "true") return;
+            var barra = c.target.closest('[role="tablist"]');
+            if (!barra) return;
+            if (barra._fcMira) barra._fcMira.disconnect();              // también si crece después (le llega su número)
+            barra._fcMira = new ResizeObserver(function () { if (barra.scrollWidth > barra.clientWidth + 1) asomar(barra, c.target); });
+            barra._fcMira.observe(c.target);
+        });
+    }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
+
     function riel(nav, op) {
         var CLAVE_GRUPOS = "fc-riel-grupos:" + (op.id || "menu"), tocados = {};
         document.documentElement.classList.toggle("fc-lateral-chico", lateralChico());
@@ -987,9 +1007,13 @@
             if (it && op.alElegir) op.alElegir(it.dataset.riel, e);
         });
         if (entrada && b.alEscribir) entrada.addEventListener("input", function () { b.alEscribir(entrada.value); });
+        var desliza = false;
+        ["wheel", "touchmove", "pointerdown", "keydown"].forEach(function (x) { caja.addEventListener(x, function () { desliza = true; }, { passive: true }); });
+        function verActual() { if (!desliza) asomar(caja, caja.querySelector(".ui-riel__item--actual")); }     // dónde estás, a la vista (si nadie lo movió)
+        verActual();
         return {
             nav: nav, entrada: entrada,
-            pintar: function (grupos) { caja.innerHTML = lista(grupos); }
+            pintar: function (grupos) { caja.innerHTML = lista(grupos); verActual(); }
         };
     }
 
@@ -1798,16 +1822,17 @@
         perfilActual.empresa_activa = e;
         promesaPerfil = Promise.resolve(perfilActual);
         pintarEmpresa();
-        if (e && (!previa || previa.rfc !== e.rfc) && !cambio) mostrarCambio(e.alias || e.rfc, e.rfc);
+        if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.rfc, e.rfc);
         else if (e) ponerTitulo(e.alias || e.rfc);
         window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: e }));
     }
 
+    var turnoEmpresa = 0, empresaPuesta = 0;          // dos cambios seguidos: la respuesta del primero no pisa al segundo si llega al final
     async function elegirEmpresa(rfc) {
         if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc); }
         anotarEmpresaReciente(rfc);
         cerrarEmpresas();
-        var previa = perfilActual && perfilActual.empresa_activa;
+        var turno = ++turnoEmpresa;
         try {
             var resp = await fetch(API + "/api/mi-perfil/empresa", {
                 method: "PUT", credentials: "include",
@@ -1815,11 +1840,15 @@
             });
             if (!resp.ok) throw new Error(await window.Fiscontable.leerError(resp));
             var r = await resp.json();
+            if (turno < empresaPuesta) return;
+            empresaPuesta = turno;
+            var previa = perfilActual.empresa_activa;
             perfilActual.empresa_activa = r.empresa_activa;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarEmpresa();
             var e = r.empresa_activa;
-            if (e && (!previa || previa.rfc !== e.rfc) && !cambio) mostrarCambio(e.alias || e.nombre || e.rfc, e.rfc);
+            // 25-dic-2026: si se elige otra mientras la anterior todavía carga, el velo y «Ahora ves…» dicen la última (decían la primera)
+            if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.nombre || e.rfc, e.rfc);
             else if (e) ponerTitulo(e.alias || e.nombre || e.rfc);
             window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: r.empresa_activa }));
         } catch (e) {
@@ -4251,7 +4280,7 @@
         c.innerHTML = "<b>Ambiente de pruebas</b><span>Copia de tus datos · Facturar sin valor fiscal · no se presenta ni se cancela nada</span>" +
             '<a href="https://fiscontable.app/">Ir a la web real</a>';
         document.body.appendChild(c);
-        if (p && p.ambiente !== "pruebas") c.querySelector("span").textContent = "⚠ El servidor no está en modo pruebas: revisa FISCONTABLE_MODO_PRUEBAS";
+        if (p && p.ambiente !== "pruebas") c.classList.add("fc-ambiente--ojo"), c.querySelector("span").textContent = "⚠ El servidor no está en modo pruebas: revisa FISCONTABLE_MODO_PRUEBAS";
     }
 
     /* ------------------------------------------------- «Ver como» (N-04): letrero fijo mientras el admin ve como otro usuario */

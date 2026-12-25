@@ -737,7 +737,7 @@ document.addEventListener("DOMContentLoaded", () => {
 function filaLista(c) {
     const ob = obligacionesTexto(c);
     return `<tr data-ficha="${esc(c.rfc)}" tabindex="0">
-        <td class="cli-celda-nombre">${estrella(c)}${avatar(c)}<span class="cli-nombre"><b title="${esc(c.alias)}">${esc(c.alias)}</b><small class="cli-rfc">${esc(c.rfc)}${c.tipo_sociedad ? " · " + esc(c.tipo_sociedad) : ""}</small></span></td>
+        <td><span class="cli-celda-nombre">${estrella(c)}${avatar(c)}<span class="cli-nombre"><b title="${esc(c.alias)}">${esc(c.alias)}</b><small class="cli-rfc">${esc(c.rfc)}${c.tipo_sociedad ? " · " + esc(c.tipo_sociedad) : ""}</small></span></span></td>
         <td><span class="cli-inds">${indicadores(c)}</span></td>
         <td class="cli-obl">${esc(ob)}</td>
         <td class="cli-celda-mas">${!c.efirma_guardada && puedeGuardarEfirma && !soloLectura ? `<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-rfc="${esc(c.rfc)}" data-fc-clic="abrirAccesosDeFila" data-fc-solo>Subir e.firma</button>` : ""}${menuAcciones(c)}</td></tr>`;

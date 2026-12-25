@@ -14,7 +14,6 @@
 .conc-aviso .xml-btn { padding: 5px 12px; font-size: 12.5px; }
 
 .fc-negativo { color: rgb(var(--er-600)); }
-.fc-disponibles { flex: 1; overflow: auto; border: 1px solid rgb(var(--g-200)); border-radius: 10px; }
 
 /* Paneles laterales */
 .conc-panel { width: 760px; overflow: auto; gap: 12px; }
@@ -98,11 +97,7 @@ a.xml-btn { text-decoration: none; }
 
 /* 1-dic-2026 (pase 47): «Hojas del reporte completo» en el panel de columnas (las hojas van en la vista) */
 .fc-panel-extra { flex: none; }
-/* (revisión) en una pantalla bajita (laptop chica, celular acostado) con la sección de hojas abierta, «Disponibles» se quedaba
-   sin lugar y el pie del panel se salía de la pantalla sin poder llegar a él: la lista conserva un mínimo y el panel se desliza */
-.xml-panel { overflow-y: auto; overscroll-behavior: contain; }
-.fc-disponibles { min-height: 76px; }
-.xml-panel .xml-lista { min-height: 96px; flex: none; }
+/* (el alto mínimo de «Visibles» y «Disponibles», y que el panel se deslice, viven en xml.css: sirven a todas las tablas) */
 .fc-panel-extra[hidden] { display: none !important; }
 .conc-hojas__titulo { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 4px; }
 .conc-hojas__titulo::-webkit-details-marker { display: none; }
