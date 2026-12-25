@@ -285,6 +285,7 @@
         var de = nombreEmisor(antes), a = nombreEmisor(nueva);
         var liga = F.recurrenteId ? " Es una recurrente: sigue pendiente en «Hoy toca facturar» de " + de + "."
             : F.facturandoCot || F.cotizacionId ? " Viene de una cotización de " + de + ": la cotización sigue como estaba." : "";
+        if (enDuda()) liga += " Se mandó a timbrar y no sabemos si salió: revisa sus Emitidas antes de volver a hacerla.";
         return preguntarPorCaptura({ titulo: "¿Qué hacemos con la factura que llevabas de " + de + "?",
             texto: "Cambiaste a " + a + ". Esa factura es de " + de + " y no se puede timbrar con otra empresa: la guardamos como prefactura de " + de + " o la descartamos." + liga,
             si: "Guardar como prefactura de " + de }).then(function (r) { return r !== "descartar"; });
@@ -808,6 +809,7 @@
     function nuevaFactura(conservar) {          // conservar = lo recordado de esta empresa se queda (no se pudo guardar)
         if (!conservar) olvidarCaptura();
         F.desde = Date.now(); F.firmaBase = null; F.firmaGuardada = null; F.cotNueva = false; $("sigue").hidden = true;
+        F.porComprobar = F.lugarQuiere = F.prefEn = null;
         F.conceptos = [conceptoVacio()]; F.abierto = 0;
         F.borradorId = null; F.tcManual = false; F.tcAntes = ""; F.relaciones = []; F.claveEnvio = nuevaClave(); F.sustituye = null; F.notaFecha = "";
         $("rel-activar").checked = false; $("p-nota").textContent = "";
@@ -840,6 +842,7 @@
     function ponerCaptura(cap, avisos, regreso) {
         cap = cap || {};
         F.desde = Date.now(); F.firmaGuardada = null; F.cotNueva = false; $("sigue").hidden = true;
+        F.porComprobar = F.lugarQuiere = F.prefEn = null;
         /* 25-dic-2026: sin las ligas de lo que hubiera antes (quien la abre pone las suyas después): copiar una factura mientras se
            facturaba una cotización dejaba esa cotización como facturada con la copia */
         F.borradorId = F.recurrenteId = F.cotizacionId = F.facturandoCot = F.sustituye = null;
@@ -927,10 +930,11 @@
         var p = null;
         try { p = await Fiscontable.perfil(); } catch (e) { /* sin perfil no se recuerda nada */ }
         if (!p || p._error || !(p.persona || p.correo)) return;
-        F.deQuien = [p.persona || p.correo, p.correo || "", (p.viendo_como && p.viendo_como.correo) || "", (p.espacio && p.espacio.tipo) || ""].join("|");
+        var quien = (p.viendo_como && p.viendo_como.admin) || p.persona || p.correo;          // en «Ver como» la persona es el administrador
+        F.deQuien = [quien, p.correo || "", (p.viendo_como && p.viendo_como.correo) || "", (p.espacio && p.espacio.tipo) || ""].join("|");
         try {                                       // lo de otra persona que haya entrado antes en esta pestaña no se queda
             Object.keys(sessionStorage).forEach(function (k) {
-                if (k.indexOf(LLAVE_CAPTURA) === 0 && k.indexOf(LLAVE_CAPTURA + (p.persona || p.correo) + "|") !== 0) sessionStorage.removeItem(k);
+                if (k.indexOf(LLAVE_CAPTURA) === 0 && k.indexOf(LLAVE_CAPTURA + quien + "|") !== 0) sessionStorage.removeItem(k);
             });
         } catch (e) { /* sin almacenamiento */ }
         var pronto = null;
@@ -973,6 +977,8 @@
         return JSON.stringify(c);
     }
     function sinGuardar() { if (!hayCaptura()) return false; var f = firmaCaptura(); return f !== F.firmaBase && f !== F.firmaGuardada; }
+    // ¿Se mandó a timbrar y no se sabe si salió?
+    function enDuda() { return F.enCamino ? MSJ_SIN_RESPUESTA : !$("t-error").hidden && $("t-error").classList.contains("fa-error--revisando") ? $("t-error").textContent : ""; }
     function recordarCaptura() {
         if (!F.deQuien || !F.emisor || F.recuperando || F.recuperada !== F.emisor.rfc) return false;
         if (!hayCaptura() || firmaCaptura() === F.firmaGuardada) { olvidarCaptura(); return false; }
@@ -980,7 +986,9 @@
         var texto = JSON.stringify({ v: 1, de: F.deQuien, rfc: F.emisor.rfc, en: Date.now(), desde: F.desde, captura: cap, paso: F.paso || 1,
             abierto: enviados.indexOf(F.conceptos[F.abierto]), borradorId: F.borradorId, recurrenteId: F.recurrenteId, cotizacionId: F.cotizacionId,
             facturandoCot: F.facturandoCot, cotNueva: F.cotNueva, sustituye: F.sustituye, estado: $("estado-borrador").textContent, firmaBase: F.firmaBase,
-            duda: !$("t-error").hidden && $("t-error").classList.contains("fa-error--revisando") ? $("t-error").textContent : "",
+            duda: enDuda(), prefEn: F.prefEn,
+            // el C.P. elegido, también si es el fiscal (la captura lo manda vacío y al regresar quedaba la sucursal predeterminada)
+            lugar: !$("cinta-lugar").hidden ? $("c-lugar").value : F.lugarQuiere && F.lugarQuiere.rfc === F.emisor.rfc ? F.lugarQuiere.cp : null,
             clienteGuardado: F.clienteGuardado, clienteNuevo: F.clienteNuevo, tcManual: F.tcManual, avisos: $("r-aviso").hidden ? "" : $("r-aviso").textContent });
         try { sessionStorage.setItem(llaveCaptura(), texto); F.recordado = texto; return true; }
         catch (e) { olvidarCaptura(); return false; }          // sin lugar: mejor nada que una vieja
@@ -995,6 +1003,52 @@
             setTimeout(function () { fin(false); }, 250);
         });
     }
+    /* ¿Lo de g (lo recordado) ya se timbró? Lo contesta el servidor (captura-estado); null = no se pudo preguntar */
+    async function preguntarEstado(g) {
+        var cap = g.captura, tope = new AbortController(), reloj = setTimeout(function () { tope.abort(); }, 8000);
+        var p = { rfc: g.rfc, clave: cap.clave_envio, hace: Math.max(0, Math.ceil((Date.now() - (g.desde || g.en)) / 1000)), receptor: (cap.receptor || {}).rfc || "",
+            prefactura: g.borradorId || g.recurrenteId || "", cotizacion: g.facturandoCot || g.cotizacionId || "", sustituye: sustituidos(cap).join(",") };
+        try { return await json("/api/facturacion/captura-estado?" + new URLSearchParams(p), { signal: tope.signal }); }
+        catch (e) { return null; }
+        finally { clearTimeout(reloj); }
+    }
+    function sustituidos(cap) {
+        return (cap.relacionados || []).filter(function (r) { return r && r.tipo_relacion === "04"; }).reduce(function (l, r) { return l.concat(r.uuids || []); }, []).slice(0, 20);
+    }
+    function avisarTimbrada(est, g) {
+        aviso("Lo que llevabas ya se timbró: " + est.folio + ". Está en Emitidas." + (g.sustituye && !est.original_cancelada ? " Falta cancelar la que sustituye, con motivo 01." : ""), "alerta");
+    }
+    // Lo que cambió mientras tanto en la prefactura, la cotización o la factura que sustituye; "" si nada
+    function cambioDeLigas(est, g) {
+        if (g.facturandoCot && est.cotizacion_factura) return "Ojo: la cotización de la que venía ya se facturó (" + est.cotizacion_factura + "). Si timbras esta, salen dos.";
+        if (est.original_cancelada) return "Ojo: la factura que ibas a sustituir ya está cancelada. Revisa en Emitidas si ya hay otra antes de timbrar esta.";
+        if ((g.borradorId || g.recurrenteId) && !est.prefactura) return "La prefactura de la que venía ya no está: si la guardas, queda como nueva.";
+        if ((g.cotizacionId || g.facturandoCot) && !est.cotizacion) return "La cotización de la que venía ya no se puede cambiar: si la guardas, lleva folio nuevo.";
+        if (g.prefEn && est.prefactura_en && est.prefactura_en !== g.prefEn) return "La prefactura de la que venía cambió después de que la abriste: esta es tu versión. Si la guardas, reemplaza a la otra.";
+        return "";
+    }
+    /* Al regresar no se pudo preguntar y viene de algo que otra pestaña, otra persona o la automática pudo timbrar (con otra clave): se
+       pregunta antes de timbrar. true = adelante. */
+    async function comprobarAntes() {
+        var g = F.porComprobar, est = await preguntarEstado(g);
+        if (F.porComprobar !== g) return false;          // entretanto se cambió de empresa o de factura
+        var err = $("t-error"), dice = function (t) { err.textContent = t; err.hidden = false; };
+        if (!est) { dice("No pudimos comprobar si ya se timbró en otro lado. No se mandó nada: intenta de nuevo en un momento."); return false; }
+        if (est.estado === "timbrada") { nuevaFactura(); avisarTimbrada(est, g); return false; }
+        if (est.estado === "revisando") { err.classList.add("fa-error--revisando"); dice(est.mensaje); return false; }
+        F.porComprobar = null;
+        var cambio = cambioDeLigas(est, g);
+        soltarLigas(est, g);
+        if (cambio) dice(cambio);
+        return !cambio;
+    }
+    function soltarLigas(est, g) {
+        if (!est.prefactura) F.borradorId = F.recurrenteId = null;
+        if (!est.cotizacion) F.cotizacionId = null;
+        if (!est.cotizacion && !est.cotizacion_factura) F.facturandoCot = null;       // ya facturada: sigue ligada y el servidor pregunta antes de otra
+        if (est.original_cancelada) F.sustituye = null;
+        $("btn-cotizacion").textContent = F.cotizacionId ? "Guardar cambios de la cotización" : "Guardar como cotización";
+    }
     async function recuperarCaptura() {
         if (!F.deQuien) return;
         var rfc = F.emisor.rfc, g = null, crudo = null;
@@ -1005,44 +1059,34 @@
         panel.inert = true;                         // un momento: que nadie escriba en el formulario que se va a llenar
         $("sigue-txt").textContent = "Recuperando lo que llevabas…"; $("btn-sigue-nueva").hidden = true; $("sigue").hidden = false;
         try {
-            var tope = new AbortController(), reloj = setTimeout(function () { tope.abort(); }, 8000);
-            var pregunta = json("/api/facturacion/captura-estado?rfc=" + encodeURIComponent(rfc) + "&clave=" + encodeURIComponent(cap.clave_envio) +
-                "&hace=" + Math.max(0, Math.ceil((Date.now() - (g.desde || g.en)) / 1000)) + "&receptor=" + encodeURIComponent((cap.receptor || {}).rfc || "") +
-                "&prefactura=" + encodeURIComponent(g.borradorId || g.recurrenteId || "") + "&cotizacion=" + encodeURIComponent(g.facturandoCot || g.cotizacionId || ""),
-                { signal: tope.signal }).catch(function () { return null; });
-            var r = await Promise.all([laTieneOtraPestana(cap.clave_envio), pregunta]);
-            clearTimeout(reloj);
+            var r = await Promise.all([laTieneOtraPestana(cap.clave_envio), preguntarEstado(g)]);
             otra = r[0]; est = r[1];
         } finally { panel.inert = false; $("sigue").hidden = true; $("btn-sigue-nueva").hidden = false; }
-        if (!F.emisor || F.emisor.rfc !== rfc) return;
-        if (est && est.estado === "timbrada") {
-            olvidarCaptura();
-            aviso("Lo que llevabas ya se timbró: " + est.folio + ". Está en Emitidas.", "alerta");
-            return;
-        }
+        if (!F.emisor || F.emisor.rfc !== rfc || !F.deQuien) return;
+        try { if (sessionStorage.getItem(llaveCaptura()) !== crudo) return; } catch (e) { return; }      // se borró mientras se preguntaba (cerrar sesión, Alt+N)
+        if (est && est.estado === "timbrada") { olvidarCaptura(); avisarTimbrada(est, g); return; }
         if (otra) { olvidarCaptura(); aviso("Lo que llevabas sigue abierto en tu otra pestaña.", "alerta"); return; }
         ponerCaptura(cap, null, true);
         F.claveEnvio = cap.clave_envio;             // la misma: si ya hubiera salido, el servidor regresa esa y no timbra otra
         F.desde = g.desde || g.en; F.firmaBase = g.firmaBase; F.sustituye = g.sustituye || null; F.cotNueva = !!g.cotNueva;
-        var hayPref = !est || est.prefactura, hayCot = !est || est.cotizacion;
-        F.borradorId = hayPref ? g.borradorId || null : null; F.recurrenteId = hayPref ? g.recurrenteId || null : null;
-        F.cotizacionId = hayCot ? g.cotizacionId || null : null; F.facturandoCot = hayCot ? g.facturandoCot || null : null;
-        var suelta = (g.borradorId || g.recurrenteId) && !hayPref ? "La prefactura de la que venía ya no está: si la guardas, queda como nueva."
-            : (g.cotizacionId || g.facturandoCot) && !hayCot ? "La cotización de la que venía ya no se puede cambiar: si la guardas, lleva folio nuevo." : "";
-        estadoCaptura(suelta || g.estado || "");
-        $("btn-cotizacion").textContent = F.cotizacionId ? "Guardar cambios de la cotización" : "Guardar como cotización";
+        F.borradorId = g.borradorId || null; F.recurrenteId = g.recurrenteId || null; F.cotizacionId = g.cotizacionId || null; F.facturandoCot = g.facturandoCot || null;
+        F.prefEn = g.prefEn || null;
+        soltarLigas(est || { prefactura: true, cotizacion: true }, g);
+        F.porComprobar = !est && (g.borradorId || g.recurrenteId || g.cotizacionId || g.facturandoCot || sustituidos(cap).length) ? g : null;
+        estadoCaptura((est && cambioDeLigas(est, g)) || g.estado || "");
         F.clienteGuardado = g.clienteGuardado || null; F.clienteNuevo = !!g.clienteNuevo;
         if (F.clienteGuardado) { $("r-actualizar").checked = cap.guardar_cliente === true; $("r-guardar").checked = true; }
         if (g.avisos) { $("r-aviso").textContent = g.avisos; $("r-aviso").hidden = false; }
         var hoy = new Date().toDateString() === new Date(g.en).toDateString();
         if (hoy && g.tcManual && cap.moneda === "USD") { F.tcManual = true; F.tcAntes = ""; $("p-tc").value = cap.tipo_cambio || ""; }      // de otro día se trae el de hoy
-        if (cap.lugar_expedicion) { F.lugarQuiere = { rfc: rfc, cp: cap.lugar_expedicion }; ponerLugar(); }
+        if (g.lugar || cap.lugar_expedicion) { F.lugarQuiere = { rfc: rfc, cp: g.lugar || cap.lugar_expedicion }; ponerLugar(); }
         if (g.abierto >= 0) { F.abierto = g.abierto; pintarConceptos(); }
         pintarCliente(); verRelaciones(); calcular();
         irPaso(Math.min(4, Math.max(1, +g.paso || 1)));
         $("sigue-txt").textContent = "Seguimos con lo que llevabas" + (hoy ? "." : " (del " + fechaDia(fechaLocal(new Date(g.en))) + "): revisa la fecha y los impuestos.");
         $("sigue").hidden = false;
-        var duda = est ? (est.estado === "revisando" ? est.mensaje : "") : g.duda;         // sin respuesta del servidor: lo que decía al salir
+        // sin respuesta del servidor: lo que decía al salir. «Libre» recién mandada: puede ir todavía en camino (la fila de la empresa)
+        var duda = !est ? g.duda : est.estado === "revisando" ? est.mensaje : g.duda === MSJ_SIN_RESPUESTA && Date.now() - g.en < 180000 ? g.duda : "";
         if (duda) { $("t-error").classList.add("fa-error--revisando"); $("t-error").textContent = duda; $("t-error").hidden = false; }
         setTimeout(recordarCaptura, 0);             // ya con lo que quedó (cuando F.recuperando se suelte)
     }
@@ -1051,10 +1095,12 @@
        «Seguir con ella» dejan todo como estaba. */
     async function soltarCaptura() {
         if (F.recuperando) await F.recuperando;
-        if (!F.emisor || !sinGuardar()) return true;
+        var duda = enDuda();
+        if (!F.emisor || (!sinGuardar() && !duda)) return true;
         var que = F.cotNueva || F.cotizacionId ? "cotización" : F.tipo === "E" ? "nota de crédito" : "factura";
         var r = await preguntarPorCaptura({ titulo: "Tienes una " + que + " sin terminar",
-            texto: [$("r-nombre").value.trim() || $("r-rfc").value.trim() || "Sin receptor", dineroM(calcular().total, $("p-moneda").value)].join(" · ") + ". ¿Qué hacemos con ella?",
+            texto: [$("r-nombre").value.trim() || $("r-rfc").value.trim() || "Sin receptor", dineroM(calcular().total, $("p-moneda").value)].join(" · ") + ". " +
+                (duda ? "Se mandó a timbrar y no sabemos si salió: revisa Emitidas antes de volver a hacerla. " : "") + "¿Qué hacemos con ella?",
             si: "Guardar como prefactura", seguir: "Seguir con ella" });
         if (r === "descartar") return true;
         if (r === "guardar") {
@@ -2088,6 +2134,7 @@
         b.disabled = true; b.textContent = "Revisando…";
         var cambios = F.cambiosEmpresa;           // para saber si se cambió de empresa mientras se revisa (revisión 23-nov)
         try {
+            if (F.porComprobar && !(await comprobarAntes())) { b.disabled = false; pintarFolio(); return; }
             var cap = captura();
             var r = await enviar("/api/facturacion/revisar", "POST", { rfc: F.emisor.rfc, captura: cap });
             if (F.cambiosEmpresa !== cambios) { b.disabled = false; pintarFolio(); return; }     // cambió de empresa mientras se revisaba
@@ -2151,6 +2198,9 @@
         if (b.disabled) return;
         b.disabled = true; b.textContent = "Timbrando…";
         var lento = setTimeout(function () { b.textContent = "Timbrando… el SAT está tardando"; }, 15000);
+        // 25-dic-2026 (revisión): desde que se manda se recuerda con su clave, aunque fuera una prefactura ya guardada: con F5 a media
+        // respuesta se pregunta por ella en vez de empezar en blanco (y volver a hacerla con otra clave)
+        F.firmaGuardada = null; F.enCamino = true; recordarCaptura();
         try {
             var r;
             if (F.borradorId) F.pendiente.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
@@ -2172,6 +2222,7 @@
                     throw e;
                 }
             }
+            F.enCamino = false;
             $("dlg-confirmar").close();
             F.ultimo = r;
             if (!$("conf-loc").hidden && $("conf-loc-chk").checked && (F.locNuevos || []).length) guardarLocalesNuevos(F.locNuevos, F.emisor.rfc);
@@ -2212,6 +2263,7 @@
             /* Revisión 24-nov: en finally, también si sale antes (falta el manifiesto, 428): el botón quedaba apagado en
                «Timbrando…» y el aviso de «el SAT está tardando» aparecía después en la siguiente confirmación */
             clearTimeout(lento);
+            F.enCamino = false; recordarCaptura();
             b.disabled = false; b.textContent = "Timbrar";
         }
     }
@@ -3843,7 +3895,7 @@
         if (nombre === null) return;
         try {
             var r = await enviar("/api/facturacion/borradores", "POST", { id: F.borradorId, rfc: F.emisor.rfc, nombre: nombre, captura: cap, total: calcular().total });
-            F.borradorId = r.id;
+            F.borradorId = r.id; F.prefEn = r.actualizado_en || null;
             F.firmaBase = F.firmaGuardada = firma; recordarCaptura();
             estadoCaptura(actual ? "✓ Prefactura «" + r.nombre + "» actualizada: reemplazó la versión anterior." : "✓ Prefactura «" + r.nombre + "» guardada.");
             cargarBorradores();
@@ -3859,7 +3911,7 @@
     function abrirPrefactura(x, recurrente) {
         if (F.vista !== "nueva") vista("nueva");
         ponerCaptura(x.captura, (x.captura || {}).avisos_excel);
-        F.borradorId = x.id;
+        F.borradorId = x.id; F.prefEn = x.actualizado_en || null;
         F.recurrenteId = recurrente ? x.id : null;
         /* 22-nov-2026 (factura-1): la prefactura que viene del Excel conserva su clave por contenido: si ya salió, el servidor
            regresa la que salió en vez de timbrar otra. Solo la prefactura suelta: la plantilla de una recurrente es otra
@@ -4617,7 +4669,8 @@
                 if (!listo) return;          // no se pudo copiar, o prefirió seguir con lo que llevaba
                 F.sustituye = orig.id;
                 F.relaciones = [{ tipo_relacion: "04", uuids: [orig.uuid] }];
-                pintarRelaciones();
+                $("rel-activar").checked = true;          // 25-dic-2026 (revisión): apagado, se veía en la lista pero la factura salía SIN la relación 04
+                verRelaciones(); pintarRelaciones();
                 estadoCaptura("Sustituye a " + (orig.serie ? orig.serie + "-" : "") + orig.folio + ": corrige lo necesario y timbra; luego se cancela la original con motivo 01.");
             });
         });
@@ -4726,7 +4779,7 @@
         });
         /* Atajos: Ctrl+Enter siguiente paso / timbrar · Ctrl+S prefactura · Alt+N nueva · Alt+C agregar concepto */
         document.addEventListener("keydown", async function (ev) {
-            if (F.vista !== "nueva" || !F.emisor || document.querySelector("dialog[open]")) return;
+            if (F.vista !== "nueva" || !F.emisor || F.recuperando || document.querySelector("dialog[open]")) return;
             var ctrl = ev.ctrlKey || ev.metaKey;
             if (ctrl && ev.key === "Enter") { ev.preventDefault(); siguientePaso(); }
             else if (ctrl && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); guardarBorrador(); }
