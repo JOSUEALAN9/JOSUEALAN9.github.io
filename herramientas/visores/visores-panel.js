@@ -350,11 +350,14 @@
             if (turno !== P.turno) return;
             await llaves(P.empresa.rfc);
             if (turno !== P.turno) return;
-            P.datos = d; pintar();
+            P.datos = d; ver(P.vista); pintar();
             if ((d.en_curso || []).length) P.reloj = setTimeout(vigilar, 8000);     // mientras lee, se actualiza solo
             else respaldo("");                   // 2-dic-2026 (pase 48 D): sin e.firma o si falla, se ofrece la contraseña
         } catch (e) {
             if (turno !== P.turno) return;
+            if (P.datos && P.datos.rfc !== P.empresa.rfc) {          // no se quedan los números de la anterior
+                P.datos = null; document.querySelectorAll(".vn-panel").forEach(function (s) { s.hidden = true; });
+            }
             $("vn-estado").innerHTML = '<span class="vn-punto vn-punto--viejo"></span>' + esc(e.message);
         }
     }

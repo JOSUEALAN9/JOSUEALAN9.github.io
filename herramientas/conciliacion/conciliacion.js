@@ -744,7 +744,18 @@
         var datos;
         var yo = (E.nCarga = (E.nCarga || 0) + 1);           // si cambias el periodo mientras carga, gana el último
         try { datos = await apiJSON("/api/conciliacion/datos" + comun + "&regla=" + E.regla + (E.convertir ? "&convertir=" + E.convertir : "")); }
-        catch (e) { if (yo === E.nCarga) { E.carga.quitar(); avisar(e.message); $("conteo-filas").textContent = ""; $("tablas").classList.remove("conc-cargando"); } return; }
+        catch (e) {
+            if (yo !== E.nCarga) return;
+            E.carga.quitar(); avisar(e.message); $("conteo-filas").textContent = ""; $("tablas").classList.remove("conc-cargando");
+            if (E.datos && E.datos.rfc !== E.rfc) {
+                // 25-dic-2026: lo que se veía es de la empresa anterior: no se queda debajo del nombre de esta
+                E.datos = null; $("contenido").hidden = true;
+                $("sin-empresa").hidden = false;
+                $("sin-empresa").innerHTML = '<p class="ctx-vacio__titulo">No se pudo cargar ' + esc(nombreDe(E.rfc)) + '</p><div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario">Reintentar</button></div>';
+                $("sin-empresa").querySelector("button").onclick = function () { cargarDatos(); };
+            }
+            return;
+        }
         if (yo !== E.nCarga || datos.lado !== E.lado || datos.rfc !== E.rfc) return;          // llegó tarde: ya cambiaste de lado o empresa
         E.datos = datos;
         $("tablas").classList.remove("conc-cargando");
