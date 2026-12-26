@@ -796,10 +796,11 @@
     }
 
     async function quitarCsd() {
+        var de = F.emisor;                   // lo que se guarda es de ESTA empresa aunque al contestar ya se esté en otra (lección 332)
         if (!(await Fiscontable.preguntar("¿Quitar el CSD guardado de esta empresa? Ya no podrá timbrar hasta que subas otro."))) return;
         try {
-            await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/csd", { method: "DELETE" });
-            actualizarEmisor(Object.assign({}, F.emisor, { csd: null, listo: false, faltan: F.emisor.faltan.concat(["CSD (sello digital)"]) }));
+            await api("/api/facturacion/emisores/" + encodeURIComponent(de.rfc) + "/csd", { method: "DELETE" });
+            actualizarEmisor(Object.assign({}, de, { csd: null, listo: false, faltan: de.faltan.concat(["CSD (sello digital)"]) }));
         } catch (e) { $("msj-csd").textContent = e.message; }
     }
 
@@ -807,9 +808,9 @@
         var n = parseInt($("c-timbres-n").value, 10);
         if (!n || n < 1) { $("msj-timbres").textContent = "Escribe cuántos."; return; }
         try {
-            var r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(F.emisor.rfc), "PUT", { cantidad: signo * n });
+            var de = F.emisor, r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(de.rfc), "PUT", { cantidad: signo * n });
             F.cfg.timbres_cuenta = r.timbres_cuenta;
-            actualizarEmisor(Object.assign({}, F.emisor, { timbres: r.timbres_empresa, alta_pac: F.emisor.alta_pac || !!r.en_pac }));
+            actualizarEmisor(Object.assign({}, de, { timbres: r.timbres_empresa, alta_pac: de.alta_pac || !!r.en_pac }));
             $("msj-timbres").textContent = r.en_pac ? "✓ Listo. En MultiFacturas puede tardar hasta 5 minutos en aplicarse." : "✓ Listo.";
         } catch (e) { $("msj-timbres").textContent = e.message; }
     }
@@ -3677,9 +3678,9 @@
         if (!n || n < 1) { msjAct("Escribe cuántos.", "error"); return; }
         b.disabled = true; msjAct("");
         try {
-            var r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(F.emisor.rfc), "PUT", { cantidad: n });
+            var de = F.emisor, r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(de.rfc), "PUT", { cantidad: n });
             F.cfg.timbres_cuenta = r.timbres_cuenta;
-            actualizarEmisor(Object.assign({}, F.emisor, { timbres: r.timbres_empresa, alta_pac: F.emisor.alta_pac || !!r.en_pac }));
+            actualizarEmisor(Object.assign({}, de, { timbres: r.timbres_empresa, alta_pac: de.alta_pac || !!r.en_pac }));
             siguienteRequisito(); pintarActivar();
             Fiscontable.toast(r.en_pac ? "Listo. En MultiFacturas puede tardar hasta 5 minutos en aplicarse." : "Timbres pasados.");
         } catch (e) { msjAct(e.message, "error"); b.disabled = false; }
@@ -4590,8 +4591,9 @@
 
     async function quitarLogo() {
         try {
-            await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/logo", { method: "DELETE" });
-            actualizarEmisor(Object.assign({}, F.emisor, { logo: false }));
+            var de = F.emisor;
+            await api("/api/facturacion/emisores/" + encodeURIComponent(de.rfc) + "/logo", { method: "DELETE" });
+            actualizarEmisor(Object.assign({}, de, { logo: false }));
             $("msj-logo").textContent = "Logo quitado.";
         } catch (e) { $("msj-logo").textContent = e.message; }
     }
