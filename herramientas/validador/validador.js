@@ -82,7 +82,7 @@
         $("btnVolverEmpresa").hidden = E.origen !== "externos";
         $("seg-rol").hidden = E.origen !== "empresa";
         $("origenTexto").textContent = E.origen === "externos" ? "XML externos · no se guardan" :
-            (E.empresa ? (E.empresa.alias || E.empresa.rfc) + " · " + mesTexto((E.periodo || "") + "-01") : "");
+            (E.empresa ? (E.empresa.alias || E.empresa.rfc) + (E.periodo ? " · " + mesTexto(E.periodo + "-01") : "") : "");
         var cambios = E.filas.filter(function (f) { return f.cambio; }).length;
         if (cambios) Fiscontable.toast && Fiscontable.toast(cambios + " XML cambiaron de estado desde la última revisión.");
     }
@@ -90,11 +90,14 @@
     /* ---------- XML de la empresa: lo último que se sabe, sin consultar al SAT */
     async function cargarEmpresa() {
         if (!$("btnValidar")) return;                    // módulo sin acceso: la página ya muestra el aviso, no hay tabla
+        var turno = E.turno = (E.turno || 0) + 1;            // 25-dic-2026: si cambian la empresa, el mes o el lado a media carga, cuenta la última
         E.origen = "empresa";
         E.empresa = await Fiscontable.empresaActiva();
         E.periodo = await Fiscontable.periodoActivo();
-        if (!E.empresa) { E.filas = []; pintar(); t.mensaje("Elige una empresa", "Usa el selector de la barra de arriba."); return; }
-        if (!E.periodo) { E.filas = []; pintar(); t.mensaje("Elige un periodo", "Usa el periodo de la barra de arriba."); return; }
+        if (turno !== E.turno) return;
+        E.filas = []; pintar();                              // mientras llega (o si falla), nada de la anterior
+        if (!E.empresa) { t.mensaje("Elige una empresa", "Usa el selector de la barra de arriba."); return; }
+        if (!E.periodo) { t.mensaje("Elige un periodo", "Usa el periodo de la barra de arriba."); return; }
         var p = E.periodo, ultimo = new Date(+p.slice(0, 4), +p.slice(5, 7), 0).getDate();
         var q = new URLSearchParams({ rfc: E.empresa.rfc, desde: p + "-01", hasta: p + "-" + String(ultimo).padStart(2, "0"), rol: E.rol });
         t.cargando("Leyendo los XML de " + (E.empresa.alias || E.empresa.rfc) + "…");
@@ -102,6 +105,7 @@
             var r = await fetch(API + "/api/validador/empresa?" + q, { credentials: "include" });
             if (!r.ok) throw new Error(await Fiscontable.leerError(r));
             var d = await r.json();
+            if (turno !== E.turno || E.origen !== "empresa") return;
             E.filas = d.cfdi.map(function (c) {
                 var parte = E.rol === "emitido" ? c.receptor : c.emisor;
                 return { uuid: c.uuid, rfc: parte.rfc || "", nombre: parte.nombre || "", fecha: c.fecha, mes: mesTexto(c.fecha),
@@ -112,7 +116,7 @@
                          rfc_emisor: c.emisor.rfc || "", rfc_receptor: c.receptor.rfc || "" };
             });
             pintar();
-        } catch (e) { t.error(e.message, cargarEmpresa); }
+        } catch (e) { if (turno === E.turno && E.origen === "empresa") t.error(e.message, cargarEmpresa); }
     }
 
     /* ---------- consulta al SAT, uno por uno (con avance y Detener) */

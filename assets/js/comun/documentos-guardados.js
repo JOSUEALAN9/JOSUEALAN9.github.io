@@ -129,11 +129,13 @@
         E.filtroValor = valor; E.marcados = {};
         E.q("filas").innerHTML = '<tr><td colspan="99" class="fc-docs-vacio">Cargando…</td></tr>';
         E.q("error").hidden = true;
+        var turno = E.turno = (E.turno || 0) + 1, r;          // dos años seguidos (u otra empresa): gana lo último pedido
         try {
-            var r = await E.op.cargar(valor);
+            r = await E.op.cargar(valor);
+            if (turno !== E.turno) return;
             E.todos = r.documentos || [];
             E.nota = r.nota || "";
-        } catch (e) { E.todos = []; E.nota = ""; E.q("error").textContent = e.message; E.q("error").hidden = false; }
+        } catch (e) { if (turno !== E.turno) return; E.todos = []; E.nota = ""; E.q("error").textContent = e.message; E.q("error").hidden = false; }
         pintarFiltros();
         filtrar();
     }

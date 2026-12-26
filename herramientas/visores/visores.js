@@ -102,6 +102,7 @@
     }
 
     async function cargar() {
+        var turno = E.turno = (E.turno || 0) + 1;            // 25-dic-2026: si cambian la empresa o el año a media carga, cuenta la última
         E.empresa = await Fiscontable.empresaActiva().catch(function () { return null; });
         if (!E.empresa) {
             $("vi-cuerpo").hidden = true; $("vi-sin").hidden = false;
@@ -112,9 +113,12 @@
         $("vi-tarjetas").innerHTML = '<div class="vi-cifra"><span class="ui-skel" style="width:60%"></span><span class="ui-skel" style="width:80%;height:22px"></span></div>'.repeat(4);
         if (E.tabla) E.tabla.cargando();
         try {
-            E.datos = await api("/api/visores/anio?rfc=" + encodeURIComponent(E.empresa.rfc) + "&anio=" + $("vi-anio").value);
+            var datos = await api("/api/visores/anio?rfc=" + encodeURIComponent(E.empresa.rfc) + "&anio=" + $("vi-anio").value);
+            if (turno !== E.turno) return;
+            E.datos = datos;
             pintar();
         } catch (e) {
+            if (turno !== E.turno) return;
             $("vi-tarjetas").innerHTML = '<div class="ui-falla" style="grid-column:1/-1">' + Fiscontable.icono("alerta") + "<b>No se pudo cargar</b><span>" + esc(e.message) + "</span></div>";
             $("vi-grafica").innerHTML = "";
         }

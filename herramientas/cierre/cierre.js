@@ -73,7 +73,7 @@
             .concat(d.equipo ? [{ clave: "responsable_txt", etiqueta: "Responsable", tipo: "texto" }] : [])
             .concat([{ clave: "rfc", etiqueta: "RFC", tipo: "texto" }]);
         // En el celular el nombre ocupa menos para que se vean dos o tres pasos sin deslizar
-        var anchos = { empresa: window.innerWidth < 560 ? 150 : 250, avance: 104, situacion: 120, responsable_txt: 160, rfc: 130 };
+        var anchos = { empresa: window.innerWidth < 560 ? 150 : 230, avance: 124, situacion: 120, responsable_txt: 160, rfc: 130 };
         d.columnas.forEach(function (k) { anchos[k] = k === "declaracion" ? 100 : k === "constancia" || k === "validados" || k === "estatales" || k === "voucheo" ? 90 : 70; });
         $("ci-tabla").innerHTML = "";
         E.tabla = FCTabla.estandar({
@@ -155,13 +155,17 @@
     async function cargar() {
         if (E.tabla) E.tabla.cargando("Revisando el cierre de tus empresas…");
         else $("ci-tabla").innerHTML = '<div class="ui-vacio"><span>Revisando el cierre de tus empresas…</span></div>';
-        try { E.datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
+        var turno = E.turno = (E.turno || 0) + 1, datos;            // dos meses seguidos: gana el último elegido
+        try { datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
         catch (e) {
+            if (turno !== E.turno) return;
             if (E.tabla) E.tabla.error(e.message, cargar);
             else $("ci-tabla").innerHTML = '<div class="ui-vacio"><b>No se pudo cargar</b><span>' + esc(e.message) + '</span><button type="button" class="ui-btn ui-btn--secundario" id="ci-reintentar">Reintentar</button></div>';
             var b = $("ci-reintentar"); if (b) b.addEventListener("click", cargar);
             return;
         }
+        if (turno !== E.turno) return;
+        E.datos = datos;
         pintar();
     }
 

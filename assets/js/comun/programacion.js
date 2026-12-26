@@ -39,10 +39,13 @@
                 (auto ? "Avisos" : activa ? "Cambiar" : "Programar") + "</a>" +
             '<a class="fpu__todas" href="/configuracion/?seccion=automatico&sub=programado">Ver todo lo automático</a></div>';
     }
+    var turnoLinea = 0;
     async function refrescar() {
+        var turno = ++turnoLinea, d;                     // al cambiar de empresa, la línea es de la última
         for (var i = 0; i < lineas.length; i++) {
-            try { pintarLinea(lineas[i], await leer(lineas[i].modulo)); }
-            catch (e) { lineas[i].contenedor.innerHTML = ""; }
+            try { d = await leer(lineas[i].modulo); } catch (e) { d = null; }
+            if (turno !== turnoLinea) return;
+            if (d) pintarLinea(lineas[i], d); else lineas[i].contenedor.innerHTML = "";
         }
     }
 

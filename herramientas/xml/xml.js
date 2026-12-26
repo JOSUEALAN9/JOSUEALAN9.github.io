@@ -457,7 +457,18 @@
             E.conteos = respuesta.conteos || null;                // cuántos XML tiene cada pestaña (las que aún no se abren)
             E.banxico = respuesta.banxico || {};                  // para ofrecer el tipo de cambio del DOF al sacar el Excel
             E.convertido = respuesta.convertido || {};            // {modo, con, convertidas, sin_tc} si la tabla viene en pesos
-        } catch (e) { if (yo === E.nCarga) { quitarCarga(); $("conteo-filas").textContent = "No se pudo cargar."; avisar(e.message); } return; }
+        } catch (e) {
+            if (yo !== E.nCarga) return;
+            quitarCarga(); $("conteo-filas").textContent = "No se pudo cargar."; avisar(e.message);
+            if (E.datos && String(E.claveCargada || "").split("|")[0] !== E.rfc) {
+                // 25-dic-2026: lo que se veía es de la empresa anterior: no se queda debajo del nombre de esta
+                E.datos = null; E.cargado = null; E.claveCargada = ""; E.f2Pidiendo = ""; E.filas = []; $("contenido").hidden = true;
+                $("sin-empresa").hidden = false;
+                $("sin-empresa").innerHTML = '<p class="ctx-vacio__titulo">No se pudo cargar ' + esc(nombreDe(E.rfc)) + '</p><div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario">Reintentar</button></div>';
+                $("sin-empresa").querySelector("button").onclick = function () { cargarRegistros(); };
+            }
+            return;
+        }
         E.cargado = pedido.hay ? { rfc: E.rfc, desde: r.desde, hasta: r.hasta, fechas: pedido.fechas, pagosPor: pedido.pagosPor } : null;
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), porFechas()));
         cargarCuentasPago();
@@ -2176,7 +2187,7 @@
     }
 
     function aplicarCambiosSAT(cambios) {
-        if (!cambios || !cambios.length) return;
+        if (!cambios || !cambios.length || !E.datos) return;
         var m = {};
         cambios.forEach(function (c) { m[c.uuid] = c; });
         MODULOS.forEach(function (mod) {

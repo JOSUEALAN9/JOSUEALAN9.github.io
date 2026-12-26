@@ -19,7 +19,7 @@
 .fi-filtros button { border: 1px solid rgb(var(--g-200)); background: rgb(var(--g-0)); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; color: rgb(var(--g-600)); }
 .fi-filtros button[aria-pressed="true"] { background: rgb(var(--g-900)); border-color: rgb(var(--g-900)); color: rgb(var(--g-0)); }
 .fi-filtros button b { color: inherit; margin-left: 2px; }
-.fi-buscar { border: 1px solid rgb(var(--g-200)); border-radius: 10px; padding: 8px 12px; font-size: 13px; min-width: 240px; background: rgb(var(--g-0)); }
+.fi-buscar { border: 1px solid rgb(var(--g-200)); border-radius: 10px; padding: 8px 12px; font-size: 13px; min-width: 290px; background: rgb(var(--g-0)); }
 .fi-seleccion { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: rgb(var(--g-900)); color: rgb(var(--g-0));
   border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); }
 .fi-seleccion[hidden] { display: none; }
@@ -197,4 +197,9 @@ button.fi-mes-estado:hover, button.fi-mes-estado:focus-visible { border-color: r
     .fi-select, .fi-select--porque { flex: 1 1 45%; max-width: none; width: auto; min-width: 0; }
     .fi-buscar--porque { flex: 1 1 100%; width: 100%; }
     .fi-coinciden .xml-btn { width: 100%; justify-content: center; }
+}
+/* 25-dic-2026: en el teléfono, el aviso de una tabla vacía se lee completo (salía cortado a la derecha) */
+@media (max-width: 700px) {
+    .fi-tabla td.xml-vacio { display: block; width: calc(100vw - 44px); padding: 28px 16px; white-space: normal; overflow: visible; border: 0; }
+    .fi-tabla tr:has(> td.xml-vacio) td { background: none; }
 }
