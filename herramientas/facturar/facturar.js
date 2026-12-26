@@ -322,11 +322,6 @@
         $("sin-empresa").hidden = hay;
         document.querySelectorAll("[data-panel]").forEach(function (p) { if (!hay) p.hidden = true; });
         if (!hay) { $("chip-timbres").hidden = true; return; }
-        F.emisor = F.cfg.empresas.filter(function (e) { return e.rfc === F.empresa.rfc; })[0] || null;
-        if (!F.emisor) { aviso("Esa empresa no está en tu directorio.", "error"); return; }
-        aviso("");
-        pintarEmisor();
-        prepararAutoriza();
         if (F.listasDe !== F.empresa.rfc) {               // mientras llega lo suyo, nada de la anterior (ni «Cancelar» sus facturas)
             if (F.listasDe) {
                 F.emitidas = []; F.intentos = []; F.receptores = []; F.productos = []; F.borradores = []; F.recurrentes = []; F.cot = []; F.cotCfg = null; F.pendientes = [];
@@ -335,6 +330,11 @@
             }
             F.listasDe = F.empresa.rfc;
         }
+        F.emisor = F.cfg.empresas.filter(function (e) { return e.rfc === F.empresa.rfc; })[0] || null;
+        if (!F.emisor) { aviso("Esa empresa no está en tu directorio.", "error"); return; }
+        aviso("");
+        pintarEmisor();
+        prepararAutoriza();
         vista(F.vista || "nueva");
         cargarEmitidas();
         cargarReceptores();
