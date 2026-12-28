@@ -17,11 +17,11 @@
     var POR_PAGINA = 50;
     var PESTANAS = [["declaracion", "Declaración"], ["detalle", "Detalle"], ["revision", "Debió retenerse"], ["boveda", "Bóveda"], ["alertas", "Alertas"]];
     var CORTOS = { ret_servicios: "ISR servicios / RESICO", ret_arrendamiento: "ISR arrendamiento", ret_iva: "IVA retenciones" };
-    var SUBS = [["meses", "Meses"], ["cambios", "Cambios después del cierre"], ["pendientes", "Pendientes de pago"], ["por_cancelar", "Por cancelar"],
+    var SUBS = [["meses", "Meses"], ["nomina", "Sueldos y asimilados"], ["cambios", "Cambios después del cierre"], ["pendientes", "Pendientes de pago"], ["por_cancelar", "Por cancelar"],
                 ["marcas", "Marcas"], ["historial", "Historial"]];
 
     var E = { empresa: null, periodoGeneral: null, empresas: [], rfc: null, P: null, datos: null, perfil: null, nCarga: 0,
-              tab: "declaracion", sub: "meses", pagina: 1, historial: null,
+              tab: "declaracion", sub: "meses", pagina: 1, historial: null, nomina: null, abiertos: {},
               det: { lado: "recibidas", impuesto: "", tipo: "", texto: "", avisos: false, noCuentan: false },
               rev: { solo: true }, ale: { grav: "" }, dlg: null };
 
@@ -71,7 +71,7 @@
     }
 
     function abrirEmpresa(rfc) {
-        E.rfc = rfc || null; E.datos = null; E.historial = null; E.pagina = 1;
+        E.rfc = rfc || null; E.datos = null; E.historial = E.nomina = null; E.abiertos = {}; E.pagina = 1;
         cerrarMenus();
         $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
         $("empresa-titulo").textContent = E.rfc ? nombreDe(E.rfc) : "Elegir empresa";
@@ -135,7 +135,7 @@
             var datos = await apiJSON("/api/ret-facturas/papel?" + pedido);
             // lección 90: se pinta solo si lo cargado sigue siendo lo elegido (empresa y periodo)
             if (yo !== E.nCarga || E.rfc !== rfc || datos.rfc !== rfc || consulta() !== pedido) return;
-            E.datos = datos; E.pedido = pedido; E.pagina = 1; E.historial = null;
+            E.datos = datos; E.pedido = pedido; E.pagina = 1; E.historial = E.nomina = null;
         } catch (e) {
             if (yo !== E.nCarga) return;
             E.datos = null;
@@ -208,6 +208,8 @@
             '<div class="iva-caja rf-tarjeta"><p class="iva-caja__titulo">Bóveda</p>' +
             linea(punto(falta > 0 ? "rojo" : "ok") + "Meses por enterar", falta > 0 ? "$" + p0(falta) + " · " + fuera.length + (fuera.length === 1 ? " mes" : " meses") : "Nada",
                   "", "Meses anteriores al periodo sin cerrar y vencidos, o cerrados con algo que falta enterar") +
+            linea(punto("info") + "Por declarar", b.meses.some(function (x) { return x.por_declarar; }) ? "$" + p0(b.meses.reduce(function (s, x) { return s + (x.por_declarar || 0); }, 0)) : "Nada",
+                  "", "Meses abiertos: lo retenido que todavía no vence") +
             linea(punto(b.pendientes_pago.length ? "amarillo" : "ok") + "PPD sin pagar", String(b.pendientes_pago.length), "", "Facturas PPD con retención todavía sin pagar (12 meses)") +
             linea(punto(cancelar ? "rojo" : "ok") + "Por cancelar, vigentes", String(cancelar)) +
             linea(punto("info") + "Vigila desde", esc(b.inicio ? nomMes(b.inicio) : "el periodo")) +
@@ -239,6 +241,7 @@
         if (col.tipo === "fecha") return "<td>" + esc(dmy(v)) + "</td>";
         if (col.tipo === "uuid") return v ? '<td><span class="rf-uuid" title="' + esc(v) + '">' + esc(String(v).slice(0, 8)) + "</span></td>" : "<td></td>";
         if (col.clave === "avisos" || col.clave === "alerta") return '<td class="rf-largo" title="' + esc(v) + '">' + punto(f.gravedad) + esc(v) + "</td>";
+        if (col.clave === "resultado") return '<td class="rf-largo" title="' + esc(f.detalle) + '">' + punto(f.gravedad) + esc(v) + "</td>";
         if (col.clave === "nombre" || col.clave === "motivo" || col.clave === "nota" || col.clave === "detalle") return '<td class="rf-largo" title="' + esc(v) + '">' + esc(v) + "</td>";
         return "<td>" + esc(v == null ? "" : v) + "</td>";
     }
@@ -290,17 +293,18 @@
         return '<span class="rf-etiqueta' + (g ? " rf-etiqueta--" + g : "") + '">' + esc(m_.estado_texto) + "</span>";
     }
 
+    /* Cerrar, reabrir o registrar complementaria: los mismos botones en Declaración y en la Bóveda (28-dic-2026); abren la misma ventana */
+    function accionesMes(x, corto) {
+        if (!puedeEscribir()) return "";
+        if (x.cierre) return (x.estado === "cerrado_dif" ? '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Complementaria">Registrar complementaria</button> ' : "") +
+            '<button type="button" class="rf-accion" data-reabrir="' + x.cierre.id + '" data-mes="' + x.mes + '">Reabrir</button>';
+        return x.mes < E.datos.hoy.slice(0, 7) ? '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Normal">' + (corto ? "Cerrar el mes" : "Ya se declaró: cerrar el mes") + "</button>" : "";
+    }
+
     function panelDeclaracion() {
-        var p = E.datos, hoyMes = p.hoy.slice(0, 7), escribe = puedeEscribir();
+        var p = E.datos;
         $("rf-filtros").innerHTML = "";
         $("rf-panel").innerHTML = p.meses.map(function (x) {
-            var acciones = "";
-            if (escribe && x.cierre) {
-                acciones = (x.estado === "cerrado_dif" ? '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Complementaria">Registrar complementaria</button>' : "") +
-                    '<button type="button" class="rf-accion" data-reabrir="' + x.cierre.id + '" data-mes="' + x.mes + '">Reabrir</button>';
-            } else if (escribe && x.mes < hoyMes) {
-                acciones = '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Normal">Ya se declaró: cerrar el mes</button>';
-            }
             var filas = x.declaracion.map(function (c) {
                 return '<tr class="rf-concepto"><td>' + esc(c.concepto) + '</td><td class="rf-num">' + m(c.importe) + '</td><td class="rf-num">' + p0(c.a_declarar) +
                     "</td><td>" + (c.en_acuse == null ? "" : c.en_acuse ? "Sí" : (c.a_declarar ? '<span class="rf-rojo">No</span>' : "—")) + "</td></tr>" +
@@ -318,7 +322,7 @@
                 (x.acuse ? "<small>Acuse guardado" + (x.acuse.operacion ? " · operación " + esc(x.acuse.operacion) : "") + "</small>" : "");
             var lista = function (arr) { return arr.length ? "<dl>" + arr.map(function (l) { return "<dt>" + esc(l.nombre) + "</dt><dd>" + m(l.importe) + "</dd>"; }).join("") + "</dl>" : "<p>Nada</p>"; };
             return '<section class="rf-mes"><div class="rf-mes__cabeza"><strong>' + esc(may(x.nombre)) + "</strong><small>vence " + esc(dmy(x.vence)) + "</small>" +
-                etiquetaEstado(x) + cierre + '<span class="rf-mes__acciones">' + acciones + "</span></div>" + pc + comp +
+                etiquetaEstado(x) + cierre + '<span class="rf-mes__acciones">' + accionesMes(x) + "</span></div>" + pc + comp +
                 '<div style="overflow-x:auto"><table class="rf-tabla"><thead><tr><th>Concepto · renglón de la declaración</th><th class="rf-num">Importe</th>' +
                 '<th class="rf-num">A declarar (pesos)</th><th>En el acuse</th></tr></thead><tbody>' + filas + "</tbody><tfoot><tr><td>Total a declarar</td><td></td>" +
                 '<td class="rf-num">' + p0(x.total_a_declarar) + "</td><td></td></tr></tfoot></table></div>" +
@@ -405,20 +409,10 @@
         }).join("") + "</div>" +
             (E.sub === "meses" ? '<label>Vigilar desde <select id="rf-inicio"' + (escribe ? "" : " disabled") + ">" + opcionesInicio + "</select></label>" : "");
         if (E.sub === "meses") {
-            var cols = [{ clave: "nombre_cap", titulo: "Mes", tipo: "texto" }, { clave: "estado_texto", titulo: "Estado", tipo: "texto" }, { clave: "vence", titulo: "Vence", tipo: "fecha" }]
-                .concat(p.declaracion_conceptos.map(function (c) { return { clave: "c_" + c.clave, titulo: CORTOS[c.clave] || c.concepto, tipo: "numero" }; }))
-                .concat([{ clave: "total_a_declarar", titulo: "Total", tipo: "numero" }, { clave: "falta_enterar", titulo: "Falta enterar", tipo: "numero" },
-                         { clave: "cierre_txt", titulo: "Cierre o acuse", tipo: "texto" }]);
-            var filas = b.meses.slice().reverse().map(function (x) {
-                var f = Object.assign({}, x, { nombre_cap: may(x.nombre), cierre_txt: x.cierre ? x.cierre.tipo + (x.cierre.num_operacion ? " · op. " + x.cierre.num_operacion : "") + " · " + x.cierre.cerrado_por
-                    : x.acuse ? "Acuse" + (x.acuse.operacion ? " · op. " + x.acuse.operacion : "") : "" });
-                p.declaracion_conceptos.forEach(function (c) { f["c_" + c.clave] = x.a_declarar[c.clave]; });
-                f.gravedad = { vencido: "rojo", cerrado_dif: "rojo", acuse_dif: "rojo" }[x.estado] || null;
-                return f;
-            });
-            tabla(cols, filas, { vacio: "Sin meses." });
+            mesesBoveda(b);
             return;
         }
+        if (E.sub === "nomina") return sueldosYAsimilados();
         if (E.sub === "cambios") return tabla(p.columnas.cambios, b.cambios, { vacio: "Ningún mes cerrado cambió después de su cierre." });
         if (E.sub === "pendientes") return tabla(p.columnas.pendientes, b.pendientes_pago, { acciones: true, totales: true, vacio: "Ninguna factura PPD con retención pendiente de pago (12 meses hacia atrás)." });
         if (E.sub === "por_cancelar") return tabla(p.columnas.por_cancelar, b.por_cancelar, { acciones: true, vacio: "Ninguna factura marcada «se va a cancelar»." });
@@ -437,6 +431,51 @@
                           { clave: "uuid", titulo: "UUID", tipo: "uuid" }, { clave: "nota", titulo: "Nota", tipo: "texto" }],
                 E.historial.map(function (e) { return Object.assign({}, e, { cuando_txt: dmy(e.cuando) + " " + String(e.cuando || "").slice(11, 16) }); }), { vacio: "Nadie ha marcado ni cerrado nada todavía." });
         }
+    }
+
+    /* 28-dic-2026 (el dueño: «como el SAT, que dice total en CFDI, total enterado, diferencia»). Un mes por renglón; al abrirlo, sus conceptos.
+       Sin acuse ni cierre, «Enterado» va con raya: no hay nada registrado. «Sin leer»: el acuse está, pero su importe no se pudo asegurar. */
+    function mesesBoveda(b) {
+        function dif(x, vencido) {
+            if (x == null) return "";
+            return Math.abs(x) > 1 ? '<span class="' + (x > 0 && vencido ? "rf-rojo" : "") + '">' + p0(x) + "</span>" : p0(x);
+        }
+        function enterado(v, hay) { return v == null ? "Sin leer" : hay ? p0(v) : "—"; }
+        var filas = b.meses.slice().reverse();
+        $("rf-panel").innerHTML = '<table class="rf-tabla rf-boveda"><thead><tr><th>Mes</th><th class="rf-num">Total en CFDI</th>' +
+            '<th class="rf-num">Enterado</th><th class="rf-num">Diferencia</th><th>Estado</th><th>Vence</th><th>Cierre o acuse</th><th aria-label="Acciones"></th></tr></thead><tbody>' +
+            filas.map(function (x) {
+                var ab = !!E.abiertos[x.mes], con = x.contra.filter(function (y) { return y.cfdi || y.enterado || y.enterado == null; }), rojo = x.estado !== "abierto";
+                var de = x.cierre ? x.cierre.tipo + (x.cierre.num_operacion ? " · op. " + x.cierre.num_operacion : "") + " · " + x.cierre.cerrado_por
+                    : x.acuse ? "Acuse" + (x.acuse.operacion ? " · op. " + x.acuse.operacion : "") : "";
+                return "<tr><td>" + (con.length ? '<button type="button" class="rf-abre" data-abre="' + x.mes + '" aria-expanded="' + ab + '"><span aria-hidden="true">' + (ab ? "▾" : "▸") + "</span>" + esc(may(x.nombre)) + "</button>" : '<span class="rf-abre">' + esc(may(x.nombre)) + "</span>") +
+                    '</td><td class="rf-num">' + p0(x.total_a_declarar) + '</td><td class="rf-num">' + enterado(x.enterado, x.registrado) + '</td><td class="rf-num">' + dif(x.diferencia, rojo) +
+                    "</td><td>" + etiquetaEstado(x) + (x.por_clasificar ? ' <span class="rf-rojo">+ ' + m(x.por_clasificar) + " sin tipo</span>" : "") + "</td><td>" + esc(dmy(x.vence)) + '</td><td class="rf-largo" title="' + esc(de) + '">' + esc(de) + "</td><td>" + accionesMes(x, true) + "</td></tr>" +
+                    (ab ? con.map(function (y) {
+                        return '<tr class="rf-renglon"><td>' + esc(CORTOS[y.clave] || y.concepto) + '</td><td class="rf-num">' + p0(y.cfdi) + '</td><td class="rf-num">' + enterado(y.enterado, x.registrado) + '</td><td class="rf-num">' + dif(y.diferencia, rojo) +
+                            '</td><td colspan="4">' + (y.fuente ? "Según " + (y.fuente === "Acuse" ? "el acuse" : "el cierre") : "") + "</td></tr>";
+                    }).join("") : "");
+            }).join("") + "</tbody></table>";
+        pintarPie(filas.length, null);
+    }
+
+    /* Lo del visor de nómina del SAT que ya se leyó (Visores › Nómina): se pide al abrir la ficha, no con el papel. */
+    function sueldosYAsimilados() {
+        if (!E.nomina) {
+            var rfc = E.rfc, datos = E.datos;
+            $("rf-panel").innerHTML = '<div class="rf-vacio">Cargando…</div>'; pintarPie(0, null, " ");
+            apiJSON("/api/ret-facturas/nomina?rfc=" + encodeURIComponent(rfc) + "&meses=" + datos.boveda.meses.map(function (x) { return x.mes; }).join(",")).then(function (n) {
+                if (E.datos !== datos) return;                 // cambió de empresa o de periodo mientras llegaba (lección 331)
+                E.nomina = n;
+                if (E.tab === "boveda" && E.sub === "nomina") panelBoveda();
+            }).catch(function (e) { if (E.datos === datos && E.tab === "boveda" && E.sub === "nomina") $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(e.message) + "</div>"; });
+            return;
+        }
+        var n = E.nomina, visor = '<a class="xml-enlace" href="/herramientas/visores/?rfc=' + encodeURIComponent(E.rfc) + '">Visores › Nómina</a>';
+        tabla(n.columnas, n.filas.map(function (f) { return Object.assign({}, f, { mes: may(nomMes(f.mes)) }); }), { vacio: "Sin ISR de sueldos ni de asimilados en estos meses." });
+        var fechas = Object.keys(n.lecturas).map(function (a) { return a + ", leído el " + dmy(n.lecturas[a]); });
+        $("rf-pie").insertAdjacentHTML("beforeend", "<span>" + (fechas.length ? "SAT: " + esc(fechas.join(" · ")) + ". " : "") +
+            (n.sin_lectura.length ? "Falta leer " + esc(n.sin_lectura.join(" y ")) + " en " + visor : fechas.length ? "Para actualizarlo: " + visor : "") + "</span>");
     }
 
     /* ---------------- Alertas ---------------- */
@@ -616,6 +655,11 @@
             if (!E.datos) return;
             if ((b = e.target.closest("[data-pagina]"))) { E.pagina += +b.dataset.pagina; pintarPanel(); $("rf-panel").scrollTop = 0; return; }
             if ((b = e.target.closest("[data-det-lado]"))) { E.det.lado = b.dataset.detLado; E.det.tipo = ""; E.pagina = 1; pintarPanel(); return; }
+            if ((b = e.target.closest("[data-abre]"))) {
+                var mesAb = b.dataset.abre; E.abiertos[mesAb] = !E.abiertos[mesAb]; pintarPanel();
+                b = document.querySelector('[data-abre="' + mesAb + '"]'); if (b) b.focus({ preventScroll: true });
+                return;
+            }
             if ((b = e.target.closest("[data-sub]"))) { E.sub = b.dataset.sub; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-grav]"))) { E.ale.grav = b.dataset.grav; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-ver-sin-tipo]"))) { E.det = Object.assign(E.det, { lado: "recibidas", tipo: "_clasificar", impuesto: "", noCuentan: false }); irA("detalle"); return; }

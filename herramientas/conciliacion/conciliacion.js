@@ -697,9 +697,10 @@
         var conteos = {};
         (c.periodos || []).forEach(function (p) { conteos[p.periodo] = p.n; });
         E.selPeriodo.conteos(conteos);
-        // Orden de prioridad: el enlace (p. ej. desde Administración de XML), luego el periodo
-        // general. Sin ninguno, no se carga nada hasta elegir.
+        // Orden de prioridad: el enlace (p. ej. desde Administración de XML), luego el que ya veías (28-dic-2026: al cambiar de
+        // empresa se queda, como en Administración de XML e IVA), luego el general. Sin ninguno, no se carga nada hasta elegir.
         if (E.urlPeriodo) { E.selPeriodo.poner(E.urlPeriodo); E.urlPeriodo = null; }
+        else if (E.selPeriodo.hayEleccion()) E.selPeriodo.poner(E.selPeriodo.estado());
         else if (E.periodoGeneral) E.selPeriodo.poner({ anio: E.periodoGeneral.slice(0, 4), meses: [E.periodoGeneral.slice(5, 7)] });
         else E.selPeriodo.poner(null);
     }
