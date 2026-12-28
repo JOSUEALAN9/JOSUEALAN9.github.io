@@ -289,7 +289,7 @@
 
     /* ---------------- Declaración ---------------- */
     function etiquetaEstado(m_) {
-        var g = { cerrado: "ok", declarado_acuse: "ok", cerrado_dif: "rojo", acuse_dif: "rojo", vencido: "rojo", abierto: "info" }[m_.estado] || "";
+        var g = { cerrado: "ok", declarado_acuse: "ok", cerrado_dif: "rojo", acuse_dif: "rojo", vencido: "rojo", acuse_sin_leer: "amarillo", abierto: "info" }[m_.estado] || "";
         return '<span class="rf-etiqueta' + (g ? " rf-etiqueta--" + g : "") + '">' + esc(m_.estado_texto) + "</span>";
     }
 
@@ -332,7 +332,7 @@
                 "</dd><dt>IVA retenido por tus clientes</dt><dd>" + m(x.cuadre_iva.emitidas_flujo) + "</dd></dl></div></div></section>";
         }).join("") + '<p class="rf-nota">Se declara el total de cada concepto redondeado a pesos (art. 20 CFF); los renglones van con centavos. Los nombres de los renglones son ' +
             "provisionales hasta copiarlos de la declaración. «Cuadre con el papel de IVA»: sin las marcas de la bóveda, es el mismo IVA retenido del papel de IVA, con centavos (sin redondear). " +
-            "Del acuse guardado solo se sabe qué conceptos trae (no sus importes).</p>";
+            "«En el acuse» dice qué conceptos trae el acuse guardado; cuánto se enteró de cada uno está en la Bóveda.</p>";
         pintarPie(0, null, p.meses.length + (p.meses.length === 1 ? " mes" : " meses"));
     }
 
@@ -453,7 +453,7 @@
                     "</td><td>" + etiquetaEstado(x) + (x.por_clasificar ? ' <span class="rf-rojo">+ ' + m(x.por_clasificar) + " sin tipo</span>" : "") + "</td><td>" + esc(dmy(x.vence)) + '</td><td class="rf-largo" title="' + esc(de) + '">' + esc(de) + "</td><td>" + accionesMes(x, true) + "</td></tr>" +
                     (ab ? con.map(function (y) {
                         return '<tr class="rf-renglon"><td>' + esc(CORTOS[y.clave] || y.concepto) + '</td><td class="rf-num">' + p0(y.cfdi) + '</td><td class="rf-num">' + enterado(y.enterado, x.registrado) + '</td><td class="rf-num">' + dif(y.diferencia, rojo) +
-                            '</td><td colspan="4">' + (y.fuente ? "Según " + (y.fuente === "Acuse" ? "el acuse" : "el cierre") : "") + "</td></tr>";
+                            '</td><td colspan="4">' + (y.enterado == null ? "El acuse no se pudo leer" : y.fuente ? "Según " + (y.fuente === "Acuse" ? "el acuse" : "el cierre") : "") + "</td></tr>";
                     }).join("") : "");
             }).join("") + "</tbody></table>";
         pintarPie(filas.length, null);
@@ -472,7 +472,8 @@
             return;
         }
         var n = E.nomina, visor = '<a class="xml-enlace" href="/herramientas/visores/?rfc=' + encodeURIComponent(E.rfc) + '">Visores › Nómina</a>';
-        tabla(n.columnas, n.filas.map(function (f) { return Object.assign({}, f, { mes: may(nomMes(f.mes)) }); }), { vacio: "Sin ISR de sueldos ni de asimilados en estos meses." });
+        tabla(n.columnas, n.filas.map(function (f) { return Object.assign({}, f, { mes: may(nomMes(f.mes)) }); }), {
+            vacio: n.sin_lectura.length ? "No hay recibos de nómina con ISR en estos meses y falta leer el visor del SAT." : "Sin ISR de sueldos ni de asimilados en estos meses." });
         var fechas = Object.keys(n.lecturas).map(function (a) { return a + ", leído el " + dmy(n.lecturas[a]); });
         $("rf-pie").insertAdjacentHTML("beforeend", "<span>" + (fechas.length ? "SAT: " + esc(fechas.join(" · ")) + ". " : "") +
             (n.sin_lectura.length ? "Falta leer " + esc(n.sin_lectura.join(" y ")) + " en " + visor : fechas.length ? "Para actualizarlo: " + visor : "") + "</span>");

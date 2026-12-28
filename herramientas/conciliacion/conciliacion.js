@@ -215,9 +215,10 @@
         });
         window.addEventListener("fiscontable:periodo", function (ev) {
             E.periodoGeneral = ev.detail;
-            if (!E.rfc || !ev.detail) return;
+            if (!ev.detail) return;
+            // se pone aunque la empresa apenas esté cambiando (E.rfc en blanco): si no, ganaría el mes que ya se veía y este se perdería
             E.selPeriodo.poner({ anio: ev.detail.slice(0, 4), meses: [ev.detail.slice(5, 7)] });
-            cargarDatos();
+            if (E.rfc) cargarDatos();
         });
     }
 

@@ -76,6 +76,7 @@ span.rf-abre { padding-left: 18px; }
 .rf-etiqueta--rojo { background: rgb(var(--er-50)); color: rgb(var(--er-600)); }
 .rf-etiqueta--ok { background: rgb(var(--ok-50)); color: rgb(var(--ok-600)); }
 .rf-etiqueta--info { background: rgb(var(--in-50)); color: rgb(var(--in-600)); }
+.rf-etiqueta--amarillo { background: rgb(var(--av-50)); color: rgb(var(--av-600)); }
 .rf-aviso { margin: 0 14px 10px; border-radius: 10px; padding: 9px 12px; font-size: 13px; }
 .rf-aviso--rojo { background: rgb(var(--er-50)); color: rgb(var(--er-600)); }
 .rf-aviso--amarillo { background: rgb(var(--av-50)); color: rgb(var(--av-600)); }
@@ -119,4 +120,12 @@ span.rf-abre { padding-left: 18px; }
     .rf-boveda th.rf-num, .rf-boveda tr.rf-renglon td:first-child { white-space: normal; }
     .rf-boveda tr.rf-renglon td:first-child { padding-left: 24px; max-width: 124px; }
     .rf-boveda th.rf-num { max-width: 72px; }
+}
+@media (max-width: 380px) {
+    /* 360 px: las mismas cuatro columnas a la vista */
+    .rf-boveda th, .rf-boveda td { padding-left: 3px; padding-right: 3px; }
+    .rf-boveda th:first-child, .rf-boveda td:first-child { padding-left: 6px; }
+    .rf-boveda .rf-abre { gap: 4px; }
+    .rf-boveda span.rf-abre { padding-left: 14px; }
+    .rf-boveda tr.rf-renglon td:first-child { padding-left: 20px; max-width: 112px; }
 }
