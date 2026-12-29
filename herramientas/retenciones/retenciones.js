@@ -725,7 +725,7 @@
        servidor lo recuerda: al recargar sigue ahí) y, al llegar, la tabla se vuelve a pedir sola. */
     var VAL = { reloj: null, n: 0, sin: 0, noap: 0, pidiendo: false };
     /* El SAT contestó y aun así quedaron sin validar (29-dic-2026): se dice, no se queda callado */
-    function noDijo(u) { return !!(u && u.estado === "completado" && u.resumen && u.resumen.sin_validar); }
+    function noDijo(u) { return u && u.estado === "completado" && u.resumen ? Math.max(u.resumen.sin_validar || 0, u.resumen.sin_entender || 0) : 0; }
     function validacion() { return (E.datos && E.datos.validacion) || { pendientes: [], ultima: null, sin_efirma: false }; }
     function enFechas(f, p) { var d = String(f.fecha_exp || "").slice(0, 10); return d >= p.desde && d <= p.hasta; }
     // Lo que validaría el botón: lo marcado o lo que se ve, sin las canceladas (en el SAT no se «descancelan»)
@@ -755,7 +755,7 @@
         var n = hay ? VAL.sin : 0, m = hay ? VAL.noap : 0, partes = [];
         if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
         else {
-            if (u) partes.push(esc(noDijo(u) ? "El SAT contestó " + cuando(u.pedida_en) + ", pero su lista no dice si " + (u.resumen.sin_validar === 1 ? "una está vigente o cancelada." : u.resumen.sin_validar.toLocaleString("es-MX") + " están vigentes o canceladas.")
+            if (u) partes.push(esc(noDijo(u) ? "El SAT contestó " + cuando(u.pedida_en) + ", pero su lista no dice si " + (noDijo(u) === 1 ? "una está vigente o cancelada." : noDijo(u).toLocaleString("es-MX") + " están vigentes o canceladas.")
                 : u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."
                 : "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no salió: " + String(u.mensaje || "el SAT no contestó").replace(/[.\s]*$/, "") + "."));
             if (n) partes.push(n.toLocaleString("es-MX") + " sin validar ante el SAT." + (v.sin_efirma
