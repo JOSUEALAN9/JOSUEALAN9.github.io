@@ -61,6 +61,10 @@
 .rf-tabla tr.rf-renglon td:first-child { padding-left: 26px; }
 .rf-abre { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: rgb(var(--g-900)); }
 button.rf-abre { cursor: pointer; }
+.rf-tabla tr.rf-pista td { white-space: normal; padding: 4px 10px 12px 26px; }
+.rf-pista__caja { position: sticky; left: 26px; max-width: min(860px, calc(100vw - 72px)); display: grid; gap: 8px; padding: 10px 14px; border-radius: 10px; background: rgb(var(--g-50)); border: 1px solid rgb(var(--g-200)); }
+.rf-pista__fila { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; }
+.rf-pista__fila > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 button.rf-abre > span { width: 10px; color: rgb(var(--g-500)); }
 span.rf-abre { padding-left: 18px; }
 .rf-uuid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: rgb(var(--ac-700)); }

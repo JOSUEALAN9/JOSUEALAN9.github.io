@@ -435,6 +435,16 @@
 
     /* 28-dic-2026 (el dueño: «como el SAT, que dice total en CFDI, total enterado, diferencia»). Un mes por renglón; al abrirlo, sus conceptos.
        Sin acuse ni cierre, «Enterado» va con raya: no hay nada registrado. «Sin leer»: el acuse está, pero su importe no se pudo asegurar. */
+    /* 29-dic-2026 (el dueño: «haz que la Bóveda avise de las PPD sin complemento»): se enteró de más y es justo la retención de una PPD que ese mes
+       no cuenta aquí. Se dice cuál y por qué, y desde ahí se marca en qué mes se enteró. */
+    function pistaPpd(x, y) {
+        if (!(y.ppd || []).length) return "";
+        return '<tr class="rf-pista"><td colspan="8"><div class="rf-pista__caja"><strong>' + esc(y.ppd_titulo) + "</strong>" + y.ppd.map(function (f) {
+            return '<div class="rf-pista__fila"><span><b>' + esc(f.folio) + "</b> de " + esc(f.quien) + " · " + m(f.importe) + " · " + esc(f.porque) + "</span>" +
+                (puedeEscribir() ? '<button type="button" class="rf-accion" data-enterada="' + esc(f.uuid) + '" data-mes="' + x.mes + '">Ya se enteró en ' + esc(nomMes(x.mes).split(" ")[0]) + "</button>" : "") + "</div>";
+        }).join("") + "</div></td></tr>";
+    }
+
     function mesesBoveda(b) {
         function dif(x, vencido) {
             if (x == null) return "";
@@ -445,15 +455,16 @@
         $("rf-panel").innerHTML = '<table class="rf-tabla rf-boveda"><thead><tr><th>Mes</th><th class="rf-num">Total en CFDI</th>' +
             '<th class="rf-num">Enterado</th><th class="rf-num">Diferencia</th><th>Estado</th><th>Vence</th><th>Cierre o acuse</th><th aria-label="Acciones"></th></tr></thead><tbody>' +
             filas.map(function (x) {
-                var ab = !!E.abiertos[x.mes], con = x.contra.filter(function (y) { return y.cfdi || y.enterado || y.enterado == null; }), rojo = x.estado !== "abierto";
+                var ab = !!E.abiertos[x.mes], con = x.contra.filter(function (y) { return y.cfdi || y.enterado || y.enterado == null; }), rojo = x.estado !== "abierto", ppd = x.contra.some(function (y) { return (y.ppd || []).length; });
                 var de = x.cierre ? x.cierre.tipo + (x.cierre.num_operacion ? " · op. " + x.cierre.num_operacion : "") + " · " + x.cierre.cerrado_por
                     : x.acuse ? "Acuse" + (x.acuse.operacion ? " · op. " + x.acuse.operacion : "") : "";
                 return "<tr><td>" + (con.length ? '<button type="button" class="rf-abre" data-abre="' + x.mes + '" aria-expanded="' + ab + '"><span aria-hidden="true">' + (ab ? "▾" : "▸") + "</span>" + esc(may(x.nombre)) + "</button>" : '<span class="rf-abre">' + esc(may(x.nombre)) + "</span>") +
-                    '</td><td class="rf-num">' + p0(x.total_a_declarar) + '</td><td class="rf-num">' + enterado(x.enterado, x.registrado) + '</td><td class="rf-num">' + dif(x.diferencia, rojo) +
-                    "</td><td>" + etiquetaEstado(x) + (x.por_clasificar ? ' <span class="rf-rojo">+ ' + m(x.por_clasificar) + " sin tipo</span>" : "") + "</td><td>" + esc(dmy(x.vence)) + '</td><td class="rf-largo" title="' + esc(de) + '">' + esc(de) + "</td><td>" + accionesMes(x, true) + "</td></tr>" +
+                    '</td><td class="rf-num">' + p0(x.total_a_declarar) + '</td><td class="rf-num">' + enterado(x.enterado, x.registrado) + '</td><td class="rf-num">' + (ppd ? '<span title="Coincide con una factura PPD: abre el mes">' + punto("amarillo") + "</span>" : "") + dif(x.diferencia, rojo) +
+                    "</td><td>" + etiquetaEstado(x) + (x.por_clasificar ? ' <span class="rf-rojo">+ ' + m(x.por_clasificar) + " sin tipo</span>" : "") +
+                    (ppd ? ' <button type="button" class="rf-accion" data-abre="' + x.mes + '" data-pista>' + (ab ? "Ocultar PPD" : "Ver PPD") + "</button>" : "") + "</td><td>" + esc(dmy(x.vence)) + '</td><td class="rf-largo" title="' + esc(de) + '">' + esc(de) + "</td><td>" + accionesMes(x, true) + "</td></tr>" +
                     (ab ? con.map(function (y) {
                         return '<tr class="rf-renglon"><td>' + esc(CORTOS[y.clave] || y.concepto) + '</td><td class="rf-num">' + p0(y.cfdi) + '</td><td class="rf-num">' + enterado(y.enterado, x.registrado) + '</td><td class="rf-num">' + dif(y.diferencia, rojo) +
-                            '</td><td colspan="4">' + (y.enterado == null ? "El acuse no se pudo leer" : y.fuente ? "Según " + (y.fuente === "Acuse" ? "el acuse" : "el cierre") : "") + "</td></tr>";
+                            '</td><td colspan="4">' + (y.enterado == null ? "El acuse no se pudo leer" : y.fuente ? "Según " + (y.fuente === "Acuse" ? "el acuse" : "el cierre") : "") + "</td></tr>" + pistaPpd(x, y);
                     }).join("") : "");
             }).join("") + "</tbody></table>";
         pintarPie(filas.length, null);
@@ -540,11 +551,14 @@
 
     function opcionesMes(sel) {
         var hoy = E.datos.hoy.slice(0, 7), y = +hoy.slice(0, 4), mm = +hoy.slice(5, 7), sal = "";
+        // un mes más viejo que la lista (una marca pedida desde la Bóveda) también se ofrece: si no, quedaba elegido el actual
+        var viejo = y * 12 + mm - 24;
+        if (sel && +sel.slice(0, 4) * 12 + +sel.slice(5, 7) <= viejo) sal = '<option value="' + sel + '" selected>' + may(nomMes(sel)) + "</option>";
         for (var i = 0; i < 24; i++) { var k = y + "-" + String(mm).padStart(2, "0"); sal += '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + may(nomMes(k)) + "</option>"; mm--; if (!mm) { mm = 12; y--; } }
         return sal;
     }
 
-    function dialogoMarca(op, uuid) {
+    function dialogoMarca(op, uuid, mes) {
         var rfc = E.rfc, corto = String(uuid).slice(0, 8);
         if (op.indexOf("quitar:") === 0) {
             return enviar("DELETE", "/api/ret-facturas/marcas/" + encodeURIComponent(op.slice(7)) + "?rfc=" + encodeURIComponent(rfc), null, "Marca quitada.");
@@ -552,7 +566,7 @@
         var nota = '<label>Nota (opcional)<textarea id="rf-nota" maxlength="300"></textarea></label>';
         if (op === "enterada") {
             abrirDialogo({ titulo: "Ya se enteró", sub: "Factura " + corto + ". Lo que falte de ella cuenta en ese mes y sus pagos después ya no.",
-                cuerpo: '<label>Mes en que se enteró<select id="rf-periodo">' + opcionesMes(E.datos.periodos[E.datos.periodos.length - 1]) + "</select></label>" + nota,
+                cuerpo: '<label>Mes en que se enteró<select id="rf-periodo">' + opcionesMes(mes || E.datos.periodos[E.datos.periodos.length - 1]) + "</select></label>" + nota,
                 enviar: function () { return { metodo: "POST", ruta: "/api/ret-facturas/marcas", cuerpo: { rfc: rfc, uuid: uuid, tipo: "enterada", periodo: $("rf-periodo").value, nota: $("rf-nota").value } }; } });
         } else if (op === "cancelar") {
             abrirDialogo({ titulo: "Se va a cancelar", sub: "Factura " + corto + ". Deja de contar y sale en rojo hasta que el SAT la tenga cancelada.", cuerpo: nota,
@@ -658,13 +672,14 @@
             if ((b = e.target.closest("[data-det-lado]"))) { E.det.lado = b.dataset.detLado; E.det.tipo = ""; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-abre]"))) {
                 var mesAb = b.dataset.abre; E.abiertos[mesAb] = !E.abiertos[mesAb]; pintarPanel();
-                b = document.querySelector('[data-abre="' + mesAb + '"]'); if (b) b.focus({ preventScroll: true });
+                b = document.querySelector('[data-abre="' + mesAb + '"]' + (b.hasAttribute("data-pista") ? "[data-pista]" : "")); if (b) b.focus({ preventScroll: true });
                 return;
             }
             if ((b = e.target.closest("[data-sub]"))) { E.sub = b.dataset.sub; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-grav]"))) { E.ale.grav = b.dataset.grav; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-ver-sin-tipo]"))) { E.det = Object.assign(E.det, { lado: "recibidas", tipo: "_clasificar", impuesto: "", noCuentan: false }); irA("detalle"); return; }
             if ((b = e.target.closest("[data-menu]"))) { e.stopPropagation(); abrirMenu(b); return; }
+            if ((b = e.target.closest("[data-enterada]"))) { if (puedeEscribir()) dialogoMarca("enterada", b.dataset.enterada, b.dataset.mes); return; }
             if ((b = e.target.closest("[data-cerrar]"))) { if (puedeEscribir()) dialogoCierre(b.dataset.cerrar, b.dataset.tipo); return; }
             if ((b = e.target.closest("[data-reabrir]"))) {
                 if (!puedeEscribir()) return;
