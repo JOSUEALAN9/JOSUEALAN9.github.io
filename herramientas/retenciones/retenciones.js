@@ -724,6 +724,8 @@
        madrugada o, ya, este botón, para lo que se ve o lo marcado. El SAT tarda de minutos a horas: la nota dice a qué hora se pidió (el
        servidor lo recuerda: al recargar sigue ahí) y, al llegar, la tabla se vuelve a pedir sola. */
     var VAL = { reloj: null, n: 0, sin: 0, noap: 0, pidiendo: false };
+    /* El SAT contestó y aun así quedaron sin validar (29-dic-2026): se dice, no se queda callado */
+    function noDijo(u) { return !!(u && u.estado === "completado" && u.resumen && u.resumen.sin_validar); }
     function validacion() { return (E.datos && E.datos.validacion) || { pendientes: [], ultima: null, sin_efirma: false }; }
     function enFechas(f, p) { var d = String(f.fecha_exp || "").slice(0, 10); return d >= p.desde && d <= p.hasta; }
     // Lo que validaría el botón: lo marcado o lo que se ve, sin las canceladas (en el SAT no se «descancelan»)
@@ -749,11 +751,12 @@
         // La nota: lo pedido que toca algo de lo que se ve; si no salió, por qué; y lo que falta validar
         var anio = Number(anioPapel());          // las del año del papel se expiden ese año o el siguiente (las constancias anuales)
         var deAqui = function (x) { return papel ? x.hasta >= anio + "-01-01" && x.desde <= (anio + 1) + "-12-31" : E.filas.some(function (f) { return !f._cancelada && enFechas(f, x); }); };
-        var va = hay && v.pendientes.filter(deAqui)[0], u = hay && !va && v.ultima && v.ultima.estado !== "completado" && v.ultima.estado !== "cancelado" && deAqui(v.ultima) ? v.ultima : null;
+        var va = hay && v.pendientes.filter(deAqui)[0], u = hay && !va && v.ultima && (v.ultima.estado !== "completado" || noDijo(v.ultima)) && v.ultima.estado !== "cancelado" && deAqui(v.ultima) ? v.ultima : null;
         var n = hay ? VAL.sin : 0, m = hay ? VAL.noap : 0, partes = [];
         if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
         else {
-            if (u) partes.push(esc(u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."
+            if (u) partes.push(esc(noDijo(u) ? "El SAT contestó " + cuando(u.pedida_en) + ", pero su lista no dice si " + (u.resumen.sin_validar === 1 ? "una está vigente o cancelada." : u.resumen.sin_validar.toLocaleString("es-MX") + " están vigentes o canceladas.")
+                : u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."
                 : "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no salió: " + String(u.mensaje || "el SAT no contestó").replace(/[.\s]*$/, "") + "."));
             if (n) partes.push(n.toLocaleString("es-MX") + " sin validar ante el SAT." + (v.sin_efirma
                 ? !puede ? " Falta guardar su e.firma." : ' Para validar' + (n === 1 ? "la" : "las") + ', <a href="/clientes/?editar=' + encodeURIComponent(E.rfc || "") + '&ficha=accesos">guarda su e.firma</a>.'
