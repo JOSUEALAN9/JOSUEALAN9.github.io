@@ -365,12 +365,24 @@ b.fa-mal, small.fa-mal { color: rgb(var(--er-600)); }
 .fa-conc th:first-child { border-top-left-radius: 14px; } .fa-conc th:last-child { border-top-right-radius: 14px; }
 .fa-conc th.fa-num { text-align: right; }
 .fa-conc td { padding: 8px; border-bottom: 1px solid rgb(var(--g-100)); vertical-align: top; }
-.fa-conc input, .fa-conc select { width: 100%; font: inherit; font-size: 13.5px; border: 1px solid transparent; border-radius: 8px; padding: 7px 8px; background: transparent; color: rgb(var(--g-900)); }
-.fa-conc input:hover, .fa-conc select:hover { border-color: rgb(var(--g-200)); background: rgb(var(--g-0)); }
-.fa-conc input:focus, .fa-conc select:focus { outline: none; border-color: rgb(var(--ac-600)); background: rgb(var(--g-0)); box-shadow: 0 0 0 3px rgb(var(--ac-100)); }
+.fa-conc input, .fa-conc select, .fa-conc textarea { width: 100%; font: inherit; font-size: 13.5px; border: 1px solid transparent; border-radius: 8px; padding: 7px 8px; background: transparent; color: rgb(var(--g-900)); }
+.fa-conc input:hover, .fa-conc select:hover, .fa-conc textarea:hover { border-color: rgb(var(--g-200)); background: rgb(var(--g-0)); }
+.fa-conc input:focus, .fa-conc select:focus, .fa-conc textarea:focus { outline: none; border-color: rgb(var(--ac-600)); background: rgb(var(--g-0)); box-shadow: 0 0 0 3px rgb(var(--ac-100)); }
 .fa-conc input.fa-num { text-align: right; font-variant-numeric: tabular-nums; }
-.fa-conc__cant { width: 70px; } .fa-conc__precio { width: 130px; } .fa-conc__desc { width: 92px; } .fa-conc__imp { width: 190px; }
-.fa-conc td:first-child { width: 70px; }
+/* (los renglones guardados: lo que sobra es para el concepto; de uno largo se ven tres líneas y completo al tocarlo o con el ratón encima) */
+.fa-conc__cant { width: 52px; } .fa-conc__precio { width: 108px; } .fa-conc__desc { width: 76px; } .fa-conc__imp { width: 96px; }
+.fa-conc--guardado .fa-conc__texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* 29-dic-2026 (el dueño): el renglón que se edita, con sus columnas fijas: el concepto a todo lo ancho y lo demás abajo */
+.fa-conc--solo-abierto thead { display: none; }
+.fa-conc--abierto > td { padding: 12px 12px 6px; }
+.fa-cr { display: grid; grid-template-columns: 64px 150px 92px minmax(0, 1fr) 44px 92px; grid-template-areas: "prod prod prod prod prod acc" "cant precio desc imp importe importe"; gap: 10px; align-items: start; }
+.fa-cr > div { min-width: 0; }
+.fa-cr__prod { grid-area: prod; } .fa-cr__cant { grid-area: cant; } .fa-cr__precio { grid-area: precio; } .fa-cr__desc { grid-area: desc; } .fa-cr__imp { grid-area: imp; }
+.fa-cr__importe { grid-area: importe; text-align: right; }
+.fa-cr .fa-cr__acc { grid-area: acc; width: auto; text-align: right; padding-top: 24px !important; }
+.fa-cr__t { display: block; margin: 0 0 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--g-600)); }
+.fa-cr__total { display: block; padding-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fa-conc textarea { display: block; resize: none; line-height: 1.4; min-height: 36px; max-height: 240px; overflow-y: auto; field-sizing: content; }
 .fa-conc__importe { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 15px !important; }
 .fa-conc__sub { display: block; font-size: 11px; color: rgb(var(--g-500)); padding: 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .fa-conc__final { background: rgb(var(--av-50)) !important; border-color: rgb(var(--av-200)) !important; }
@@ -402,6 +414,10 @@ b.fa-mal, small.fa-mal { color: rgb(var(--er-600)); }
     .fa-conc__fila td:nth-child(1) input, .fa-conc__fila td:nth-child(3) input, .fa-conc__fila td:nth-child(4) input, .fa-conc__fila td:nth-child(5) select { border-color: rgb(var(--g-200)); background: rgb(var(--g-0)); }
     .fa-conc__acc { grid-area: acc; text-align: right; }
     .fa-prod__sug { min-width: 0; }
+    .fa-conc__fila.fa-conc--abierto { display: block; } .fa-conc--abierto > td { display: block; }
+    .fa-cr { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "prod prod prod" "cant precio desc" "imp imp importe" "acc acc acc"; gap: 8px; }
+    .fa-cr .fa-cr__acc { padding-top: 0 !important; }
+    .fa-cr__total { font-size: 13px; }
     .fa-conc__detalle { margin: -6px 0 8px; }
     .fa-conc__detalle { display: block; } .fa-conc__detalle td { display: block; width: auto !important; border-radius: 10px; }
 }
@@ -583,12 +599,12 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 .fa-conc--guardado .fa-conc__importe { padding-top: 11px !important; }
 .fa-conc--guardado .fa-conc__acc { padding-top: 6px !important; }
 .fa-conc--guardado .fa-conc__sub { padding: 0; }
-.fa-conc__texto { display: block; color: rgb(var(--g-900)); overflow-wrap: anywhere; }
+.fa-conc__texto { color: rgb(var(--g-900)); overflow-wrap: anywhere; }
 .fa-conc__vacio { color: rgb(var(--g-500)); }
-.fa-conc--abierto td, .fa-conc--abierto + .fa-conc__detalle td { background: rgb(var(--ac-50)); }
+.fa-conc--abierto td, .fa-conc--abierto:hover td, .fa-conc--abierto + .fa-conc__detalle td { background: rgb(var(--ac-50)); }
 .fa-conc--abierto td:first-child { box-shadow: inset 3px 0 0 rgb(var(--ac-600)); }
 .fa-conc--abierto + .fa-conc__detalle td { box-shadow: inset 3px 0 0 rgb(var(--ac-600)); }
-.fa-conc--abierto input, .fa-conc--abierto select, .fa-conc--abierto + .fa-conc__detalle input, .fa-conc--abierto + .fa-conc__detalle select { border-color: rgb(var(--g-300)); background: rgb(var(--g-0)); }
+.fa-conc--abierto input, .fa-conc--abierto select, .fa-conc--abierto textarea, .fa-conc--abierto + .fa-conc__detalle input, .fa-conc--abierto + .fa-conc__detalle select { border-color: rgb(var(--g-300)); background: rgb(var(--g-0)); }
 .fa-conc--error td:first-child { box-shadow: inset 3px 0 0 rgb(var(--er-600)); }
 .fa-conc--guardado.fa-conc--error td { background: rgb(var(--er-50)); }
 .fa-conc__err { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; color: rgb(var(--er-600)); }

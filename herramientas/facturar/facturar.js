@@ -1296,6 +1296,17 @@
         pintarConceptos();
     }
 
+    /* Lo que da el renglón; se pone al día mientras se escribe (calcular) */
+    function cuentasRenglon(t) {
+        return "Base " + dinero(t.base) + " · IVA " + dinero(t.iva) + (t.ret ? " · retenciones " + dinero(t.ret) : "") + " · <b>total del renglón " + dinero(t.total) + "</b>";
+    }
+    /* 29-dic-2026 (el dueño: «que el concepto no se quede cortito»): la casilla del concepto crece con lo que se escribe. Donde el
+       navegador lo hace solo (field-sizing, en el CSS) no se toca. */
+    var CRECE_SOLO = !!(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"));
+    function ajustarAlto(el) {
+        if (CRECE_SOLO || !el || !el.scrollHeight) return;
+        el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px";
+    }
     function filaConcepto(c, i) {
         var imp = c._otro ? "otro" : impuestoDe(c), t = totalConcepto(c), abierto = i === F.abierto, varios = F.conceptos.length > 1;
         var importe = '<td class="fa-num fa-conc__importe" data-importe>' + (c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe)) + "</td>";
@@ -1309,7 +1320,7 @@
                 : (num(c.valor_unitario) ? (c.seis ? dineroExacto(num(c.valor_unitario)) : dinero(num(c.valor_unitario))) : "—");
             return '<tr class="fa-conc__fila fa-conc--guardado' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '" tabindex="0" title="Toca para editar">' +
                 '<td class="fa-num" data-campo="cantidad">' + esc(c.cantidad || "") + "</td>" +
-                '<td class="fa-conc__prod" data-campo="descripcion"><span class="fa-conc__texto">' + (c.descripcion ? esc(c.descripcion) : '<i class="fa-conc__vacio">Sin descripción</i>') + "</span>" +
+                '<td class="fa-conc__prod" data-campo="descripcion"><span class="fa-conc__texto" title="' + esc(c.descripcion) + '">' + (c.descripcion ? esc(c.descripcion) : '<i class="fa-conc__vacio">Sin descripción</i>') + "</span>" +
                 '<small class="fa-conc__sub">' + esc(textoClave(c)) + "</small>" + error + "</td>" +
                 '<td class="fa-num" data-campo="' + (c.modo === "final" ? "final" : "valor_unitario") + '">' + precio + "</td>" +
                 '<td class="fa-num" data-campo="descuento">' + (num(c.descuento) ? dinero(num(c.descuento)) : "—") + "</td>" +
@@ -1322,16 +1333,20 @@
                   '<small class="fa-conc__sub">' + subPrecio(c) + "</small>"
                 : '<input data-c="valor_unitario" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.valor_unitario)) + '" placeholder="0.00" aria-label="Precio unitario">') +
             '<label class="ui-check fa-conc__incl" title="Escribe lo que paga el receptor por este renglón y se calcula el precio sin impuestos, exacto al centavo"><input type="checkbox" data-c="modo"' + (c.modo === "final" ? " checked" : "") + "> Incluye impuestos</label>";
-        var fila = '<tr class="fa-conc__fila fa-conc--abierto' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '">' +
-            '<td><input data-c="cantidad" inputmode="decimal" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad"></td>' +
-            '<td class="fa-conc__prod"><div class="fa-prod"><input data-c="descripcion" maxlength="1000" value="' + esc(c.descripcion) + '" placeholder="Escribe el concepto o búscalo en tu catálogo…" autocomplete="off" aria-label="Concepto">' +
-            '<div class="fa-prod__sug" hidden></div></div><small class="fa-conc__sub">' + esc(textoClave(c)) + "</small></td>" +
-            "<td>" + celdaPrecio + "</td>" +
-            '<td><input data-c="descuento" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento"></td>' +
-            '<td><select data-c="impuesto" aria-label="Impuesto" title="' + esc(DETALLE_IMP[imp] || IMPUESTOS[imp][0]) + '">' + Object.keys(IMPUESTOS).map(function (k) { return '<option value="' + k + '"' + (k === imp ? " selected" : "") + ">" + esc(IMPUESTOS[k][0]) + "</option>"; }).join("") + "</select></td>" +
-            importe +
-            '<td class="fa-conc__acc">' + botonIcono("palomita", "data-guardar-fila", "Guardar renglón (Enter)", "ui-icono-btn--ok") + botonIcono("copiar", "data-duplicar", "Duplicar") +
-            (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</td></tr>";
+        /* 29-dic-2026 (el dueño: «se va recorriendo el cuadrito», «que el concepto no se quede cortito»): el renglón que se edita va en una sola
+           celda con sus propias columnas de ancho fijo. El concepto lleva una línea completa y crece hacia abajo; escribir un precio largo ya no
+           mueve nada, ni aquí ni en los renglones guardados. */
+        var campo = function (clase, titulo, dentro) { return '<div class="fa-cr__' + clase + '"><span class="fa-cr__t">' + titulo + "</span>" + dentro + "</div>"; };
+        var fila = '<tr class="fa-conc__fila fa-conc--abierto' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '"><td colspan="7"><div class="fa-cr">' +
+            '<div class="fa-cr__prod fa-conc__prod"><span class="fa-cr__t">Concepto</span><div class="fa-prod"><textarea data-c="descripcion" rows="1" maxlength="1000" placeholder="Escribe el concepto o búscalo en tu catálogo…" autocomplete="off" aria-label="Concepto">' + esc(c.descripcion) + "</textarea>" +
+            '<div class="fa-prod__sug" hidden></div></div><small class="fa-conc__sub">' + esc(textoClave(c)) + "</small></div>" +
+            campo("cant", "Cantidad", '<input data-c="cantidad" inputmode="decimal" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad">') +
+            campo("precio", "Precio", celdaPrecio) +
+            campo("desc", "Descuento", '<input data-c="descuento" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento">') +
+            campo("imp", "Impuesto", '<select data-c="impuesto" aria-label="Impuesto" title="' + esc(DETALLE_IMP[imp] || IMPUESTOS[imp][0]) + '">' + Object.keys(IMPUESTOS).map(function (k) { return '<option value="' + k + '"' + (k === imp ? " selected" : "") + ">" + esc(IMPUESTOS[k][0]) + "</option>"; }).join("") + "</select>") +
+            campo("importe", "Importe", '<b class="fa-cr__total" data-importe>' + (c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe)) + "</b>") +
+            '<div class="fa-cr__acc fa-conc__acc">' + botonIcono("palomita", "data-guardar-fila", "Guardar renglón (Enter)", "ui-icono-btn--ok") + botonIcono("copiar", "data-duplicar", "Duplicar") +
+            (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</div></div></td></tr>";
         var retIsr = { "": "Sin retención", "10": "10 %", "1.25": "1.25 % (RESICO)" };
         var retIva = { "": "Sin retención", "10.6667": "2/3 del IVA", "4": "4 % (fletes)", "6": "6 % (subcontratación)", "16": "16 %" };
         var ivas = { "16": "16 %", "8": "8 %", "0": "0 %", "exento": "Exento" };
@@ -1344,8 +1359,7 @@
             (imp === "otro" ? '<label class="fa-campo fa-c2"><span>IVA</span><select data-c="iva">' + opciones(ivas, c.iva, false) + "</select></label>" +
                 '<label class="fa-campo fa-c2"><span>Retención de ISR</span><select data-c="ret_isr">' + opciones(retIsr, c.ret_isr || "", false) + "</select></label>" +
                 '<label class="fa-campo fa-c2"><span>Retención de IVA</span><select data-c="ret_iva">' + opciones(retIva, c.ret_iva || "", false) + "</select></label>" : "") +
-            '<div class="fa-campo fa-c6 fa-conc__nota"><p class="fa-nota">Base ' + dinero(t.base) + " · IVA " + dinero(t.iva) + (t.ret ? " · retenciones " + dinero(t.ret) : "") +
-            " · <b>total del renglón " + dinero(t.total) + '</b> · <button type="button" class="fa-link" data-guardar-prod>' + (c.producto_id ? "Actualizar en el catálogo" : "Guardar en el catálogo") + "</button></p>" +
+            '<div class="fa-campo fa-c6 fa-conc__nota"><p class="fa-nota"><span data-cuentas>' + cuentasRenglon(t) + '</span> · <button type="button" class="fa-link" data-guardar-prod>' + (c.producto_id ? "Actualizar en el catálogo" : "Guardar en el catálogo") + "</button></p>" +
             '<p class="fa-nota fa-conc__teclas">Enter guarda y abre otro renglón · Tab pasa al siguiente campo · Esc cierra</p></div>' +
             "</div></td></tr>";
     }
@@ -1353,6 +1367,7 @@
     function pintarConceptos() {
         if (F.abierto == null || F.abierto >= F.conceptos.length) F.abierto = -1;
         $("conceptos").innerHTML = F.conceptos.map(filaConcepto).join("");
+        $("conceptos").closest("table").classList.toggle("fa-conc--solo-abierto", F.abierto >= 0 && F.conceptos.length === 1);          // sin renglones guardados, los títulos de la tabla sobran
         document.querySelectorAll("#conceptos .fa-clave").forEach(function (caja) {
             var c = F.conceptos[+caja.dataset.i];
             widgetClave(caja, caja.dataset.clave, caja.dataset.clave === "prod" ? c.clave_prod : c.clave_unidad, function (clave, texto) {
@@ -1360,6 +1375,7 @@
                 refrescarSub(+caja.dataset.i);
             });
         });
+        ajustarAlto(document.querySelector('#conceptos [data-c="descripcion"]'));
         calcular();
     }
 
@@ -1380,7 +1396,11 @@
     function enfocarConcepto(i, campo) {
         var fila = document.querySelector('.fa-conc__fila[data-i="' + i + '"]');
         var el = fila && (fila.querySelector('[data-c="' + (campo || "descripcion") + '"]') || fila.querySelector('[data-c="descripcion"]'));
-        if (el) { el.focus(); if (el.select && el.tagName === "INPUT" && el.type !== "checkbox") el.select(); }
+        if (el) {
+            el.focus();
+            if (el.tagName === "TEXTAREA") el.setSelectionRange(el.value.length, el.value.length);          // un texto largo se sigue, no se reemplaza
+            else if (el.select && el.tagName === "INPUT" && el.type !== "checkbox") el.select();
+        }
     }
     /* Guardar el renglón abierto: si le falta algo, se queda abierto y dice qué; nuevo=true abre uno en blanco debajo */
     function guardarConcepto(nuevo) {
@@ -1413,6 +1433,8 @@
         F.conceptos.forEach(function (c, i) {
             var el = document.querySelector('.fa-conc__fila[data-i="' + i + '"] [data-importe]');
             if (el) { var t = totalConcepto(c); el.textContent = c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe); }
+            var cu = i === F.abierto && document.querySelector('.fa-conc__detalle[data-i="' + i + '"] [data-cuentas]');
+            if (cu) cu.innerHTML = cuentasRenglon(t || totalConcepto(c));
         });
         var tt = totalesDe(F.conceptos), sub = tt.importe, desc = tt.descuento, iva = tt.iva, ret = tt.ret, total = tt.total;
         var loc = cuentasLocales();             // impuestos locales: + traslados − retenciones (pase «loc»)
@@ -4854,6 +4876,7 @@
             var campo = ev.target.closest("[data-c]"); if (!campo) return;
             var i = +campo.closest("[data-i]").dataset.i, c = F.conceptos[i], k = campo.dataset.c;
             c.pendiente = false;
+            if (!enDuda()) $("t-error").hidden = true;          // el error de antes ya no dice nada de lo que se está escribiendo
             if (c.error) { c.error = null; document.querySelectorAll('#conceptos [data-i="' + i + '"] .fa-conc__err').forEach(function (x) { x.remove(); }); var tr0 = document.querySelector('.fa-conc__fila[data-i="' + i + '"]'); if (tr0) tr0.classList.remove("fa-conc--error"); }
             if (k === "modo") {
                 c.modo = campo.checked ? "final" : "unitario";
@@ -4862,12 +4885,16 @@
                 aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, c.modo === "final" ? "final" : "valor_unitario"); return;
             }
             if (k === "impuesto") { c._otro = campo.value === "otro"; if (!c._otro) ponerImpuesto(c, campo.value); aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, "impuesto"); return; }
+            if (k === "descripcion") {
+                if (/[\r\n]/.test(campo.value)) campo.value = campo.value.replace(/\s*[\r\n]+\s*/g, " ");          // pegado de otro lado: en la factura va corrido
+                ajustarAlto(campo);
+            }
             c[k] = IMPORTES[k] || k === "cantidad" ? sinComas(campo.value) : campo.value;
             if (k === "descripcion") { c.producto_id = null; sugerirProductos(campo); }
             if (k === "iva" || k === "ret_isr" || k === "ret_iva") { aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, k); return; }
             if (k === "final" || ((k === "cantidad" || k === "descuento") && c.modo === "final")) {
                 aplicarFinal(c);
-                var sub = campo.closest("tr").querySelector("td:nth-child(3) .fa-conc__sub");
+                var sub = campo.closest("tr").querySelector(".fa-cr__precio .fa-conc__sub");
                 if (sub) sub.innerHTML = subPrecio(c);
             }
             if (k === "no_identificacion" || k === "cuenta_predial") refrescarSub(i);
@@ -4882,7 +4909,7 @@
             }
         });
         $("conceptos").addEventListener("focusin", function (ev) {
-            if (ev.target.matches('[data-c="descripcion"]')) sugerirProductos(ev.target);
+            if (ev.target.matches('[data-c="descripcion"]')) { ajustarAlto(ev.target); sugerirProductos(ev.target); }
             if (ev.target.matches("input[data-c]") && IMPORTES[ev.target.dataset.c] && /,/.test(ev.target.value)) {
                 // al entrar, la casilla vuelve a traer lo que se escribió («40000»), no el número ya con formato
                 var fila = ev.target.closest("[data-i]"), c = fila && F.conceptos[+fila.dataset.i], crudo = c && c[ev.target.dataset.c];
