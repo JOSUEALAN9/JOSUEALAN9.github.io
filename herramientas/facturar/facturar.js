@@ -96,11 +96,18 @@
         if (r) t += (t ? " " : "") + (r < 30 ? UNI[r] : DEC[Math.floor(r / 10)] + (r % 10 ? " Y " + UNI[r % 10] : ""));
         return t;
     }
+    /* Arriba de esto no se factura: es un dedazo (y ni el número ni la letra caben) */
+    var TOPE = 999999999999.99;
+    function hastaMil(n) {          // 0 a 999,999 con letra (los millones pueden ser miles: 1,200 millones)
+        var m = Math.floor(n / 1000), r = n % 1000;
+        return [m ? (m === 1 ? "MIL" : cientos(m) + " MIL") : "", r ? cientos(r) : ""].filter(Boolean).join(" ");
+    }
     function enLetra(total, moneda) {
+        if (!(total <= TOPE * 2)) return "";
         var entero = Math.floor(total + 1e-9), cent = Math.round((total - entero) * 100);
         if (cent === 100) { entero += 1; cent = 0; }
         var partes = [], mill = Math.floor(entero / 1e6), miles = Math.floor((entero % 1e6) / 1000), resto = entero % 1000;
-        if (mill) partes.push(mill === 1 ? "UN MILLON" : cientos(mill) + " MILLONES");
+        if (mill) partes.push(mill === 1 ? "UN MILLON" : hastaMil(mill) + " MILLONES");
         if (miles) partes.push(miles === 1 ? "MIL" : cientos(miles) + " MIL");
         if (resto) partes.push(cientos(resto));
         var texto = partes.join(" ") || "CERO";
@@ -1281,6 +1288,7 @@
         if (!(c.descripcion || "").trim()) return "Falta la descripción.";
         if (!(num(c.cantidad) > 0)) return "La cantidad debe ser mayor a cero.";
         if (c.modo === "final" ? !(num(c.final) > 0) : !(num(c.valor_unitario) > 0)) return c.modo === "final" ? "Falta el precio con impuestos." : "Falta el precio.";
+        if (totalConcepto(c).importe > TOPE || totalConcepto(c).total > TOPE) return "El importe es demasiado grande: revisa el precio y la cantidad.";
         if (!(c.clave_prod || "").trim()) return "Falta la clave del SAT del producto.";
         if (!c.clave_unidad) return "Falta la unidad del SAT.";
         if (num(c.descuento) < 0 || num(c.descuento) > r2(num(c.cantidad) * num(c.valor_unitario))) return "El descuento no puede ser mayor que el importe.";
@@ -1329,9 +1337,9 @@
                 (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</td></tr>";
         }
         var celdaPrecio = (c.modo === "final"
-                ? '<input data-c="final" inputmode="decimal" class="fa-num fa-conc__final" value="' + esc(conComas(c.final)) + '" placeholder="0.00" aria-label="Precio con impuestos">' +
+                ? '<input data-c="final" inputmode="decimal" maxlength="19" class="fa-num fa-conc__final" value="' + esc(conComas(c.final)) + '" placeholder="0.00" aria-label="Precio con impuestos">' +
                   '<small class="fa-conc__sub">' + subPrecio(c) + "</small>"
-                : '<input data-c="valor_unitario" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.valor_unitario)) + '" placeholder="0.00" aria-label="Precio unitario">') +
+                : '<input data-c="valor_unitario" inputmode="decimal" maxlength="19" class="fa-num" value="' + esc(conComas(c.valor_unitario)) + '" placeholder="0.00" aria-label="Precio unitario">') +
             '<label class="ui-check fa-conc__incl" title="Escribe lo que paga el receptor por este renglón y se calcula el precio sin impuestos, exacto al centavo"><input type="checkbox" data-c="modo"' + (c.modo === "final" ? " checked" : "") + "> Incluye impuestos</label>";
         /* 29-dic-2026 (el dueño: «se va recorriendo el cuadrito», «que el concepto no se quede cortito»): el renglón que se edita va en una sola
            celda con sus propias columnas de ancho fijo. El concepto lleva una línea completa y crece hacia abajo; escribir un precio largo ya no
@@ -1340,9 +1348,9 @@
         var fila = '<tr class="fa-conc__fila fa-conc--abierto' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '"><td colspan="7"><div class="fa-cr">' +
             '<div class="fa-cr__prod fa-conc__prod"><span class="fa-cr__t">Concepto</span><div class="fa-prod"><textarea data-c="descripcion" rows="1" maxlength="1000" placeholder="Escribe el concepto o búscalo en tu catálogo…" autocomplete="off" aria-label="Concepto">' + esc(c.descripcion) + "</textarea>" +
             '<div class="fa-prod__sug" hidden></div></div><small class="fa-conc__sub">' + esc(textoClave(c)) + "</small></div>" +
-            campo("cant", "Cantidad", '<input data-c="cantidad" inputmode="decimal" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad">') +
+            campo("cant", "Cantidad", '<input data-c="cantidad" inputmode="decimal" maxlength="14" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad">') +
             campo("precio", "Precio", celdaPrecio) +
-            campo("desc", "Descuento", '<input data-c="descuento" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento">') +
+            campo("desc", "Descuento", '<input data-c="descuento" inputmode="decimal" maxlength="19" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento">') +
             campo("imp", "Impuesto", '<select data-c="impuesto" aria-label="Impuesto" title="' + esc(DETALLE_IMP[imp] || IMPUESTOS[imp][0]) + '">' + Object.keys(IMPUESTOS).map(function (k) { return '<option value="' + k + '"' + (k === imp ? " selected" : "") + ">" + esc(IMPUESTOS[k][0]) + "</option>"; }).join("") + "</select>") +
             campo("importe", "Importe", '<b class="fa-cr__total" data-importe>' + (c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe)) + "</b>") +
             '<div class="fa-cr__acc fa-conc__acc">' + botonIcono("palomita", "data-guardar-fila", "Guardar renglón (Enter)", "ui-icono-btn--ok") + botonIcono("copiar", "data-duplicar", "Duplicar") +

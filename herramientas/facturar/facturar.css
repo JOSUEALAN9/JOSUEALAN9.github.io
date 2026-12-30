@@ -87,8 +87,8 @@
 .fa-rejilla--concepto .k5 { grid-column: span 5; } .fa-rejilla--concepto .k6 { grid-column: span 6; } .fa-rejilla--concepto .k12 { grid-column: span 12; }
 @media (max-width: 640px) { .fa-rejilla--concepto { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fa-rejilla--concepto > * { grid-column: span 1 !important; } .fa-rejilla--concepto .k12, .fa-rejilla--concepto .k6 { grid-column: span 2 !important; } }
 
-.fa-totales dl { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; font-size: 14px; margin: 12px 0 6px; }
-.fa-totales dt { color: rgb(var(--g-600)); } .fa-totales dd { text-align: right; font-variant-numeric: tabular-nums; color: rgb(var(--g-900)); font-weight: 600; }
+.fa-totales dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 7px 0; font-size: 14px; margin: 12px 0 6px; }
+.fa-totales dt { color: rgb(var(--g-600)); } .fa-totales dd { padding-left: 10px; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: rgb(var(--g-900)); font-weight: 600; }
 .fa-totales .fa-total { font-size: 18px; font-weight: 800; color: rgb(var(--g-900)); border-top: 1px solid rgb(var(--g-200)); padding-top: 8px; }
 .fa-letra { font-size: 11.5px; color: rgb(var(--g-600)); margin-bottom: 8px; text-transform: uppercase; }
 .fa-totales .fa-nota { margin-bottom: 12px; }
@@ -374,14 +374,30 @@ b.fa-mal, small.fa-mal { color: rgb(var(--er-600)); }
 .fa-conc--guardado .fa-conc__texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* 29-dic-2026 (el dueño): el renglón que se edita, con sus columnas fijas: el concepto a todo lo ancho y lo demás abajo */
 .fa-conc--solo-abierto thead { display: none; }
-.fa-conc--abierto > td { padding: 12px 12px 6px; }
-.fa-cr { display: grid; grid-template-columns: 64px 150px 92px minmax(0, 1fr) 44px 92px; grid-template-areas: "prod prod prod prod prod acc" "cant precio desc imp importe importe"; gap: 10px; align-items: start; }
+/* 30-dic-2026 (el dueño: «quedó muy apretado… disminuiría el selector de impuesto»): más aire, impuesto angosto, el importe a la derecha y
+   los botones en la línea del título. En una caja angosta (celular, tableta o ventana chica), en dos líneas. */
+/* La tabla se mide por su caja, no por la ventana: a 1024 px (menú y resumen a los lados) se metía debajo del resumen. El marco va en la
+   tabla porque una caja no puede cambiarse a sí misma. */
+.fa-conc-caja { container-type: inline-size; position: relative; z-index: 3; border: 0; background: none; }
+.fa-conc { border: 1px solid rgb(var(--g-200)); border-radius: 14px; border-collapse: separate; border-spacing: 0; background: rgb(var(--g-0)); }
+.fa-conc--abierto > td { padding: 18px 18px 8px; border-bottom: 0; }
+.fa-cr { position: relative; display: grid; grid-template-columns: 84px 170px 116px minmax(110px, 190px) minmax(150px, 1fr); grid-template-areas: "prod prod prod prod prod" "cant precio desc imp importe"; gap: 18px 16px; align-items: start; }
 .fa-cr > div { min-width: 0; }
 .fa-cr__prod { grid-area: prod; } .fa-cr__cant { grid-area: cant; } .fa-cr__precio { grid-area: precio; } .fa-cr__desc { grid-area: desc; } .fa-cr__imp { grid-area: imp; }
 .fa-cr__importe { grid-area: importe; text-align: right; }
-.fa-cr .fa-cr__acc { grid-area: acc; width: auto; text-align: right; padding-top: 24px !important; }
-.fa-cr__t { display: block; margin: 0 0 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--g-600)); }
-.fa-cr__total { display: block; padding-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fa-cr .fa-cr__acc { position: absolute; top: -8px; right: 0; width: auto; padding: 0 !important; }
+.fa-cr__t { display: block; margin: 0 0 7px; font-size: 11px; line-height: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--g-600)); }
+.fa-cr .fa-conc__sub { margin-top: 5px; }
+.fa-cr .fa-conc__incl { margin-top: 9px; }
+.fa-cr__total { display: block; padding-top: 8px; font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fa-conc--abierto + .fa-conc__detalle td { padding: 8px 18px 18px; }
+.fa-conc--abierto + .fa-conc__detalle .fa-rejilla--detalle { gap: 16px; }
+@container (max-width: 760px) {
+    .fa-conc--abierto > td { padding: 14px 12px 6px; }
+    .fa-cr { grid-template-columns: minmax(62px, 84px) minmax(0, 1.5fr) minmax(0, 1fr) minmax(76px, .8fr); grid-template-areas: "prod prod prod prod" "cant precio precio desc" "imp imp importe importe"; gap: 14px 10px; }
+    .fa-cr__total { font-size: 14px; }
+    .fa-conc--abierto + .fa-conc__detalle td { padding: 8px 12px 14px; }
+}
 .fa-conc textarea { display: block; resize: none; line-height: 1.4; min-height: 36px; max-height: 240px; overflow-y: auto; field-sizing: content; }
 .fa-conc__importe { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 15px !important; }
 .fa-conc__sub { display: block; font-size: 11px; color: rgb(var(--g-500)); padding: 0 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -402,10 +418,10 @@ b.fa-mal, small.fa-mal { color: rgb(var(--er-600)); }
 .fa-prod__sug b { font-size: 13px; color: rgb(var(--g-900)); }
 .fa-prod__sug small { grid-column: 1; font-size: 11.5px; color: rgb(var(--g-600)); }
 .fa-prod__sug span { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) {
+@container (max-width: 760px) {
     .fa-conc thead { display: none; }
     .fa-conc, .fa-conc tbody { display: block; }
-    .fa-conc-caja { border: 0; background: none; }
+    .fa-conc { border: 0; background: none; }
     .fa-conc__fila { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "prod prod prod" "cant precio desc" "imp imp importe" "acc acc acc";
                      gap: 4px 6px; padding: 10px; margin-bottom: 8px; border: 1px solid rgb(var(--g-200)); border-radius: 12px; background: rgb(var(--g-0)); }
     .fa-conc__fila td { border: 0; padding: 0 !important; width: auto !important; min-width: 0; }
@@ -415,9 +431,6 @@ b.fa-mal, small.fa-mal { color: rgb(var(--er-600)); }
     .fa-conc__acc { grid-area: acc; text-align: right; }
     .fa-prod__sug { min-width: 0; }
     .fa-conc__fila.fa-conc--abierto { display: block; } .fa-conc--abierto > td { display: block; }
-    .fa-cr { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "prod prod prod" "cant precio desc" "imp imp importe" "acc acc acc"; gap: 8px; }
-    .fa-cr .fa-cr__acc { padding-top: 0 !important; }
-    .fa-cr__total { font-size: 13px; }
     .fa-conc__detalle { margin: -6px 0 8px; }
     .fa-conc__detalle { display: block; } .fa-conc__detalle td { display: block; width: auto !important; border-radius: 10px; }
 }
@@ -613,7 +626,7 @@ tr.fa-fila-desglose > td { background: rgb(var(--g-50)); padding: 4px 12px 12px;
 .fa-conc__incl input { width: 14px !important; height: 14px; padding: 0 !important; accent-color: rgb(var(--ac-600)); }
 .fa-conc__teclas { margin-top: 4px !important; font-size: 11.5px; color: rgb(var(--g-500)); }
 .fa-conc__acc .ui-icono-btn { width: 28px; height: 28px; }
-@media (max-width: 760px) {
+@container (max-width: 760px) {
     .fa-conc--abierto { border-color: rgb(var(--ac-600)); background: rgb(var(--ac-50)); }
     .fa-conc--abierto td, .fa-conc--abierto td:first-child { background: none; box-shadow: none; }
     .fa-conc--guardado.fa-conc--error { border-color: rgb(var(--er-600)); background: rgb(var(--er-50)); }
