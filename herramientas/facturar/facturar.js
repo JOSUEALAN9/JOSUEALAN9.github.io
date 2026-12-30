@@ -2380,11 +2380,27 @@
             (faltaEq ? '<br><span style="color:rgb(var(--er-600))">Escribe el tipo de cambio del día del pago.</span>' : "") : "Marca al menos una factura.";
         $("btn-pg-timbrar").disabled = $("btn-pg-vista").disabled = !n || faltaEq;
         $("pg-folio").textContent = F.emisor ? "Será el recibo " + (F.emisor.serie_p || "P") + "-" + (F.emisor.folio_p || 1) + "." : "";
-        /* 23-nov-2026 (auditoría factura-8): el pago no puede ser de antes de la factura más reciente que se marca (el servidor
-           también lo revisa, aunque la fecha se escriba a mano) */
-        var desde = Object.keys(F.pgSel).map(function (u) { var x = F.pendientes.filter(function (p) { return p.uuid === u; })[0]; return x ? String(x.fecha || "").slice(0, 10) : ""; })
-            .filter(Boolean).sort().pop();
-        $("pg-fecha").min = desde ? desde + "T00:00" : "";
+    }
+
+    /* 30-dic-2026 (el dueño: «se pagó el 28, pero la factura se hizo ayer; sí se da»): un pago de antes de su factura ya no se prohíbe
+       (factura-8), se pregunta, porque casi siempre es un día mal puesto. true = seguir (y el pago lleva su confirmación). La respuesta
+       vale para esa fecha y esas facturas: no se vuelve a preguntar entre la vista previa y el timbrado. */
+    async function pagoAntesConfirmado(cap) {
+        var dia = String(cap.fecha || "").slice(0, 10), corta = function (d) { return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); };
+        var antes = dia ? cap.doctos.map(function (d) { return F.pendientes.filter(function (p) { return p.uuid === d.uuid; })[0]; })
+            .filter(function (x) { return x && String(x.fecha || "").slice(0, 10) > dia; }) : [];
+        if (!antes.length) return true;
+        var clave = dia + "|" + antes.map(function (x) { return x.uuid; }).sort().join(",");
+        if (F.pgAntes !== clave) {
+            var si = await Fiscontable.confirmar({ titulo: "¿El pago fue antes que la factura?",
+                texto: "Pusiste que se recibió el " + corta(dia) + " y " + (antes.length === 1 ? "la factura " + antes[0].serie_folio + " es del " + corta(String(antes[0].fecha).slice(0, 10))
+                    : antes.length + " de las facturas son de después (" + antes.slice(0, 3).map(function (x) { return x.serie_folio; }).join(", ") + (antes.length > 3 ? "…" : "") + ")") +
+                    ". Si así fue, continúa; si no, corrige la fecha del pago.", si: "Sí, se pagó antes" });
+            if (!si) return false;
+            F.pgAntes = clave;
+        }
+        cap.confirmo_pago_antes = true;
+        return true;
     }
 
     /* Si el pago o alguna factura es en dólares, trae el FIX de Banxico del día del pago (se puede cambiar) */
@@ -2414,6 +2430,7 @@
         var cambios = F.cambiosEmpresa;
         try {
             var cap = pagoCaptura();
+            if (!(await pagoAntesConfirmado(cap)) || F.cambiosEmpresa !== cambios) return;
             var r = await enviar("/api/facturacion/pagos/revisar", "POST", { rfc: F.emisor.rfc, pago: cap });
             if (F.cambiosEmpresa !== cambios) return;           // cambió de empresa mientras se revisaba (revisión 23-nov)
             F.pendientePago = cap; F.confirmando = "pago";
@@ -2434,10 +2451,13 @@
     async function vistaPreviaPago() {
         var err = $("pg-error"), b = $("btn-pg-vista"); err.classList.remove("fa-error--revisando");
         if (b.disabled) return;
-        err.hidden = true; b.disabled = true; b.textContent = "Revisando…";
+        err.hidden = true;
+        var cap = pagoCaptura(), rfc = F.emisor.rfc;
+        if (!(await pagoAntesConfirmado(cap)) || !F.emisor || F.emisor.rfc !== rfc) return;
+        b.disabled = true; b.textContent = "Revisando…";
         try {
             var resp = await api("/api/facturacion/pagos/vista-previa", { method: "POST", headers: { "Content-Type": "application/json" },
-                                                                          body: JSON.stringify({ rfc: F.emisor.rfc, pago: pagoCaptura() }) });
+                                                                          body: JSON.stringify({ rfc: rfc, pago: cap }) });
             var m = /filename="?([^";]+)"?/i.exec(resp.headers.get("Content-Disposition") || "");
             Fiscontable.verPdf(await resp.blob(), { titulo: "Vista previa · sin validez fiscal", nombre: m ? m[1] : "Vista_previa_recibo.pdf" });
         } catch (e) { err.textContent = e.message; err.hidden = false; }
