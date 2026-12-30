@@ -2954,10 +2954,10 @@
         var err = $("pg-error"), b = $("btn-pg-vista"); err.classList.remove("fa-error--revisando");
         if (b.disabled) return;
         err.hidden = true;
-        var cap = pagoCaptura(), rfc = F.emisor.rfc;
-        if (!(await pagoAntesConfirmado(cap)) || !F.emisor || F.emisor.rfc !== rfc) return;
-        b.disabled = true; b.textContent = "Revisando…";
         try {
+            var cap = pagoCaptura(), rfc = F.emisor.rfc;
+            if (!(await pagoAntesConfirmado(cap)) || !F.emisor || F.emisor.rfc !== rfc) return;
+            b.disabled = true; b.textContent = "Revisando…";
             var resp = await api("/api/facturacion/pagos/vista-previa", { method: "POST", headers: { "Content-Type": "application/json" },
                                                                           body: JSON.stringify({ rfc: rfc, pago: cap }) });
             var m = /filename="?([^";]+)"?/i.exec(resp.headers.get("Content-Disposition") || "");
@@ -2983,7 +2983,7 @@
             $("dlg-confirmar").close();
             (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
             if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
-            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.confirmando = null;
+            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.pgAntes = null; F.confirmando = null;
             F.emisor.folio_p = parseInt(r.folio, 10) + 1;
             if (F.cfg.produccion) F.emisor.timbres = Math.max((F.emisor.timbres || 0) - 1, 0);
             pintarEmisor();
