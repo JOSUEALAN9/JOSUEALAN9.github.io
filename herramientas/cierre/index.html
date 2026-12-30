@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cierre del mes · Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612302130">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612302130">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612302130">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310010">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612310010">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612310010">
     <style>
         .ci-cabeza { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: flex-end; margin-bottom: var(--e-4); }
         .ci-cabeza h1 { margin: 0; }
         .ci-cabeza__sub { margin: 4px 0 0; font-size: var(--t-13); color: rgb(var(--g-600)); }
         .ci-cabeza__sub b { color: rgb(var(--g-900)); font-weight: 600; }
-        .ci-cabeza__sub .ci-vencida { color: rgb(var(--er-700)); font-weight: 600; }
+        .ci-cabeza__sub .ci-vencida { color: rgb(var(--er-600)); font-weight: 600; }
         .ci-cabeza__der { margin-left: auto; display: flex; gap: var(--e-3); align-items: center; flex-wrap: wrap; max-width: 100%; }
         .ci-meses { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
         .ci-meses::-webkit-scrollbar { display: none; }
@@ -36,11 +36,11 @@
             font-variant-numeric: tabular-nums; border: 1px solid transparent; transition: transform .12s ease, border-color .12s ease; }
         a.ci-e:hover { transform: translateY(-1px); border-color: currentColor; }
         .ci-e svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-        .ci-e--ok { background: rgb(var(--ok-50)); color: rgb(var(--ok-700)); }
+        .ci-e--ok { background: rgb(var(--ok-600) / .13); color: rgb(var(--ok-600)); }      /* 30-dic-2026: los colores de Inicio › Mis empresas */
         .ci-e--pend { background: rgb(var(--g-100)); color: rgb(var(--g-500)); }
-        .ci-e--mal { background: rgb(var(--av-50)); color: rgb(var(--av-700)); }
-        .ci-e--falta, .ci-e--num { background: rgb(var(--er-50)); color: rgb(var(--er-700)); }
-        .ci-e--duda { background: rgb(var(--in-50)); color: rgb(var(--in-600)); }
+        .ci-e--mal { background: rgb(247 181 0); color: rgb(66 42 0); }
+        .ci-e--falta, .ci-e--num { background: rgb(var(--er-600)); color: #fff; }
+        .ci-e--duda { background: rgb(var(--in-600) / .12); color: rgb(var(--in-600)); }
         .ci-traer { color: var(--acento); font-weight: 600; white-space: nowrap; }
         .ci-e--na { color: rgb(var(--g-300)); }
         .ci-cli b { font-weight: 600; color: rgb(var(--g-900)); }
@@ -57,8 +57,8 @@
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="app-header" data-modulo="cierre" data-titulo="Cierre del mes" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612302130"></script>
-<script src="/assets/js/barra.js?v=202612302130"></script>
+<script src="/assets/js/nucleo.js?v=202612310010"></script>
+<script src="/assets/js/barra.js?v=202612310010"></script>
 
 <main class="flex-grow mod-pagina" style="max-width:none">
     <div class="ci-cabeza mod-cabeza">
@@ -79,13 +79,13 @@
         <span><i class="ci-e ci-e--pend"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6"/><path d="M6 4.2V6l1.2.8"/></svg></i>Pendiente</span>
         <span><i class="ci-e ci-e--mal">!</i>Hay que revisar</span>
         <span><i class="ci-e ci-e--duda">?</i>Sin revisar en el SAT</span>
-        <span><i class="ci-e ci-e--falta"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg></i>Falta o venció</span>
+        <span><i class="ci-e ci-e--falta"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg></i>Negativa, falta o venció</span>
         <span><i class="ci-e ci-e--num">2</i>Por atender en el buzón</span>
         <span>Clic en un cuadro: abre ese módulo con la empresa elegida.</span>
     </div>
 </main>
 
-<script src="/assets/js/comun/tabla.js?v=202612302130"></script>
-<script src="/herramientas/cierre/cierre.js?v=202612302130"></script>
+<script src="/assets/js/comun/tabla.js?v=202612310010"></script>
+<script src="/herramientas/cierre/cierre.js?v=202612310010"></script>
 </body>
 </html>

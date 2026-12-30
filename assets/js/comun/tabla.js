@@ -113,7 +113,9 @@
         function esHija(f) { return f._padre !== undefined && f._padre !== null; }
         function ordenar() {
             if (!T.orden.clave) return;
-            var k = T.orden.clave, d = T.orden.dir, tipo = (colPorClave(k) || {}).tipo;
+            var col = colPorClave(T.orden.clave) || {}, d = T.orden.dir, tipo = col.tipo, k = T.orden.clave;
+            // 30-dic-2026: una columna puede ordenarse por otro dato de la fila, un número (ej. el semáforo: primero lo rojo)
+            if (col.ordenPor) { k = col.ordenPor; tipo = "numero"; }
             function cmp(a, b) {
                 var x = a[k], y = b[k];
                 if (x == null || x === "") return 1;
@@ -449,7 +451,7 @@
            contenedor: div vacío, id: "validador" (vistas guardadas en el servidor con este nombre),
            catalogo, predeterminadas, sellos, claveFila, celda, claseFila, alClic, alSeleccionar,  (como FCTabla.crear)
            buscar: { texto: "Buscar…", campos: ["uuid", "rfc"] },
-           filtros: [{ clave, etiqueta, texto: function (v) {} }],      se eligen en "Filtros" y quedan como etiquetas
+           filtros: [{ clave, etiqueta, texto: function (v) {}, orden: [valores] }],   se eligen en "Filtros" y quedan como etiquetas
            rapidos: { clave, valores: [{ valor, etiqueta }] },          etiquetas con conteo arriba de la tabla
            exportar: { nombre: "Archivo.xlsx", hoja: "Datos", porValor: { clave, valores: [...] },
                        extras: [{ texto, accion(filas) }],     más opciones en el menú «Descargar ▾»
@@ -465,6 +467,8 @@
                                                            sus hijas: ver «Filas hijas» arriba); alFiltrar recibe lo filtrado
            totalDe: function (fila, clave) { return número }   lo que suma esa fila en el pie (ver arriba)
        });
+       t.cuentas(clave) → {valor: cuántas}   t.filtrarVarios({clave: valor|null})   (30-dic-2026: el semáforo de Inicio)
+       En el catálogo, ordenPor: "otra clave" ordena esa columna por un número de la fila.
        t.ponerDatos(filas)  t.cargando()  t.error(mensaje, reintentar)  t.visibles()  t.filtrar(clave, valor)  t.tabla
        t.quitarSeleccion()   alClic(fila, filasVisibles, evento)   t.estadoFiltros() / t.ponerFiltros(x) (pase 48 G) */
     function estandar(o) {
@@ -563,6 +567,7 @@
                 var cuenta = {};
                 F.datos.forEach(function (fila) { if (!pasa(fila, f.clave)) return; var v = fila[f.clave]; if (v === "" || v == null) return; cuenta[v] = (cuenta[v] || 0) + 1; });
                 var vals = Object.keys(cuenta).sort();
+                if (f.orden) vals.sort(function (a, b) { return f.orden.indexOf(a) - f.orden.indexOf(b); });
                 return '<label class="fct-filtro"><span>' + esc(f.etiqueta) + '</span><select class="ui-select" data-filtro="' + esc(f.clave) + '">' +
                     '<option value="">Todos</option>' + vals.map(function (v) {
                         return '<option value="' + esc(v) + '"' + (F.filtros[f.clave] === v ? " selected" : "") + ">" + esc(textoValor(f, v)) + " (" + cuenta[v] + ")</option>";
@@ -693,6 +698,14 @@
             tabla: tabla,
             ponerDatos: function (filas) { F.datos = (filas || []).slice(); aplicar(); },
             datos: function () { return F.datos; },
+            // 30-dic-2026: cuántas filas hay de cada valor con los DEMÁS filtros y la búsqueda puestos (lo mismo que dice «Filtros»)
+            cuentas: function (clave) {
+                var c = {}; F.datos.forEach(function (f) { if (pasa(f, clave)) c[f[clave]] = (c[f[clave]] || 0) + 1; }); return c;
+            },
+            // varios filtros de un jalón (clave: valor o null), sin repintar por cada uno; solo toca los que se mandan
+            filtrarVarios: function (x) {
+                Object.keys(x).forEach(function (k) { if (x[k] === null || x[k] === "") delete F.filtros[k]; else F.filtros[k] = String(x[k]); }); aplicar();
+            },
             visibles: function () { return tabla.filas(); },
             filtrar: function (clave, valor) { if (valor === null || valor === "") delete F.filtros[clave]; else F.filtros[clave] = String(valor); aplicar(); },
             rapido: function (valor) { F.rapido = valor === null ? null : String(valor); aplicar(); },
