@@ -21,7 +21,7 @@
                 ["marcas", "Marcas"], ["historial", "Historial"]];
 
     var E = { empresa: null, periodoGeneral: null, empresas: [], rfc: null, P: null, datos: null, perfil: null, nCarga: 0,
-              tab: "declaracion", sub: "meses", pagina: 1, historial: null, nomina: null, abiertos: {},
+              tab: "declaracion", sub: "meses", pagina: 1, historial: null, nomina: null, abiertos: {}, decl: {},
               det: { lado: "recibidas", impuesto: "", tipo: "", texto: "", avisos: false, noCuentan: false },
               rev: { solo: true }, ale: { grav: "" }, dlg: null };
 
@@ -71,7 +71,7 @@
     }
 
     function abrirEmpresa(rfc) {
-        E.rfc = rfc || null; E.datos = null; E.historial = E.nomina = null; E.abiertos = {}; E.pagina = 1;
+        E.rfc = rfc || null; E.datos = null; E.historial = E.nomina = null; E.abiertos = {}; E.decl = {}; E.pagina = 1;
         cerrarMenus();
         $("empresa-etiqueta").textContent = E.rfc ? "Empresa · " + E.rfc : "Empresa";
         $("empresa-titulo").textContent = E.rfc ? nombreDe(E.rfc) : "Elegir empresa";
@@ -129,7 +129,8 @@
         var pedido = consulta(), rfc = E.rfc;
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), E.P.porFechas()));
         var yo = ++E.nCarga;                                  // si cambias el periodo o la empresa mientras carga, gana el último
-        $("rf-franja").innerHTML = '<span class="rf-franja__texto">Calculando…</span>';
+        $("rf-franja").innerHTML = "<span>Calculando…</span>";
+        $("cuerpo").classList.add("rf-cargando");             // lo de antes, atenuado: en el celular la franja no se ve
         $("btn-excel").disabled = true;
         try {
             var datos = await apiJSON("/api/ret-facturas/papel?" + pedido);
@@ -139,10 +140,12 @@
         } catch (e) {
             if (yo !== E.nCarga) return;
             E.datos = null;
+            $("cuerpo").classList.remove("rf-cargando");
             pintarVacio(e.message);
-            $("rf-franja").innerHTML = '<span class="rf-franja__texto rf-rojo">' + esc(e.message) + "</span>";
+            $("rf-franja").innerHTML = "";
             return;
         }
+        $("cuerpo").classList.remove("rf-cargando");
         $("btn-excel").disabled = false;
         pintar();
     }
@@ -150,7 +153,7 @@
     /* ------------------------------------------------------------ pintar */
     function pintarVacio(texto) {
         // Lección 7: el aviso se ve en TODAS las vistas y no queda nada de la empresa anterior (mismas medidas)
-        $("rf-resumen").innerHTML = '<div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div><div class="rf-vacio-caja"></div>';
+        $("rf-resumen").innerHTML = ["ISR a enterar", "IVA a enterar", "Total a declarar", "Te retuvieron"].map(function (x) { return '<div class="rf-cifra"><small>' + x + "</small><b>—</b></div>"; }).join("");
         pintarPestanas();
         $("rf-filtros").innerHTML = "";
         $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(texto || "") + "</div>";
@@ -165,56 +168,44 @@
         pintarPanel();
     }
 
+    /* 30-dic-2026 (el dueño: «lo siento muy grande y el detalle de abajo se ve poco»): las cuatro tarjetas pasan a una fila de cifras, como
+       CFDI de Retenciones. Cada una abre lo suyo; el desglose por tipo está en Declaración. La alerta más grave va junto a las pestañas. */
     function pintarFranja() {
         var p = E.datos, c = p.conteo_alertas;
         var primera = p.alertas.find(function (a) { return a.gravedad === "rojo"; }) || p.alertas[0];
-        $("rf-franja").innerHTML = "<b>" + esc(may(p.periodo_texto)) + "</b>" +
-            '<span class="rf-cuenta">' + punto("rojo") + c.rojo + " rojas</span>" +
-            '<span class="rf-cuenta">' + punto("amarillo") + c.amarillo + " amarillas</span>" +
-            '<span class="rf-franja__texto">' + (primera ? esc(primera.texto) : "Sin alertas") + "</span>" +
-            (p.alertas.length ? '<button type="button" class="rf-accion" data-ir="alertas">Ver alertas</button>' : "");
+        $("rf-franja").innerHTML = primera ? '<button type="button" class="rf-franja__texto" data-ir="alertas" title="' + esc(primera.texto) + '">' + punto(primera.gravedad) +
+            (c.rojo ? "<b>" + c.rojo + (c.rojo === 1 ? " roja" : " rojas") + "</b> · " : "") + esc(primera.texto) + "</button>" : "";
     }
 
-    function fila(dt, dd, clase) {
-        return "<dt" + (clase ? ' class="' + clase + '"' : "") + ">" + dt + "</dt><dd" + (clase ? ' class="' + clase + '"' : "") + ">" + dd + "</dd>";
+    function cifra(op) {
+        return '<button type="button" class="rf-cifra' + (op.clase ? " " + op.clase : "") + '" ' + op.abre + ' title="' + esc(op.titulo || "") + '"><small>' + op.nombre + "</small><b" +
+            (op.id ? ' id="' + op.id + '"' : "") + (op.principal ? ' class="rf-grande"' : "") + ">" + op.valor + "</b></button>";
     }
 
     function pintarResumen() {
-        var p = E.datos, r = p.resumen, rec = r.recibidas, emi = r.emitidas, b = p.boveda;
-        function linea(dt, dd, clase, titulo) {
-            return '<div class="rf-linea' + (clase ? " " + clase : "") + '"><span title="' + esc(titulo || "") + '">' + dt + "</span><span>" + dd + "</span></div>";
-        }
-        function cabeza(titulo, cifra, pie) {
-            return '<p class="iva-caja__titulo">' + titulo + '</p><p class="rf-cifra"><span class="rf-grande">' + cifra + "</span><small>" + pie + "</small></p>";
-        }
-        function caja(titulo, bloque) {
-            return '<div class="iva-caja rf-tarjeta">' + cabeza(titulo, p0(bloque.a_declarar), "a declarar (pesos)") +
-                (bloque.por_tipo.length ? bloque.por_tipo.map(function (t) {
-                    return linea(esc(t.corto || t.nombre), m(t.importe), t.revisar ? "rf-rojo" : "", t.nombre);
-                }).join("") : linea("Sin retenciones", "")) +
-                linea("Total retenido", m(bloque.total), "rf-linea--total") + "</div>";
-        }
+        var p = E.datos, r = p.resumen, rec = r.recibidas, emi = r.emitidas, b = p.boveda, cr = p.cfdi_retenciones;
         var fuera = b.meses.filter(function (x) { return x.falta_enterar > 0 && p.periodos.indexOf(x.mes) < 0; });
         var falta = fuera.reduce(function (s, x) { return s + x.falta_enterar; }, 0);
+        var porDeclarar = b.meses.reduce(function (s, x) { return s + (x.por_declarar || 0); }, 0);
         var cancelar = b.por_cancelar.filter(function (x) { return !x.cancelada; }).length;
         var locales = r.locales.reduce(function (s, l) { return s + l.importe; }, 0);
-        $("rf-resumen").innerHTML =
-            caja("ISR retenido a enterar", rec.isr) + caja("IVA retenido a enterar", rec.iva) +
-            '<div class="iva-caja iva-caja--resultado rf-tarjeta">' + cabeza("Total ISR e IVA", '<span id="rf-total">' + p0(rec.a_declarar) + "</span>", "a declarar (pesos)") +
-            linea("ISR", p0(rec.isr.a_declarar)) + linea("IVA", p0(rec.iva.a_declarar)) +
-            (r.por_clasificar ? linea("Sin tipo: no se declara", m(r.por_clasificar), "rf-rojo") : "") +
-            '<p class="rf-sub">Te retuvieron tus clientes</p>' + linea("ISR", m(emi.isr.total)) + linea("IVA", m(emi.iva.total)) +
-            (locales ? linea("Locales (aparte)", m(locales)) : "") + "</div>" +
-            '<div class="iva-caja rf-tarjeta"><p class="iva-caja__titulo">Bóveda</p>' +
-            linea(punto(falta > 0 ? "rojo" : "ok") + "Meses por enterar", falta > 0 ? "$" + p0(falta) + " · " + fuera.length + (fuera.length === 1 ? " mes" : " meses") : "Nada",
-                  "", "Meses anteriores al periodo sin cerrar y vencidos, o cerrados con algo que falta enterar") +
-            linea(punto("info") + "Por declarar", b.meses.some(function (x) { return x.por_declarar; }) ? "$" + p0(b.meses.reduce(function (s, x) { return s + (x.por_declarar || 0); }, 0)) : "Nada",
-                  "", "Meses abiertos: lo retenido que todavía no vence") +
-            linea(punto(b.pendientes_pago.length ? "amarillo" : "ok") + "PPD sin pagar", String(b.pendientes_pago.length), "", "Facturas PPD con retención todavía sin pagar (12 meses)") +
-            linea(punto(cancelar ? "rojo" : "ok") + "Por cancelar, vigentes", String(cancelar)) +
-            linea(punto("info") + "Vigila desde", esc(b.inicio ? nomMes(b.inicio) : "el periodo")) +
-            '<p style="margin-top:10px"><button type="button" class="rf-accion" data-ir="boveda">Abrir la bóveda</button></p>' +
-            (p.aviso_empresa ? '<p class="xml-tenue" style="margin-top:8px">' + esc(p.aviso_empresa) + "</p>" : "") + "</div>";
+        var ret = emi.isr.total + emi.iva.total;
+        var lista = [
+            { nombre: "ISR a enterar", valor: p0(rec.isr.a_declarar), principal: true, abre: 'data-ver-imp="ISR"', titulo: "ISR que retuviste en facturas: " + m(rec.isr.total) + ". A pesos, por concepto. Ver las facturas" },
+            { nombre: "IVA a enterar", valor: p0(rec.iva.a_declarar), principal: true, abre: 'data-ver-imp="IVA"', titulo: "IVA que retuviste en facturas: " + m(rec.iva.total) + ". Ver las facturas" },
+            { nombre: "Total a declarar", valor: p0(rec.a_declarar), principal: true, id: "rf-total", clase: "rf-cifra--total", abre: 'data-ir="declaracion"', titulo: "ISR e IVA de tus facturas, sin los CFDI de Retenciones. Ver la declaración" }
+        ];
+        if (r.por_clasificar) lista.push({ nombre: "Sin tipo: no se declara", valor: m(r.por_clasificar), clase: "rf-cifra--rojo", abre: 'data-ver-sin-tipo="1"', titulo: "Clasifícalas para poder declararlas" });
+        if (cr && cr.error) lista.push({ nombre: "CFDI de Retenciones", valor: "Sin leer", clase: "rf-cifra--rojo", abre: 'data-ver-lado="retenciones"', titulo: cr.error });
+        else if (cr && cr.filas.length) lista.push({ nombre: "CFDI de Retenciones (aparte)", valor: p0(cr.emitidas.a_declarar), abre: 'data-ver-lado="retenciones"',
+            titulo: "Lo que retuviste con CFDI de Retenciones: ISR " + m(cr.emitidas.isr) + ", IVA " + m(cr.emitidas.iva) + ". No está en el total. " + cr.nota });
+        lista.push({ nombre: "Te retuvieron", valor: m(ret), abre: 'data-ver-lado="emitidas"', titulo: "Tus clientes, en facturas: ISR " + m(emi.isr.total) + ", IVA " + m(emi.iva.total) + (locales ? ". Locales (aparte): " + m(locales) : "") });
+        if (falta > 0) lista.push({ nombre: "Sin enterar de antes", valor: "$" + p0(falta) + " · " + fuera.length + (fuera.length === 1 ? " mes" : " meses"), clase: "rf-cifra--rojo", abre: 'data-ver-sub="meses"',
+            titulo: "Meses anteriores al periodo sin cerrar y vencidos, o cerrados con algo que falta enterar" });
+        if (porDeclarar) lista.push({ nombre: "Por declarar", valor: "$" + p0(porDeclarar), abre: 'data-ver-sub="meses"', titulo: "Meses abiertos: lo retenido que todavía no vence" });
+        if (b.pendientes_pago.length) lista.push({ nombre: "PPD sin pagar", valor: String(b.pendientes_pago.length), abre: 'data-ver-sub="pendientes"', titulo: "Facturas PPD con retención todavía sin pagar (12 meses)" });
+        if (cancelar) lista.push({ nombre: "Por cancelar, vigentes", valor: String(cancelar), clase: "rf-cifra--rojo", abre: 'data-ver-sub="por_cancelar"', titulo: "Marcadas «se va a cancelar» que siguen vigentes en el SAT" });
+        $("rf-resumen").innerHTML = lista.map(cifra).join("");
     }
 
     function pintarPestanas() {
@@ -261,9 +252,9 @@
         var pie = "";
         if (op.totales && filas.length) {
             pie = "<tfoot><tr>" + (conAcciones ? "<td></td>" : "") + columnas.map(function (c, i) {
-                if (i === 0) return "<td>Total (" + filas.length + ")</td>";
+                if (i === 0) return "<td>Total (" + (op.soloCuentan ? filas.filter(function (f) { return f.cuenta; }).length : filas.length) + ")</td>";
                 if (c.tipo !== "dinero") return "<td></td>";
-                var s = filas.reduce(function (a, f) { return a + (+f[c.clave] || 0); }, 0);
+                var s = filas.reduce(function (a, f) { return a + (op.soloCuentan && !f.cuenta ? 0 : +f[c.clave] || 0); }, 0);
                 return '<td class="rf-num">' + m(Math.round(s * 100) / 100) + "</td>";
             }).join("") + "</tr></tfoot>";
         }
@@ -301,17 +292,60 @@
         return x.mes < E.datos.hoy.slice(0, 7) ? '<button type="button" class="rf-accion" data-cerrar="' + x.mes + '" data-tipo="Normal">' + (corto ? "Cerrar el mes" : "Ya se declaró: cerrar el mes") + "</button>" : "";
     }
 
+    function renglonesDecl(decl, conAcuse) {
+        return decl.map(function (c) {
+            return '<tr class="rf-concepto"><td>' + esc(c.concepto) + '</td><td class="rf-num">' + m(c.importe) + '</td><td class="rf-num">' + p0(c.a_declarar) + "</td>" +
+                (conAcuse ? "<td>" + (c.en_acuse == null ? "" : c.en_acuse ? "Sí" : (c.a_declarar ? '<span class="rf-rojo">No</span>' : "—")) + "</td>" : "") + "</tr>" +
+                c.renglones.map(function (rg) {
+                    return '<tr class="rf-renglon"><td>' + esc(rg.renglon) + '</td><td class="rf-num">' + m(rg.importe) + '</td><td class="rf-num">' + p0(rg.a_declarar) + "</td>" + (conAcuse ? "<td></td>" : "") + "</tr>";
+                }).join("");
+        }).join("");
+    }
+
+    /* 30-dic-2026 (el dueño: «sí, en un renglón aparte»): lo retenido con CFDI de Retenciones va DESPUÉS del total de las facturas, con su
+       propio total de las dos cosas juntas. No entra a «Total a declarar» ni a la Bóveda. */
+    function tablaDecl(decl, total, aparte, conAcuse) {
+        var mas = conAcuse ? "<td></td>" : "", fuera = aparte && aparte.emitidas.renglones.length ? aparte.emitidas : null;
+        return '<table class="rf-tabla rf-decl"><thead><tr><th>Concepto · renglón de la declaración</th><th class="rf-num">Importe</th><th class="rf-num">A declarar (pesos)</th>' +
+            (conAcuse ? "<th>En el acuse</th>" : "") + "</tr></thead><tbody>" + renglonesDecl(decl, conAcuse) + '</tbody><tfoot><tr><td>Total a declarar</td><td></td><td class="rf-num">' + p0(total) + "</td>" + mas + "</tr>" +
+            (fuera ? '<tr class="rf-aparte"><td>CFDI de Retenciones que emitiste (aparte)</td><td class="rf-num">' + m(fuera.importe) + '</td><td class="rf-num">' + p0(fuera.a_declarar) + "</td>" + mas + "</tr>" +
+                fuera.renglones.map(function (rg) {
+                    return '<tr class="rf-aparte rf-renglon"><td>' + esc(rg.renglon) + '</td><td class="rf-num">' + m(rg.importe) + '</td><td class="rf-num">' + p0(rg.a_declarar) + "</td>" + mas + "</tr>";
+                }).join("") + '<tr><td>Total con los CFDI de Retenciones</td><td></td><td class="rf-num">' + p0(aparte.total_con) + "</td>" + mas + "</tr>" : "") + "</tfoot></table>";
+    }
+
+    /* Todo el periodo junto (solo con varios meses): la suma de cada renglón de los meses, sin volver a redondear */
+    function todoElPeriodo(meses) {
+        function sumar(destino, arr, clave) {
+            arr.forEach(function (x) {
+                var y = destino.find(function (z) { return z[clave] === x[clave]; });
+                if (!y) { y = Object.assign({}, x, { importe: 0, a_declarar: x.a_declarar == null ? null : 0 }); if (x.renglones) y.renglones = []; destino.push(y); }
+                y.importe = Math.round((y.importe + x.importe) * 100) / 100; if (x.a_declarar != null) y.a_declarar += x.a_declarar;
+                if (x.renglones) sumar(y.renglones, x.renglones, "tipo");
+            });
+        }
+        var decl = [], total = 0, emi = { importe: 0, a_declarar: 0, renglones: [] };
+        meses.forEach(function (x) {
+            sumar(decl, x.declaracion, "clave"); total += x.total_a_declarar;
+            if (!x.cfdi_ret) return;
+            emi.importe += x.cfdi_ret.emitidas.importe; emi.a_declarar += x.cfdi_ret.emitidas.a_declarar;
+            sumar(emi.renglones, x.cfdi_ret.emitidas.renglones, "renglon");
+        });
+        return { declaracion: decl, total: total, aparte: { emitidas: emi, total_con: total + emi.a_declarar } };
+    }
+
     function panelDeclaracion() {
-        var p = E.datos;
+        var p = E.datos, varios = p.meses.length > 1;
         $("rf-filtros").innerHTML = "";
-        $("rf-panel").innerHTML = p.meses.map(function (x) {
-            var filas = x.declaracion.map(function (c) {
-                return '<tr class="rf-concepto"><td>' + esc(c.concepto) + '</td><td class="rf-num">' + m(c.importe) + '</td><td class="rf-num">' + p0(c.a_declarar) +
-                    "</td><td>" + (c.en_acuse == null ? "" : c.en_acuse ? "Sí" : (c.a_declarar ? '<span class="rf-rojo">No</span>' : "—")) + "</td></tr>" +
-                    c.renglones.map(function (rg) {
-                        return '<tr class="rf-renglon"><td>' + esc(rg.renglon) + '</td><td class="rf-num">' + m(rg.importe) + '</td><td class="rf-num">' + p0(rg.a_declarar) + "</td><td></td></tr>";
-                    }).join("");
-            }).join("");
+        // doblado, un mes sigue diciendo lo que hay que atender (lo sin tipo y las diferencias)
+        function abierto(k) { return !varios || (E.decl[k] == null ? k === "todo" : E.decl[k]); }
+        function titulo(k, texto) {
+            return varios ? '<button type="button" class="rf-abre" data-abre-decl="' + k + '" aria-expanded="' + abierto(k) + '"><span aria-hidden="true">' + (abierto(k) ? "▾" : "▸") + "</span><strong>" + texto + "</strong></button>"
+                : "<strong>" + texto + "</strong>";
+        }
+        var todo = varios ? todoElPeriodo(p.meses) : null;
+        $("rf-panel").innerHTML = (todo ? '<section class="rf-mes"><div class="rf-mes__cabeza">' + titulo("todo", "Todo el periodo") + "<small>" + p.meses.length + ' meses</small><b class="rf-mes__total">' + p0(todo.total) + "</b></div>" +
+                (abierto("todo") ? tablaDecl(todo.declaracion, todo.total, todo.aparte, false) : "") + "</section>" : "") + p.meses.map(function (x) {
             var pc = x.por_clasificar.length ? '<p class="rf-aviso rf-aviso--rojo">' + punto("rojo") + "Sin tipo, no se puede declarar: " +
                 x.por_clasificar.map(function (y) { return esc(y.nombre) + " " + m(y.importe); }).join(" · ") +
                 ' <button type="button" class="rf-accion" data-ver-sin-tipo="1">Ver cuáles</button></p>' : "";
@@ -320,30 +354,30 @@
             var cierre = x.cierre ? "<small>" + esc(x.cierre.tipo) + (x.cierre.num_operacion ? " · operación " + esc(x.cierre.num_operacion) : "") +
                 " · cerró " + esc(x.cierre.cerrado_por) + " el " + esc(dmy(x.cierre.cerrado_en)) + "</small>" :
                 (x.acuse ? "<small>Acuse guardado" + (x.acuse.operacion ? " · operación " + esc(x.acuse.operacion) : "") + "</small>" : "");
-            var lista = function (arr) { return arr.length ? "<dl>" + arr.map(function (l) { return "<dt>" + esc(l.nombre) + "</dt><dd>" + m(l.importe) + "</dd>"; }).join("") + "</dl>" : "<p>Nada</p>"; };
-            return '<section class="rf-mes"><div class="rf-mes__cabeza"><strong>' + esc(may(x.nombre)) + "</strong><small>vence " + esc(dmy(x.vence)) + "</small>" +
-                etiquetaEstado(x) + cierre + '<span class="rf-mes__acciones">' + accionesMes(x) + "</span></div>" + pc + comp +
-                '<div style="overflow-x:auto"><table class="rf-tabla"><thead><tr><th>Concepto · renglón de la declaración</th><th class="rf-num">Importe</th>' +
-                '<th class="rf-num">A declarar (pesos)</th><th>En el acuse</th></tr></thead><tbody>' + filas + "</tbody><tfoot><tr><td>Total a declarar</td><td></td>" +
-                '<td class="rf-num">' + p0(x.total_a_declarar) + "</td><td></td></tr></tfoot></table></div>" +
-                '<div class="rf-extra"><div><p class="rf-sub">Locales (otra declaración)</p>' + lista(x.locales) + "</div>" +
-                '<div><p class="rf-sub">Te retuvieron tus clientes</p>' + lista(x.emitidas) + "</div>" +
+            var cr = x.cfdi_ret, lista = function (arr) { return arr.length ? "<dl>" + arr.map(function (l) { return "<dt>" + esc(l.nombre) + "</dt><dd>" + m(l.importe) + "</dd>"; }).join("") + "</dl>" : "<p>Nada</p>"; };
+            var teRet = x.emitidas.concat(!cr ? [] : [["ISR", cr.recibidas.isr], ["IVA", cr.recibidas.iva]].filter(function (y) { return y[1]; }).map(function (y) { return { nombre: y[0] + " en CFDI de Retenciones", importe: y[1] }; }));
+            return '<section class="rf-mes"><div class="rf-mes__cabeza">' + titulo(x.mes, esc(may(x.nombre))) + "<small>vence " + esc(dmy(x.vence)) + "</small>" +
+                etiquetaEstado(x) + cierre + '<span class="rf-mes__acciones">' + accionesMes(x, varios) + "</span>" + (varios ? '<b class="rf-mes__total">' + p0(x.total_a_declarar) + "</b>" : "") + "</div>" +
+                pc + comp + (!abierto(x.mes) ? "" : tablaDecl(x.declaracion, x.total_a_declarar, cr, x.declaracion.some(function (c) { return c.en_acuse != null; })) +
+                (cr && cr.nota ? '<p class="rf-nota rf-nota--ret">CFDI de Retenciones: ' + esc(cr.nota) + ' <button type="button" class="rf-accion" data-ver-lado="retenciones">Ver cuáles</button></p>' : "") +
+                '<div class="rf-extra"><div><p class="rf-sub">Te retuvieron</p>' + lista(teRet) + "</div>" +
                 '<div><p class="rf-sub">Cuadre con el papel de IVA</p><dl><dt>IVA retenido a enterar</dt><dd>' + m(x.cuadre_iva.recibidas_flujo) +
-                "</dd><dt>IVA retenido por tus clientes</dt><dd>" + m(x.cuadre_iva.emitidas_flujo) + "</dd></dl></div></div></section>";
+                "</dd><dt>IVA retenido por tus clientes</dt><dd>" + m(x.cuadre_iva.emitidas_flujo) + "</dd></dl></div>" +
+                '<div><p class="rf-sub">Locales (otra declaración)</p>' + lista(x.locales) + "</div></div>") + "</section>";
         }).join("") + '<p class="rf-nota">Se declara el total de cada concepto redondeado a pesos (art. 20 CFF); los renglones van con centavos. Los nombres de los renglones son ' +
             "provisionales hasta copiarlos de la declaración. «Cuadre con el papel de IVA»: sin las marcas de la bóveda, es el mismo IVA retenido del papel de IVA, con centavos (sin redondear). " +
-            "«En el acuse» dice qué conceptos trae el acuse guardado; cuánto se enteró de cada uno está en la Bóveda.</p>";
+            "«En el acuse» dice qué conceptos trae el acuse guardado; cuánto se enteró de cada uno está en la Bóveda, que es solo de facturas: los CFDI de Retenciones no se comparan ahí.</p>";
         pintarPie(0, null, p.meses.length + (p.meses.length === 1 ? " mes" : " meses"));
     }
 
     /* ---------------- Detalle ---------------- */
     function filasDetalle() {
         var p = E.datos, d = E.det;
-        var filas = d.lado === "emitidas" ? p.emitidas : (d.noCuentan ? p.no_cuentan : p.detalle);
+        var filas = d.lado === "retenciones" ? p.cfdi_retenciones.filas : d.lado === "emitidas" ? p.emitidas : (d.noCuentan ? p.no_cuentan : p.detalle);
         var q = plano(d.texto).trim();
         return filas.filter(function (f) {
             if (d.tipo === "_clasificar" && !f.por_clasificar) return false;
-            if (d.tipo && d.tipo !== "_clasificar" && f.tipos.indexOf(d.tipo) < 0) return false;
+            if (d.tipo && d.tipo !== "_clasificar" && (d.lado === "retenciones" ? f.lado !== d.tipo : f.tipos.indexOf(d.tipo) < 0)) return false;
             if (d.impuesto === "ISR" && !f.isr_retenido) return false;
             if (d.impuesto === "IVA" && !f.iva_retenido) return false;
             if (d.avisos && !f.avisos) return false;
@@ -353,25 +387,38 @@
     }
 
     function panelDetalle() {
-        var p = E.datos, d = E.det;
+        var p = E.datos, d = E.det, cr = p.cfdi_retenciones, hayRet = cr && (cr.error || cr.filas.length);
+        if (d.lado === "retenciones" && !hayRet) { d.lado = "recibidas"; d.tipo = ""; }      // otra empresa u otro periodo sin ellos
+        var lados = [["recibidas", "Recibidas (a enterar)"], ["emitidas", "Emitidas (te retuvieron)"]].concat(hayRet ? [["retenciones", "CFDI de Retenciones"]] : []);
+        var fichas = '<div class="xml-chips" role="group" aria-label="Lado">' + lados.map(function (l) {
+            return '<button type="button" class="xml-chip' + (d.lado === l[0] ? " xml-chip--activo" : "") + '" aria-pressed="' + (d.lado === l[0]) + '" data-det-lado="' + l[0] + '">' + l[1] +
+                (l[0] === "retenciones" && !cr.error ? "<span>" + cr.filas.length + "</span>" : "") + "</button>";
+        }).join("") + "</div>";
+        var impuesto = '<select data-det="impuesto" aria-label="Impuesto"><option value="">ISR e IVA</option><option value="ISR"' + (d.impuesto === "ISR" ? " selected" : "") +
+            '>Solo ISR</option><option value="IVA"' + (d.impuesto === "IVA" ? " selected" : "") + ">Solo IVA</option></select>";
+        var buscar = '<input type="search" data-det="texto" placeholder="RFC, nombre, UUID o folio" aria-label="Buscar" value="' + esc(d.texto) + '">';
+        var avisos = '<label><input type="checkbox" data-det="avisos"' + (d.avisos ? " checked" : "") + "> Solo con avisos</label>";
+        if (d.lado === "retenciones") {
+            $("rf-filtros").innerHTML = fichas + (cr.error ? "" : impuesto + '<select data-det="tipo" aria-label="Quién retuvo"><option value="">Todas</option>' +
+                [["emitida", "Tú (a enterar)"], ["recibida", "Te retuvieron"]].map(function (o) { return '<option value="' + o[0] + '"' + (d.tipo === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+                "</select>" + buscar + avisos);
+            if (cr.error) { $("rf-panel").innerHTML = '<div class="rf-vacio">' + esc(cr.error) + "</div>"; pintarPie(0, null, " "); return; }
+            tabla(cr.columnas, filasDetalle(), { totales: true, soloCuentan: true, vacio: "Nada con estos filtros." });
+            $("rf-pie").insertAdjacentHTML("beforeend", "<span>En gris, las que no se suman (canceladas o que repiten una factura).</span>");
+            return;
+        }
         var nombres = d.lado === "emitidas" ? p.tipos_emitidas : p.tipos;
         var base = d.lado === "emitidas" ? p.emitidas : p.detalle.concat(p.no_cuentan);
         var tipos = {};
         base.forEach(function (f) { f.tipos.forEach(function (t) { tipos[t] = (tipos[t] || 0) + 1; }); });
         var sinTipo = base.filter(function (f) { return f.por_clasificar; }).length;
-        $("rf-filtros").innerHTML = '<div class="xml-chips" role="group" aria-label="Lado">' +
-            [["recibidas", "Recibidas (a enterar)"], ["emitidas", "Emitidas (te retuvieron)"]].map(function (l) {
-                return '<button type="button" class="xml-chip' + (d.lado === l[0] ? " xml-chip--activo" : "") + '" aria-pressed="' + (d.lado === l[0]) + '" data-det-lado="' + l[0] + '">' + l[1] + "</button>";
-            }).join("") + "</div>" +
-            '<select data-det="impuesto" aria-label="Impuesto"><option value="">ISR e IVA</option><option value="ISR"' + (d.impuesto === "ISR" ? " selected" : "") +
-            '>Solo ISR</option><option value="IVA"' + (d.impuesto === "IVA" ? " selected" : "") + ">Solo IVA</option></select>" +
+        $("rf-filtros").innerHTML = fichas + impuesto +
             '<select data-det="tipo" aria-label="Tipo"><option value="">Todos los tipos</option>' +
             (sinTipo && d.lado === "recibidas" ? '<option value="_clasificar"' + (d.tipo === "_clasificar" ? " selected" : "") + ">Sin tipo (" + sinTipo + ")</option>" : "") +
             Object.keys(nombres).filter(function (t) { return tipos[t]; }).map(function (t) {
                 return '<option value="' + esc(t) + '"' + (d.tipo === t ? " selected" : "") + ">" + esc(nombres[t]) + " (" + tipos[t] + ")</option>";
             }).join("") + "</select>" +
-            '<input type="search" data-det="texto" placeholder="RFC, nombre, UUID o folio" aria-label="Buscar" value="' + esc(d.texto) + '">' +
-            '<label><input type="checkbox" data-det="avisos"' + (d.avisos ? " checked" : "") + "> Solo con avisos</label>" +
+            buscar + avisos +
             (d.lado === "recibidas" ? '<label><input type="checkbox" data-det="noCuentan"' + (d.noCuentan ? " checked" : "") + "> Las que no cuentan</label>" : "");
         var cols = d.lado === "emitidas" ? p.columnas[d.impuesto === "ISR" ? "emitidas_isr" : d.impuesto === "IVA" ? "emitidas_iva" : "emitidas"]
             : p.columnas[d.impuesto === "ISR" ? "detalle_isr" : d.impuesto === "IVA" ? "detalle_iva" : "detalle"];
@@ -670,6 +717,16 @@
             if (!E.datos) return;
             if ((b = e.target.closest("[data-pagina]"))) { E.pagina += +b.dataset.pagina; pintarPanel(); $("rf-panel").scrollTop = 0; return; }
             if ((b = e.target.closest("[data-det-lado]"))) { E.det.lado = b.dataset.detLado; E.det.tipo = ""; E.pagina = 1; pintarPanel(); return; }
+            // las cifras de arriba abren lo suyo, sin los filtros de antes
+            if ((b = e.target.closest("[data-ver-imp], [data-ver-lado]"))) {
+                E.det = { lado: b.dataset.verLado || "recibidas", impuesto: b.dataset.verImp || "", tipo: "", texto: "", avisos: false, noCuentan: false }; irA("detalle"); return;
+            }
+            if ((b = e.target.closest("[data-ver-sub]"))) { E.sub = b.dataset.verSub; irA("boveda"); return; }
+            if ((b = e.target.closest("[data-abre-decl]"))) {
+                var cual = b.dataset.abreDecl; E.decl[cual] = b.getAttribute("aria-expanded") !== "true"; pintarPanel();
+                b = document.querySelector('[data-abre-decl="' + cual + '"]'); if (b) b.focus({ preventScroll: true });
+                return;
+            }
             if ((b = e.target.closest("[data-abre]"))) {
                 var mesAb = b.dataset.abre; E.abiertos[mesAb] = !E.abiertos[mesAb]; pintarPanel();
                 b = document.querySelector('[data-abre="' + mesAb + '"]' + (b.hasAttribute("data-pista") ? "[data-pista]" : "")); if (b) b.focus({ preventScroll: true });
@@ -677,7 +734,7 @@
             }
             if ((b = e.target.closest("[data-sub]"))) { E.sub = b.dataset.sub; E.pagina = 1; pintarPanel(); return; }
             if ((b = e.target.closest("[data-grav]"))) { E.ale.grav = b.dataset.grav; E.pagina = 1; pintarPanel(); return; }
-            if ((b = e.target.closest("[data-ver-sin-tipo]"))) { E.det = Object.assign(E.det, { lado: "recibidas", tipo: "_clasificar", impuesto: "", noCuentan: false }); irA("detalle"); return; }
+            if ((b = e.target.closest("[data-ver-sin-tipo]"))) { E.det = { lado: "recibidas", impuesto: "", tipo: "_clasificar", texto: "", avisos: false, noCuentan: false }; irA("detalle"); return; }
             if ((b = e.target.closest("[data-menu]"))) { e.stopPropagation(); abrirMenu(b); return; }
             if ((b = e.target.closest("[data-enterada]"))) { if (puedeEscribir()) dialogoMarca("enterada", b.dataset.enterada, b.dataset.mes); return; }
             if ((b = e.target.closest("[data-cerrar]"))) { if (puedeEscribir()) dialogoCierre(b.dataset.cerrar, b.dataset.tipo); return; }
