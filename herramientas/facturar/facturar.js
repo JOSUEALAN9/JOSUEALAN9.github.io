@@ -2909,10 +2909,20 @@
     function tcDelPago() {
         var mp = $("pg-moneda").value;
         var hace = mp !== "MXN" || Object.keys(F.pgSel).some(function (u) { var x = F.pendientes.filter(function (p) { return p.uuid === u; })[0]; return x && x.moneda !== mp; });
-        if (!hace || $("pg-tc").value) return;
-        json("/api/facturacion/tipo-cambio?fecha=" + ($("pg-fecha").value || hoyLocal()).slice(0, 10)).then(function (r) {
-            if (r.valor && !$("pg-tc").value) { $("pg-tc").value = r.valor; resumenPago(); }
-        }).catch(function () {});
+        if (!hace) { $("pg-tc-nota").hidden = true; return; }
+        if ($("pg-tc").value) return;
+        /* 30-dic-2026 (el dueño: «sale un TC diferente»): al teclear «28» la fecha pasa por el día 2 y se piden los dos; si el del día 2
+           llegaba primero, ese se quedaba. Solo cuenta la respuesta de lo último que se pidió, y abajo dice de qué día es. */
+        var turno = F.pgTurnoTc = (F.pgTurnoTc || 0) + 1, dia = ($("pg-fecha").value || hoyLocal()).slice(0, 10);
+        var nota = function (t) { $("pg-tc-nota").textContent = t; $("pg-tc-nota").hidden = !t; };
+        nota("");
+        json("/api/facturacion/tipo-cambio?fecha=" + dia).then(function (r) {
+            if (turno !== F.pgTurnoTc || $("pg-tc").value) return;
+            if (r.valor) $("pg-tc").value = r.valor;
+            nota(r.valor ? "Tipo de cambio para el pago del " + fechaCorta(dia + "T12:00:00") + ": FIX de Banxico del " + fechaCorta(r.fecha + "T12:00:00") + ", el publicado en el DOF que le toca. Puedes cambiarlo."
+                : r.motivo || "No hay tipo de cambio para esa fecha: escríbelo.");
+            resumenPago();
+        }).catch(function () { if (turno === F.pgTurnoTc && !$("pg-tc").value) nota("No se pudo traer el tipo de cambio: escríbelo."); });
     }
 
     function pagoCaptura() {
@@ -4712,8 +4722,9 @@
             resumenPago();
         });
         ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
+        $("pg-tc").addEventListener("input", function () { F.pgTurnoTc = (F.pgTurnoTc || 0) + 1; $("pg-tc-nota").hidden = true; });   // ya es el que escribió la persona
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });
-        $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); });
+        $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); resumenPago(); });
         $("pg-lista").addEventListener("click", function (ev) {
             var q = ev.target.closest("[data-ext-quitar]"); if (!q) return;
             ev.preventDefault(); ev.stopPropagation();          // «Quitar» no marca ni desmarca el renglón
