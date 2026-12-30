@@ -13,7 +13,9 @@
     var $ = function (id) { return document.getElementById(id); };
     var fmt = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     var num = function (n) { return Number(n || 0).toLocaleString("es-MX"); };
-    var C = { ctx: null, datos: null, vista: "detalle", tablas: {}, turno: 0 };
+    /* tc: con qué tipo de cambio van los pesos. 30-dic-2026 (el dueño: «todos los reportes por el del XML… si es posible sacarlos a otro,
+       está bien»): el del XML, o el del DOF con el enlace del resumen; si en «Importes» se eligió el del DOF para siempre, empieza con ese. */
+    var C = { tc: "xml", ctx: null, datos: null, vista: "detalle", tablas: {}, turno: 0 };
     /* 18-nov (el dueño: «lo que necesitaba era el desglose por productos… dice detalle, producto, clave sat y proveedor, no
        entiendo eso»): la primera vista ES el desglose (un renglón por cada producto de cada factura); las otras tres son
        resúmenes de ese desglose. Los nombres y la línea de abajo lo dicen. */
@@ -32,7 +34,7 @@
     }
     function cuerpo() {
         var x = C.ctx;
-        return { rfc: x.rfc, lado: x.lado, desde: x.desde, hasta: x.hasta, meses: x.meses || null, uuids: x.uuids || null };
+        return { rfc: x.rfc, lado: x.lado, desde: x.desde, hasta: x.hasta, meses: x.meses || null, uuids: x.uuids || null, convertir: C.tc };
     }
     function quien(plural) { return C.ctx.lado === "emitidos" ? (plural ? "clientes" : "cliente") : (plural ? "proveedores" : "proveedor"); }
 
@@ -47,6 +49,8 @@
 
     async function abrir(ctx) {
         C.ctx = ctx; C.datos = null; C.vista = "detalle";
+        var pref = Fiscontable.monedaReportes ? Fiscontable.monedaReportes.leer() : {};
+        C.tc = pref.modo === "dof" && pref.siempre ? "dof" : "xml";
         var turno = ++C.turno;
         $("conceptos").hidden = false;
         $("conceptos-titulo").textContent = "Conceptos de las facturas " + (ctx.lado === "emitidos" ? "emitidas" : "recibidas");
@@ -104,9 +108,12 @@
                 "Si un proveedor escribe distinto la descripción en cada factura, cada una cuenta aparte; para agruparlas, usa «Por clave SAT».") +
             dato(num(C.datos.filas.clave.length), "claves del SAT", "Cuántas claves de producto o servicio del SAT distintas se usaron, se describan como se describan") +
             dato(num(r.contrapartes), quien(true)) +
-            dato("$" + fmt.format(r.importe_mxn), "importe neto en pesos", "Importe menos descuento, en pesos al tipo de cambio del DOF del día de cada factura; las notas de crédito restan") +
+            dato("$" + fmt.format(r.importe_mxn), "importe neto en pesos", "Importe menos descuento, en pesos al tipo de cambio " + (r.tc === "dof" ? "del DOF del día de cada factura" : "del XML") + "; las notas de crédito restan") +
             dato("$" + fmt.format(r.iva_mxn), "IVA en pesos") + "</div>" +
+            (r.extranjeras ? '<p class="xc-avisos">' + num(r.extranjeras) + (r.extranjeras === 1 ? " factura" : " facturas") + " en otra moneda: en pesos, al tipo de cambio " + (r.tc === "dof" ? "del DOF" : "del XML") +
+                '. <button type="button" class="xml-enlace" id="conceptos-tc">' + (r.tc === "dof" ? "Usar el del XML" : "Usar el del DOF") + "</button></p>" : "") +
             (avisos.length ? '<p class="xc-avisos">' + avisos.map(esc).join(" · ") + "</p>" : "");
+        if ($("conceptos-tc")) $("conceptos-tc").addEventListener("click", cambiarTc);
         var seg = $("conceptos-vistas"); seg.hidden = false;
         seg.innerHTML = VISTAS.map(function (v) {
             var nombre = v[1] || "Resumen por " + quien(false), n = C.datos.filas[v[0]].length;
@@ -117,6 +124,22 @@
         tablas.innerHTML = VISTAS.map(function (v) { return '<div class="xc-tabla" data-tabla="' + v[0] + '"' + (v[0] === C.vista ? "" : " hidden") + "></div>"; }).join("");
         C.tablas = {};
         mostrar(C.vista);
+    }
+
+    /* El mismo reporte con el otro tipo de cambio (tabla, resúmenes y Excel); se queda en la vista en la que estabas */
+    async function cambiarTc() {
+        var boton = $("conceptos-tc"), antes = C.tc, turno = ++C.turno;
+        boton.disabled = true; boton.textContent = "Calculando…";
+        C.tc = antes === "dof" ? "xml" : "dof";
+        try {
+            var datos = await (await post("/api/xml/conceptos", cuerpo())).json();
+            if (turno !== C.turno) return;
+            C.datos = datos; pintar();
+        } catch (e) {
+            if (turno !== C.turno) return;
+            C.tc = antes; pintar();
+            Fiscontable.toast ? Fiscontable.toast(e.message) : Fiscontable.avisar(e.message);
+        }
     }
 
     function nombreArchivo(vista) {

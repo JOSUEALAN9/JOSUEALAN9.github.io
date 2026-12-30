@@ -171,7 +171,7 @@
                 }).join("") + "</tr>";
             tfoot.innerHTML = T.datos.length ? "<tr>" + '<td class="xml-fija" style="left:0"></td>' + cols.map(function (c, i) {
                 if (i === 0) return '<td class="xml-fija xml-fija--ultima" style="left:36px">Total (' + contar() + ")</td>";
-                if (c.tipo !== "moneda" || c.sinTotal) return "<td></td>";
+                if (c.tipo !== "moneda" || c.sinTotal || c.sin_total) return "<td></td>";          // sin_total: así lo manda el servidor (precios, que no se suman)
                 var s = 0;
                 for (var j = 0; j < T.datos.length; j++) if (!esHija(T.datos[j])) s += (o.totalDe ? o.totalDe(T.datos[j], c.clave) : T.datos[j][c.clave]) || 0;
                 return '<td class="xml-num' + (s < -0.005 ? " fc-negativo" : "") + '">' + fmtMoneda.format(s) + "</td>";
