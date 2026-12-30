@@ -275,22 +275,26 @@
         // 20-nov-2026 (el dueño): un envío incompleto no sale solo; se detiene y el titular decide
         if (e.detenido) {
             var manual = String(e.detenido).indexOf("m|") === 0;
-            var txt = manual ? "No se mandó: al validar, al SAT le faltó entregar algo (el detalle está en tu campana). El envío programado sigue su calendario."
-                             : "No salió: lleva 24 horas incompleto contra el SAT (el detalle está en tu campana).";
+            // 30-dic-2026 (el dueño: «sí me debe preguntar de mandar ya, pero si no hay respuesta se sigue el proceso de espera»): pregunta y sigue
+            var sm = manual && e.espera_manual, falta = sm && (sm.faltan || []).length ? sm.faltan : null;
+            var txt = sm ? "Al SAT le falta entregar algo. Lo seguimos revisando y sale solo en cuanto llegue; si no quieres esperar, mándalo así."
+                : manual ? "No se mandó: al validar, al SAT le faltó entregar algo (el detalle está en tu campana). El envío programado sigue su calendario."
+                : "Lleva 24 horas incompleto contra el SAT (el detalle está en tu campana). Sale solo si llega lo que falta; si no quieres esperar, mándalo así.";
             // 21-nov-2026 (auditoría M3): el «Enviar ahora» en espera ya no frena al programado; si los dos esperan, primero
             // se decide el programado y después sale este otro
             if (!manual && e.detenido_manual) txt += " Además, hay un «Enviar ahora» en espera de tu decisión: lo verás al decidir este.";
             // 21-nov-2026 (revisión de Fable, hallazgo 4): la espera de un «Enviar ahora» vence (72 h, o antes si sale el
             // programado) y no tapa el último envío: la tarjeta lo sigue enseñando debajo
-            if (manual && e.detenido_manual_vence) txt += " Esta espera vence el " + cuando(e.detenido_manual_vence, true) + " (o antes, si sale bien el envío programado).";
-            return '<div class="ev-detenido"><p><b>' + (manual ? "En espera de tu decisión" : "Detenido") + "</b> · " + esc(txt) + "</p>" +
+            if (manual && e.detenido_manual_vence) txt += sm ? " Se espera hasta el " + cuando(e.detenido_manual_vence, true).replace(/\.$/, "") + "." : " Esta espera vence el " + cuando(e.detenido_manual_vence, true) + " (o antes, si sale bien el envío programado).";
+            return '<div class="ev-detenido' + (sm ? " ev-detenido--espera" : "") + '"><p><b>' + (sm ? "Sigue esperando al SAT" : manual ? "En espera de tu decisión" : "Detenido") + "</b> · " + esc(txt) + "</p>" +
+                (falta ? '<ul class="ev-falta">' + falta.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
                 botonesDecidir(e, manual) + "</div>" + (manual ? lineaUltimo(e) : "");
         }
         // 22-nov-2026 (auditoría envios_correos-5): salió a los completos y algunos esperan su lista; salen solos al llegar
         if (v && v.automatico && v.abierta && v.esperan && !e.en_curso) {
             return '<div class="ev-detenido ev-detenido--espera"><p><b>Salió a ' + v.salieron + " de " + v.total + "</b> · " +
                 esc((v.esperan === 1 ? "1 cliente espera" : v.esperan + " clientes esperan") + " su lista del SAT" + (v.espera_desde ? " (desde el " + cuando(v.espera_desde, true) + ")" : "") +
-                    (e.activa ? ": sale solo en cuanto llegue; a las 24 horas se detiene y te pregunta." : ". Está apagado: no sale solo hasta que lo prendas.")) + "</p>" +
+                    (e.activa ? ": sale solo en cuanto llegue; a las 24 horas te pregunta y sigue esperando." : ". Está apagado: no sale solo hasta que lo prendas.")) + "</p>" +
                 botonesDecidir(e, false, v.esperan > 1 ? "Mandar así a los " + v.esperan : "Mandarlo así", null) + "</div>";
         }
         // 22-nov-2026 (auditoría envios_correos-1): mientras el automático espera al SAT, la tarjeta lo dice (antes solo enseñaba el
@@ -299,7 +303,7 @@
             var x = e.espera;
             return '<p class="ev-ultimo ev-ultimo--avance">' + esc("Esperando la lista del SAT desde " + (x.desde ? cuando(x.desde, true) : "las " + horaDe(e) + ":00") +
                 (x.total ? " · " + (x.total === 1 ? "falta la empresa" : "faltan " + x.faltan + " de " + x.total + " empresas") : "") +
-                ". Se revisa cada hora; si a las 24 horas sigue incompleto, se detiene y te pregunta.") + "</p>" + lineaUltimo(e);
+                ". Se revisa cada hora y sale solo; si a las 24 horas sigue incompleto, te pregunta y sigue esperando.") + "</p>" + lineaUltimo(e);
         }
         return lineaUltimo(e);
     }

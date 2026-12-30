@@ -843,16 +843,11 @@
                     b.disabled = true;
                     bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreDescarga).finally(function () { b.disabled = false; });
                 }));
-            } else {
-                try {
-                    await bajarBlob("/api/trabajos/" + jobId + "/descargar", nombreDescarga);
-                    if (aqui()) alerta("bien", "Listo. El documento ya se descargó.");
-                    else { avisoOtra(seg, true, "Ya está la " + MODULO.nombre + " de " + seg.nombre + " (ya se descargó).", jobId); return; }
-                } catch (err) {
-                    if (aqui()) alerta("error", "El documento se generó, pero no se pudo descargar automáticamente. Búscalo en Mis descargas.");
-                    else { avisoOtra(seg, true, "Ya está la " + MODULO.nombre + " de " + seg.nombre + ".", jobId); return; }   // revisión 23-nov: que no se pierda el aviso
-                }
-            }
+            } else alerta("bien", "Listo. Quedó guardada en Mis descargas.");
+            // 30-dic-2026 (el dueño: «¿me lo debe descargar, o le doy a ver?… sí, abrir, pero conservar esos botones»): al terminar se abre en
+            // pantalla (ahí mismo se descarga o se imprime) y ya no se baja solo. «Ver» y «Descargar» siguen abajo. No se abre encima de otra ventana
+            if (!document.querySelector("dialog[open]"))
+                Fiscontable.verPdf(API + "/api/trabajos/" + jobId + "/descargar", { titulo: nombreDoc() + " · " + seg.nombre, nombre: nombreDescarga });
             await pintarRecienHecho(rfc);
         }
 

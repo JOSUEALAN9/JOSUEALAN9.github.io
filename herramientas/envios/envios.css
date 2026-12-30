@@ -281,3 +281,6 @@
 .ev-detenido--espera { background: rgb(var(--g-50, 248 250 252)); border-color: var(--linea); }
 
 .ev-doble { margin-top: 8px; }
+/* 30-dic-2026: lo que le falta al envío que sigue esperando al SAT */
+.ev-falta { margin: 0 0 10px; padding-left: 18px; list-style: disc; color: rgb(var(--g-700, 55 65 81)); overflow-wrap: anywhere; }
+.ev-falta li + li { margin-top: 3px; }

@@ -806,7 +806,7 @@
         var siguen = v.pendientes.map(function (x) { return x.id; });
         var termino = antes.filter(function (x) { return siguen.indexOf(x.id) === -1; });
         if (!termino.length) { pintarValidacion(); vigilarValidacion(); return; }
-        var u = v.ultima, r = u && u.estado === "completado" && termino.some(function (x) { return x.id === u.id; }) && u.resumen;
+        var u = v.ultima, r = u && u.estado === "completado" && termino.some(function (x) { return x.id === u.id || x.de === u.id; }) && !v.pendientes.some(function (x) { return x.de === u.id; }) && u.resumen;
         if (r) {
             var dice = [[r.vigentes, "vigente", "vigentes"], [r.canceladas, "cancelada", "canceladas"], [r.no_aparecen, "no aparece", "no aparecen"],
                          [r.sin_validar, "sigue sin validar", "siguen sin validar"]]
