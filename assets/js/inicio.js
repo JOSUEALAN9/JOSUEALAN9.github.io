@@ -148,23 +148,27 @@
             titulo = tituloLuz(k); e = l.e; corto = l.corto; renglones = l.detalle.map(function (x) { return "<li>" + esc(x) + "</li>"; });
             abrir = SEMAFORO[k].titulo;
         }
+        if (k === "cierre") abrir = "Avance por cliente";
+        var pagina = k === "cierre" ? "/herramientas/cierre/" : SEMAFORO[k].pagina;
         if (!det) {
             det = document.createElement("div"); det.className = "tb-det"; det.setAttribute("role", "tooltip"); document.body.appendChild(det);
             det.addEventListener("click", function (ev) { var b = ev.target.closest("[data-abrir]"); if (b) irCon(b.dataset.rfc, b.dataset.abrir); });
         }
         det.innerHTML = '<p class="tb-det__empresa">' + esc(fila.empresa) + '</p><p class="tb-det__titulo"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i><span>" + esc(titulo) + "<b>" + esc(corto) + "</b></span></p>" +
             (renglones.length ? "<ul>" + renglones.join("") + "</ul>" : "") +
-            (!abrir ? "" : conBoton ? '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-abrir="' + esc(SEMAFORO[k].pagina) + '" data-rfc="' + esc(fila.rfc) + '">Abrir ' + esc(abrir) + "</button>"
-                : '<p class="tb-det__pie">Clic: abre ' + esc(abrir) + " con esta empresa</p>");
+            (!abrir ? "" : conBoton ? '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-abrir="' + esc(pagina) + '" data-rfc="' + esc(fila.rfc) + '">Abrir ' + esc(abrir) + "</button>"
+                : '<p class="tb-det__pie">Clic: abre ' + esc(abrir) + (k === "cierre" ? "" : " con esta empresa") + "</p>");
         det.classList.toggle("tb-det--toque", !!conBoton);
         det.hidden = false; detDe = el;
         var a = el.getBoundingClientRect(), w = det.offsetWidth, h = det.offsetHeight;
         det.style.left = Math.round(Math.max(12, Math.min(a.left + a.width / 2 - w / 2, window.innerWidth - w - 12))) + "px";
         det.style.top = Math.round(a.bottom + 8 + h > window.innerHeight - 8 && a.top - 8 - h > 8 ? a.top - 8 - h : a.bottom + 8) + "px";
     }
-    async function irCon(rfc, pagina) {
-        try { await Fiscontable.elegirEmpresa(rfc); } catch (e) { Fiscontable.toast(e.message); return; }
-        location.href = pagina;
+    async function irCon(rfc, pagina, aparte) {
+        // en otra pestaña (Ctrl, la rueda): se abre ya, por el clic (si no, el navegador la bloquea), y se va al módulo cuando la empresa quedó
+        var otra = aparte ? window.open("about:blank", "_blank") : null;
+        try { await Fiscontable.elegirEmpresa(rfc); } catch (e) { if (otra) otra.close(); Fiscontable.toast(e.message); return; }
+        if (otra) otra.location.href = new URL(pagina, location.href).href; else location.href = pagina;
     }
     function prepararSemaforo() {
         var tabla = $("tb-tabla"), dedo = false;
@@ -181,10 +185,14 @@
         tabla.addEventListener("focusout", function (e) { if (e.target.closest("a[data-luz]") && !dedo) cerrarDetalle(); });
         tabla.addEventListener("click", function (e) {
             var a = e.target.closest("a[data-luz]"); if (!a) return;
-            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) { e.stopPropagation(); return; }
             e.preventDefault(); e.stopPropagation();
+            if (e.ctrlKey || e.metaKey || e.shiftKey) { irCon(a.dataset.rfc, a.getAttribute("href"), true); return; }
             if (dedo) { if (detDe === a) cerrarDetalle(); else abrirDetalle(a, true); return; }
             irCon(a.dataset.rfc, a.getAttribute("href"));
+        }, true);
+        tabla.addEventListener("auxclick", function (e) {
+            var a = e.target.closest("a[data-luz]"); if (!a || e.button !== 1) return;
+            e.preventDefault(); e.stopPropagation(); irCon(a.dataset.rfc, a.getAttribute("href"), true);
         }, true);
         document.addEventListener("pointerdown", function (e) { if (detDe && !e.target.closest(".tb-det, [data-luz]")) cerrarDetalle(); }, true);
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarDetalle(); });
@@ -257,9 +265,11 @@
         if (!c) return "";
         var falta = c.pasos.filter(function (p) { return !p.hecho; }).map(function (p) { return p.texto + (p.nota ? " (" + p.nota + ")" : ""); });
         var tono = c.hechos === c.total ? "ok" : c.hechos >= c.total - 2 ? "aviso" : "error";
-        return '<span class="tb-cierre-celda"' + (rfc ? ' data-luz="cierre" data-rfc="' + esc(rfc) + '"' : ' title="' + esc(falta.length ? "Falta: " + falta.join(" · ") : "Todo listo") + '"') + ">" +
+        var dicho = falta.length ? "Falta: " + falta.join(" · ") : "Todo listo";
+        return (rfc ? '<a class="tb-cierre-celda" href="/herramientas/cierre/" data-luz="cierre" data-rfc="' + esc(rfc) + '" aria-label="' + esc("Cierre: " + c.hechos + " de " + c.total + ". " + dicho) + '">'
+                    : '<span class="tb-cierre-celda" title="' + esc(dicho) + '">') +
             '<span class="tb-barrita tb-barrita--' + tono + '"><i style="width:' + Math.round(100 * c.hechos / c.total) + '%"></i></span>' +
-            "<b>" + c.hechos + "/" + c.total + "</b></span>";
+            "<b>" + c.hechos + "/" + c.total + "</b>" + (rfc ? "</a>" : "</span>");
     }
     function pintarCierre(lista) {
         var caja = $("tb-cierre"); if (!caja) return;
@@ -314,7 +324,7 @@
         // de cancelación); los comunicados normales van aparte, en gris
         var buzonMsj = suma(function (f) { return importantes(f._f); }), cancel = suma(function (f) { return f._f.cancelaciones; });
         var comun = suma(function (f) { return comunicados(f._f); });
-        var puestos = E.tabla.estadoFiltros().filtros, hayPuestos = Object.keys(puestos).length > 0;
+        var ef = E.tabla.estadoFiltros(), puestos = ef.filtros, hayPuestos = Object.keys(puestos).length > 0 || !!ef.buscar;
         var activo = function (id) { return !id ? !hayPuestos : id.indexOf("e:") === 0 ? puestos.estado === id.slice(2) : puestos[id.slice(2)] === VALOR[id.slice(2)]; };
         // [id, título, número, nota, tono]  — id: «e:<estado>» filtra por estado, «f:<clave>» por filtro
         var datos = [
@@ -478,9 +488,9 @@
        los datos, se perdía lo elegido en «Filtros»). «Empresas» los quita todos. */
     function filtrarIndicador(id) {
         var x = {}, puestos = E.tabla.estadoFiltros().filtros;
-        if (!id) Object.keys(puestos).forEach(function (k) { x[k] = null; });
+        if (!id) { E.tabla.limpiar(); }
         else if (id.indexOf("e:") === 0) x.estado = puestos.estado === id.slice(2) ? null : id.slice(2);
-        else x[id.slice(2)] = puestos[id.slice(2)] ? null : VALOR[id.slice(2)];
+        else x[id.slice(2)] = puestos[id.slice(2)] === VALOR[id.slice(2)] ? null : VALOR[id.slice(2)];
         E.tabla.filtrarVarios(x);
     }
     /* Quien ya había acomodado sus columnas en este navegador conserva su orden: solo se le agrega la DIOT junto a la constancia y se le
