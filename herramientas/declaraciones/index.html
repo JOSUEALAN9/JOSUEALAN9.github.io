@@ -31,8 +31,10 @@
         <div class="fc-cabeza__accion">
             <div class="mod-menu fc-mas" id="cabeza-mas">
                 <button type="button" class="ui-btn ui-btn--secundario ui-btn--36 mod-menu__btn fc-mas__btn" aria-haspopup="menu" aria-expanded="false"
-                        aria-label="Más acciones" title="Más: Programar una vez, Exportar guardadas">⋯</button>
+                        aria-label="Más acciones" title="Más: Traer de varias empresas, Programar una vez, Exportar guardadas">⋯</button>
                 <div class="mod-menu__lista" role="menu" hidden>
+                    <!-- 30-dic-2026 (pase 53, el dueño): ahora, las que faltan o las que se elijan; la ventana y su tarjeta: varias.js -->
+                    <button type="button" class="mod-accion" role="menuitem" data-varias title="Ahora: las que les falta la declaración o la DIOT de un mes, o las que elijas">Traer de varias empresas</button>
                     <button type="button" class="mod-accion" role="menuitem" data-programar title="Una sola vez, en horario nocturno, para los clientes que elijas">Programar una vez</button>
                     <button type="button" class="mod-accion" role="menuitem" data-exportar hidden title="Bajar en un ZIP o mandar por correo las declaraciones ya guardadas de las empresas que elijas, sin pedirlas al SAT">Exportar guardadas</button>
                 </div>
@@ -47,6 +49,9 @@
     </div>
 
     <div id="alerta" class="fc-aviso" style="margin:0 0 16px" hidden></div>
+
+    <!-- 30-dic-2026 (pase 53): «Traer de varias empresas» en curso o recién terminada (varias.js) -->
+    <div id="varias-empresas"></div>
 
     <div id="paso-cliente"></div>
 
@@ -158,6 +163,7 @@
 <script src="/herramientas/declaraciones/exportar.js?v=202612301700"></script>
 <script src="/assets/js/comun/acciones.js?v=202612301700"></script>
 <script src="/assets/js/comun/buscar-empresas.js?v=202612301700"></script>
+<script src="/herramientas/declaraciones/varias.js?v=202612301700"></script>
 <script src="/assets/js/comun/programar.js?v=202612301700"></script>
 <script src="/assets/js/comun/programacion.js?v=202612301700"></script>
 <script src="/herramientas/declaraciones/programacion.js?v=202612301700"></script>

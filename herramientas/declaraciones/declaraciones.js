@@ -166,6 +166,8 @@
     function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
     chkDiot.checked = leerLocal("decl:diot") === "1";
+    // 30-dic-2026 (pase 53): desde el cierre o una alerta de la DIOT (?traer=diot) llega con la DIOT marcada, sin cambiar lo recordado
+    if (new URLSearchParams(location.search).get("traer") === "diot") { chkDiot.checked = true; diotTocada = true; }
     fetch(API + "/api/preferencias/acceso_declaraciones", { credentials: "include" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (p) { if (p && typeof p.diot === "boolean" && !diotTocada) { chkDiot.checked = p.diot; guardarLocal("decl:diot", p.diot ? "1" : "0"); } })
@@ -339,6 +341,7 @@
         return true;
     }
     document.getElementById("btn-guardadas").addEventListener("click", function () { abrirGuardadas(elegido); });
+    window.addEventListener("fiscontable:declaraciones-guardadas", function () { if (elegido) cargarAlmacen(elegido.rfc); });      // terminó «Traer de varias empresas»
 
     function alLimpiar() {
         elegido = null;
@@ -761,7 +764,7 @@
         x.textContent = (quien.alias || quien.rfc) + " · " + (bien ? (resto || "DIOT " + textoAnios(anios) + ": listo.")
             : "DIOT " + textoAnios(anios) + ": " + (resto || fallo || "no se pudo."));
         caja.appendChild(x);
-        if (bien && / en el SAT/.test(resto)) {                    // hay DIOT en el SAT: a «Declaraciones guardadas» de su año
+        if (bien && /\d+ de \d{4} en el SAT/.test(resto)) {                    // hay DIOT en el SAT: a «Declaraciones guardadas» de su año
             var v = document.createElement("button");
             v.type = "button"; v.textContent = "Ver las de " + (quien.alias || quien.rfc);
             v.addEventListener("click", function () { abrirGuardadas(quien, anios.hasta); });

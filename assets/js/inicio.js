@@ -400,7 +400,7 @@
                 "</div></div>" +
                 (d.cierre ? '<div class="ui-tarjeta"><p class="tb-titulo">Cierre de ' + esc(d.cierre.mes) + " " + celdaCierre(d.cierre) + '</p><div class="tb-lista">' +
                     d.cierre.pasos.map(function (p) {
-                        return '<a href="' + esc(p.pagina) + '"><span>' + esc(p.texto) + "</span>" + (p.hecho ? sello("ok", "Listo") : sello("aviso", p.nota || "Falta")) + "</a>";
+                        return '<a href="' + esc(p.pagina) + '"' + (p.nota ? ' title="' + esc(p.nota) + '"' : "") + "><span>" + esc(p.texto) + "</span>" + (p.hecho ? sello("ok", "Listo") : sello("aviso", p.duda ? "? " + p.sello : p.sello || p.nota || "Falta")) + "</a>";
                     }).join("") + "</div></div>" : "") +
                 '<div class="ui-tarjeta" id="tb-efirmas-emp"><p class="tb-titulo">e.firma y sellos</p><span class="ui-skel" style="width:70%"></span></div>' +
                 '<div class="ui-tarjeta"><p class="tb-titulo">Próximos vencimientos</p><div class="tb-lista">' +
