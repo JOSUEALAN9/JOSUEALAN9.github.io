@@ -412,6 +412,8 @@
         var tipos = {};
         base.forEach(function (f) { f.tipos.forEach(function (t) { tipos[t] = (tipos[t] || 0) + 1; }); });
         var sinTipo = base.filter(function (f) { return f.por_clasificar; }).length;
+        // un tipo que ya no está en este periodo (o empresa) no se queda puesto sin verse
+        if (d.tipo && !(d.tipo === "_clasificar" ? d.lado === "recibidas" && sinTipo : tipos[d.tipo])) d.tipo = "";
         $("rf-filtros").innerHTML = fichas + impuesto +
             '<select data-det="tipo" aria-label="Tipo"><option value="">Todos los tipos</option>' +
             (sinTipo && d.lado === "recibidas" ? '<option value="_clasificar"' + (d.tipo === "_clasificar" ? " selected" : "") + ">Sin tipo (" + sinTipo + ")</option>" : "") +
