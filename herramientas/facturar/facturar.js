@@ -2879,25 +2879,36 @@
             if (!eq) faltaEq = true; else total += abono / eq;
             n++; lineas.push(esc(x.serie_folio) + ": " + dinero(abono) + (x.moneda !== mp ? " " + x.moneda : ""));
         });
-        $("pg-resumen").innerHTML = n ? lineas.join("<br>") + '<br><b style="font-size:17px;color:rgb(var(--g-900))">Pago: ' + dinero(r2(total)) + " " + mp + "</b>" +
+        // el recibo sale por el depósito si se escribió: que se vea antes de timbrar (y si no alcanza, también)
+        var dep = num($("pg-monto").value), sobra = r2(dep - r2(total)), va = dep > 0 && !faltaEq ? dep : r2(total);
+        $("pg-resumen").innerHTML = n ? lineas.join("<br>") + '<br><b style="font-size:17px;color:rgb(var(--g-900))">Pago: ' + dinero(va) + " " + mp + "</b>" +
+            (dep > 0 && !faltaEq && sobra > 0 ? "<br>" + dinero(sobra) + " " + mp + " quedan sin aplicar a facturas." : "") +
+            (dep > 0 && !faltaEq && sobra < 0 ? '<br><span style="color:rgb(var(--er-600))">Es menos que lo aplicado (' + dinero(r2(total)) + "): escribe en cada factura lo que te pagaron de ella.</span>" : "") +
             (faltaEq ? '<br><span style="color:rgb(var(--er-600))">Escribe el tipo de cambio del día del pago.</span>' : "") : "Marca al menos una factura.";
         $("btn-pg-timbrar").disabled = $("btn-pg-vista").disabled = !n || faltaEq;
         $("pg-folio").textContent = F.emisor ? "Será el recibo " + (F.emisor.serie_p || "P") + "-" + (F.emisor.folio_p || 1) + "." : "";
     }
 
     /* 30-dic-2026 (el dueño: «si pongo otra cantidad abajo ya no me deja, ¿cuál debo llenar?»): lo que se abona va en la factura; «Monto
-       recibido» es el depósito, y solo hace falta si fue MAYOR que lo aplicado. Con una sola factura no hay duda: si abajo se escribe
-       menos que el saldo, eso es lo que se le abona, y el depósito se vacía. */
+       recibido» es el depósito, y solo hace falta si fue MAYOR que lo aplicado. Con una sola factura no hay duda: lo que se escribe abajo
+       es lo que se le abona. Solo toca el abono vacío o el que puso esta función (F.pgAuto), nunca el que escribió la persona. En la
+       misma moneda el depósito se vacía (ya está en la factura); si la factura es en dólares y el pago en pesos se queda, para volver a
+       calcular con otro tipo de cambio, y el abono se redondea hacia abajo: el recibo sale por lo depositado, al centavo. */
     function montoALaFactura() {
         var us = Object.keys(F.pgSel), m = num($("pg-monto").value), nota = $("pg-monto-nota");
+        if (us.length !== 1 || !(m > 0)) { nota.hidden = true; return; }
+        var u = us[0], x = F.pendientes.filter(function (p) { return p.uuid === u; })[0], eq = x && equivalencia(x);
+        if (!eq || (F.pgSel[u] !== "" && !(F.pgAuto && F.pgAuto.uuid === u && F.pgAuto.valor === F.pgSel[u]))) return;
+        var misma = eq === 1, abono = misma ? r2(m) : Math.floor(m * eq * 100 + 1e-6) / 100, entero = abono >= x.saldo;
+        F.pgSel[u] = entero ? "" : abono.toFixed(2);
+        F.pgAuto = entero ? null : { uuid: u, valor: F.pgSel[u] };
+        if (misma && abono <= x.saldo) $("pg-monto").value = "";
+        var fila = Array.prototype.filter.call(document.querySelectorAll("#pg-lista [data-uuid]"), function (d) { return d.dataset.uuid === u; })[0];
+        if (fila) fila.querySelector("[data-pg-monto]").value = F.pgSel[u];          // sin repintar la lista: quien pica ahí justo después no pierde el cursor
+        resumenPago();
         nota.hidden = true;
-        if (us.length !== 1 || !(m > 0)) return;
-        var x = F.pendientes.filter(function (p) { return p.uuid === us[0]; })[0], eq = x && equivalencia(x);
-        if (!eq || r2(m * eq) >= x.saldo) return;
-        F.pgSel[x.uuid] = r2(m * eq).toFixed(2);
-        $("pg-monto").value = "";
-        pintarPendientes();
-        nota.textContent = "Es un pago parcial: se abonan " + dinero(r2(m * eq)) + (x.moneda === "USD" ? " USD" : "") + " a la " + x.serie_folio + " y queda debiendo " + dinero(r2(x.saldo - r2(m * eq))) + ".";
+        if (entero) return;
+        nota.textContent = "Es un pago parcial: se abonan " + dinero(abono) + (x.moneda === "USD" ? " USD" : "") + " a la " + x.serie_folio + " y queda debiendo " + dinero(r2(x.saldo - abono)) + (x.moneda === "USD" ? " USD" : "") + ".";
         nota.hidden = false;
     }
 
@@ -2936,6 +2947,7 @@
         json("/api/facturacion/tipo-cambio?fecha=" + dia).then(function (r) {
             if (turno !== F.pgTurnoTc || $("pg-tc").value) return;
             if (r.valor) $("pg-tc").value = r.valor;
+            montoALaFactura();
             nota(r.valor ? "Tipo de cambio para el pago del " + fechaCorta(dia + "T12:00:00") + ": FIX de Banxico del " + fechaCorta(r.fecha + "T12:00:00") + ", el publicado en el DOF que le toca. Puedes cambiarlo."
                 : r.motivo || "No hay tipo de cambio para esa fecha: escríbelo.");
             resumenPago();
@@ -2958,6 +2970,7 @@
         var err = $("pg-error"); err.hidden = true; err.classList.remove("fa-error--revisando");
         var cambios = F.cambiosEmpresa;
         try {
+            montoALaFactura();
             var cap = pagoCaptura();
             if (!(await pagoAntesConfirmado(cap)) || F.cambiosEmpresa !== cambios) return;
             var r = await enviar("/api/facturacion/pagos/revisar", "POST", { rfc: F.emisor.rfc, pago: cap });
@@ -2982,6 +2995,7 @@
         if (b.disabled) return;
         err.hidden = true;
         try {
+            montoALaFactura();
             var cap = pagoCaptura(), rfc = F.emisor.rfc;
             if (!(await pagoAntesConfirmado(cap)) || !F.emisor || F.emisor.rfc !== rfc) return;
             b.disabled = true; b.textContent = "Revisando…";
@@ -3010,7 +3024,7 @@
             $("dlg-confirmar").close();
             (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
             if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
-            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.pgAntes = null; F.confirmando = null;
+            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.pgAntes = null; F.pgAuto = null; F.confirmando = null;
             F.emisor.folio_p = parseInt(r.folio, 10) + 1;
             if (F.cfg.produccion) F.emisor.timbres = Math.max((F.emisor.timbres || 0) - 1, 0);
             pintarEmisor();
@@ -4731,7 +4745,7 @@
             var fila = ev.target.closest("[data-uuid]"); if (!fila || !ev.target.matches("[data-pg-sel]")) return;
             if (ev.target.checked) F.pgSel[fila.dataset.uuid] = ""; else delete F.pgSel[fila.dataset.uuid];
             pintarPendientes();
-            tcDelPago();
+            tcDelPago(); montoALaFactura();
         });
         $("pg-lista").addEventListener("input", function (ev) {
             var fila = ev.target.closest("[data-uuid]"); if (!fila || !ev.target.matches("[data-pg-monto]")) return;
@@ -4739,7 +4753,8 @@
             F.pgSel[fila.dataset.uuid] = ev.target.value.trim();
             resumenPago();
         });
-        ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
+        ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", function () { montoALaFactura(); resumenPago(); }); });
+        $("pg-monto").addEventListener("input", resumenPago);
         $("pg-monto").addEventListener("change", montoALaFactura);
         $("pg-tc").addEventListener("input", function () { F.pgTurnoTc = (F.pgTurnoTc || 0) + 1; $("pg-tc-nota").hidden = true; });   // ya es el que escribió la persona
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });

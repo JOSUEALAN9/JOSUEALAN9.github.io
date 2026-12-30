@@ -78,7 +78,7 @@
         federales: { titulo: "Federales", pagina: "/herramientas/declaraciones/",
                      texto: { ok: "Presentadas", aviso: "Por presentar o revisar", mal: "Falta alguna", duda: "Sin revisar", na: "No le toca" } },
         estatales: { titulo: "Estatales", pagina: "/herramientas/isn/",
-                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", na: "No le toca" } },
+                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "No se pudo leer", na: "Sin dar de alta" } },
         diot: { titulo: "DIOT", pagina: "/herramientas/declaraciones/?traer=diot",
                 texto: { ok: "Presentada", aviso: "En proceso o revisar", mal: "Falta", duda: "Sin revisar", na: "No le toca" } }
     };
@@ -107,11 +107,13 @@
                      sin_constancia: ["duda", "No se sabe si le toca"], sin_leer: ["duda", "No se pudo leer"], no_termina: ["na", "El mes no termina"], no_le_toca: ["na", "No le toca"] };
     function luzDiot(d) {
         var x = LUZ_DIOT[(d || {}).estado] || ["duda", "Sin dato"];
-        return { e: x[0], corto: x[0] === "mal" && d.vencida ? "Falta y ya venció" : x[1], detalle: d && d.nota ? [d.nota + (/[.!?]$/.test(d.nota) ? "" : ".")] : [] };
+        if (x[0] === "mal" && !d.vencida) x = ["aviso", "Por presentar"];          // rojo hasta que vence, como las demás
+        return { e: x[0], corto: x[0] === "mal" ? "Falta y ya venció" : x[1], detalle: d && d.nota ? [d.nota + (/[.!?]$/.test(d.nota) ? "" : ".")] : [] };
     }
     /* Un grupo de declaraciones: manda la que va peor; el detalle las dice una por una */
-    function luzDeclaraciones(lista) {
-        if (!lista || !lista.length) return { e: "na", corto: "No le toca", detalle: [], pasos: [] };
+    function luzDeclaraciones(lista, vacia, porque) {
+        if (!lista) return { e: "duda", corto: "Sin dato", detalle: [] };
+        if (!lista.length) return { e: "na", corto: vacia, detalle: [porque] };
         var e = TONOS.filter(function (t) { return lista.some(function (x) { return x.e === t; }); })[0];
         var peores = lista.filter(function (x) { return x.e === e; });
         return { e: e, corto: e === "ok" ? (lista.length === 1 ? "Presentada" : "Presentadas") : peores.map(function (x) { return x.que.replace(/ \(.*/, "") + ": " + x.corto.toLowerCase(); }).join(" · "),
@@ -144,7 +146,7 @@
                         '" title="' + esc(si ? "Quitar este filtro" : "Ver solo: " + t) + '" aria-label="' + esc(tituloLuz(k) + ": " + t + ", " + c) + '"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i>" + c + "</button>";
                 }).join("") + "</span></div>";
         }).join("") + "</div>" +
-        '<div class="tb-sem__leyenda">' + [["ok", "En orden"], ["aviso", "Falta la del mes o hay que revisar"], ["mal", "Negativa, falta o venció"], ["duda", "Todavía no se sabe"]].concat(grupos().length > 2 ? [["na", "No le toca"]] : []).map(function (x) {
+        '<div class="tb-sem__leyenda">' + [["ok", "En orden"], ["aviso", "Falta la del mes o hay que revisar"], ["mal", "Negativa, falta o venció"], ["duda", "Todavía no se sabe"]].concat(grupos().length > 2 ? [["na", "No aplica"]] : []).map(function (x) {
             return '<span><i class="tb-luz tb-luz--' + x[0] + '">' + ICONO[x[0]] + "</i>" + x[1] + "</span>";
         }).join("") + (grupos().length > 2 && mesCierre() ? '<span class="tb-sem__mes">Declaraciones de ' + esc(mesCierre()) + "</span>" : "") + "</div>";
         caja.hidden = false;
@@ -162,7 +164,8 @@
             renglones = c.pasos.map(function (p) { return '<li class="tb-det__paso tb-det__paso--' + (p.hecho ? "ok" : p.duda ? "duda" : "aviso") + '">' + esc(p.texto) + (p.nota && !p.hecho ? " <small>" + esc(p.nota) + "</small>" : "") + "</li>"; });
         } else {
             var l = fila._luz[k];
-            titulo = (l.pasos ? "Declaraciones " : "") + (l.pasos ? tituloLuz(k).toLowerCase() : tituloLuz(k)); e = l.e; corto = l.corto;
+            var decl = k === "federales" || k === "estatales";
+            titulo = decl ? "Declaraciones " + tituloLuz(k).toLowerCase() : tituloLuz(k); e = l.e; corto = l.corto;
             renglones = l.pasos ? l.pasos.map(function (x) { return '<li class="tb-det__paso tb-det__paso--' + x.e + '">' + esc(x.que) + " <small>" + esc(x.corto.toLowerCase() + (x.nota ? " · " + x.nota : "")) + "</small></li>"; })
                 : l.detalle.map(function (x) { return "<li>" + esc(x) + "</li>"; });
             abrir = k === "federales" ? "Declaraciones" : k === "estatales" ? "Impuestos estatales" : SEMAFORO[k].titulo;
@@ -320,12 +323,13 @@
         return E.datos.empresas.map(function (f) {
             var m = motivos(f), em = f.xml_mes.emitido || 0, re = f.xml_mes.recibido || 0;
             var luz = { opinion: luzOpinion(f.opinion), constancia: luzConstancia(f.constancia), diot: luzDiot(f.diot),
-                        federales: luzDeclaraciones((f.declaraciones || {}).federales), estatales: luzDeclaraciones((f.declaraciones || {}).estatales) };
+                        federales: luzDeclaraciones((f.declaraciones || {}).federales, "No le toca", "Su constancia no trae declaraciones mensuales ni la DIOT."),
+                        estatales: luzDeclaraciones((f.declaraciones || {}).estatales, "Sin dar de alta", "No tiene impuestos en Impuestos estatales. Si le tocan, dalos de alta ahí.") };
             return { rfc: f.rfc, empresa: f.alias || f.rfc, favorito: f.favorito, _f: f, _m: m, _luz: luz, estado: estadoFila(f),
                      f_opinion: luz.opinion.e, f_constancia: luz.constancia.e, f_diot: conDiot() ? luz.diot.e : "",
                      f_federales: conDiot() ? luz.federales.e : "", f_estatales: conEstatales() ? luz.estatales.e : "",
                      o_federales: TONOS.indexOf(luz.federales.e), o_estatales: TONOS.indexOf(luz.estatales.e),
-                     federales_txt: luz.federales.detalle.join(" ") || "No le toca", estatales_txt: luz.estatales.detalle.join(" ") || "No le toca",
+                     federales_txt: luz.federales.pasos ? luz.federales.detalle.join(" ") : luz.federales.corto, estatales_txt: luz.estatales.pasos ? luz.estatales.detalle.join(" ") : luz.estatales.corto,
                      o_opinion: TONOS.indexOf(luz.opinion.e), o_constancia: TONOS.indexOf(luz.constancia.e), o_diot: TONOS.indexOf(luz.diot.e),
                      diot_txt: luz.diot.corto + (f.diot && f.diot.nota && luz.diot.e !== "ok" && luz.diot.e !== "na" ? " (" + f.diot.nota + ")" : ""),
                      atender: m.map(function (x) { return x[1]; }).join(" · ") || "Nada pendiente",
