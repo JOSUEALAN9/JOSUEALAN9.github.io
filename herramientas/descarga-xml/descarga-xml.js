@@ -1287,8 +1287,10 @@
         $("auto-filas").innerHTML = lista.length ? lista.map(filaAuto).join("")
  : '<tr><td colspan="7">' + (d.empresas.length ? "Ninguna coincide." : 'Todavía no tienes empresas. <a href="/clientes/?nuevo=1">Registrar empresa</a>') + "</td></tr>";
         // 24-nov-2026 (a2xml): cada noche, cada empresa desde lo último que le llegó completo (al menos los últimos 4 días)
-        $("auto-nota").textContent = "Descarga programada de CFDI para las empresas con e.firma registrada. Cada noche se pide desde lo último que llegó completo " +
-            "(al menos los últimos 4 días; en una noche normal, del " + diaCorto(d.periodo_esta_noche.desde) + " al " + diaCorto(d.periodo_esta_noche.hasta) + ").";
+        // 30-dic-2026: primero la lista del SAT y XML solo si falta algo (los primeros días del mes o si algo se atrasó, los de los últimos días)
+        $("auto-nota").textContent = "Descarga programada de CFDI para las empresas con e.firma registrada. " + (d.lista_primero
+            ? "Cada noche se revisa la lista del SAT del mes y se baja solo lo que falte. Los primeros días del mes, o si algo se atrasó, se piden los XML de los últimos 5 días."
+            : "Cada noche se pide desde lo último que llegó completo (al menos los últimos 5 días; en una noche normal, del " + diaCorto(d.periodo_esta_noche.desde) + " al " + diaCorto(d.periodo_esta_noche.hasta) + ").");
         var activas = d.empresas.filter(function (e) { return e.activo && e.efirma_guardada; }).length;
         $("insignia-auto").textContent = activas; $("insignia-auto").hidden = !activas;
     }
