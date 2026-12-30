@@ -63,7 +63,7 @@
     }
     /* ---------------------------------------------------------------- el semáforo de la tabla (30-dic-2026)
        El dueño: «opinión por colores, igual la constancia; rojo si es negativo y al pasar el mouse me da más detalle, para acortar esa
-       columna; arriba una simbología con esos colores». Opinión, constancia y DIOT van en un cuadro de color con su figura (también se
+       columna; arriba una simbología con esos colores», y luego: «en lugar de DIOT, declaraciones estatales y federales». Van en un cuadro de color con su figura (también se
        distingue sin ver el color) y el detalle sale al pasar el cursor; en el celular, al tocarlo. Mismos colores que Avance por cliente. */
     var ICONO = {
         ok: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5"/></svg>', aviso: "!",
@@ -75,6 +75,10 @@
                    texto: { ok: "Positiva", aviso: "Falta la del mes o revisar", mal: "Negativa", duda: "Sin consultar" } },
         constancia: { titulo: "Constancia", pagina: "/herramientas/constancias/",
                       texto: { ok: "Del mes", aviso: "Falta la del mes", duda: "Sin constancia" } },
+        federales: { titulo: "Federales", pagina: "/herramientas/declaraciones/",
+                     texto: { ok: "Presentadas", aviso: "Por presentar o revisar", mal: "Falta alguna", duda: "Sin revisar", na: "No le toca" } },
+        estatales: { titulo: "Estatales", pagina: "/herramientas/isn/",
+                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", na: "No le toca" } },
         diot: { titulo: "DIOT", pagina: "/herramientas/declaraciones/?traer=diot",
                 texto: { ok: "Presentada", aviso: "En proceso o revisar", mal: "Falta", duda: "Sin revisar", na: "No le toca" } }
     };
@@ -105,11 +109,24 @@
         var x = LUZ_DIOT[(d || {}).estado] || ["duda", "Sin dato"];
         return { e: x[0], corto: x[0] === "mal" && d.vencida ? "Falta y ya venció" : x[1], detalle: d && d.nota ? [d.nota + (/[.!?]$/.test(d.nota) ? "" : ".")] : [] };
     }
+    /* Un grupo de declaraciones: manda la que va peor; el detalle las dice una por una */
+    function luzDeclaraciones(lista) {
+        if (!lista || !lista.length) return { e: "na", corto: "No le toca", detalle: [], pasos: [] };
+        var e = TONOS.filter(function (t) { return lista.some(function (x) { return x.e === t; }); })[0];
+        var peores = lista.filter(function (x) { return x.e === e; });
+        return { e: e, corto: e === "ok" ? (lista.length === 1 ? "Presentada" : "Presentadas") : peores.map(function (x) { return x.que.replace(/ \(.*/, "") + ": " + x.corto.toLowerCase(); }).join(" · "),
+                 detalle: lista.map(function (x) { return x.que + ": " + x.corto.toLowerCase() + (x.nota ? " (" + x.nota + ")" : "") + "."; }),
+                 pasos: lista, pagina: peores[0].pagina };
+    }
+    function conEstatales() { return !Fiscontable.permitido || Fiscontable.permitido({ permiso: "isn" }); }
+    // Las columnas del semáforo que tiene esta cuenta (la DIOT sola queda en «Columnas» y en «Filtros»)
+    function grupos() { return ["opinion", "constancia"].concat(conDiot() ? ["federales"] : [], conEstatales() ? ["estatales"] : []); }
+    function sinModulo(clave) { return (!conDiot() && /federales|diot/.test(clave)) || (!conEstatales() && /estatales/.test(clave)); }
     function mesCierre() { return (E.datos && E.datos.mes_cierre) || ""; }
-    function tituloLuz(k) { return SEMAFORO[k].titulo + (k === "diot" && mesCierre() ? " de " + mesCierre() : ""); }
+    function tituloLuz(k) { return SEMAFORO[k].titulo + (/diot|federales|estatales/.test(k) && mesCierre() ? " de " + mesCierre() : ""); }
     function cuadro(k, r) {
         var l = r._luz[k];
-        return '<a class="tb-luz tb-luz--' + l.e + '" href="' + esc(SEMAFORO[k].pagina) + '" data-luz="' + k + '" data-rfc="' + esc(r.rfc) + '" aria-label="' +
+        return '<a class="tb-luz tb-luz--' + l.e + '" href="' + esc(l.pagina || SEMAFORO[k].pagina) + '" data-luz="' + k + '" data-rfc="' + esc(r.rfc) + '" aria-label="' +
             esc(tituloLuz(k) + ": " + l.corto + ". " + l.detalle.join(" ")) + '">' + ICONO[l.e] + "</a>";
     }
     /* Las tres columnas con sus cuentas (picar una filtra; se combinan entre sí y con «Filtros») y, abajo, qué quiere decir cada color */
@@ -117,19 +134,19 @@
         var caja = $("tb-semaforo"); if (!caja || !E.tabla) return;
         if (!E.tabla.datos().length) { caja.hidden = true; return; }
         var puestos = E.tabla.estadoFiltros().filtros;
-        caja.innerHTML = '<div class="tb-sem__grupos">' + ["opinion", "constancia"].concat(conDiot() ? ["diot"] : []).map(function (k) {
+        caja.innerHTML = '<div class="tb-sem__grupos">' + grupos().map(function (k) {
             var clave = "f_" + k, hay = {}, n = E.tabla.cuentas(clave);
             E.tabla.datos().forEach(function (f) { hay[f[clave]] = true; });
-            return '<div class="tb-sem__grupo" role="group" aria-label="' + esc(tituloLuz(k)) + '"><b>' + esc(tituloLuz(k)) + "</b><span>" +
+            return '<div class="tb-sem__grupo" role="group" aria-label="' + esc(tituloLuz(k)) + '"><b title="' + esc(tituloLuz(k)) + '">' + esc(SEMAFORO[k].titulo) + "</b><span>" +
                 ["ok", "aviso", "mal", "duda", "na"].filter(function (e) { return hay[e]; }).map(function (e) {
                     var si = puestos[clave] === e, t = SEMAFORO[k].texto[e], c = n[e] || 0;
                     return '<button type="button" class="tb-sem__b' + (si ? " tb-sem__b--si" : "") + (c || si ? "" : " tb-sem__b--cero") + '" data-sem="' + clave + '" data-valor="' + e + '" aria-pressed="' + si +
                         '" title="' + esc(si ? "Quitar este filtro" : "Ver solo: " + t) + '" aria-label="' + esc(tituloLuz(k) + ": " + t + ", " + c) + '"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i>" + c + "</button>";
                 }).join("") + "</span></div>";
         }).join("") + "</div>" +
-        '<div class="tb-sem__leyenda">' + [["ok", "En orden"], ["aviso", "Falta la del mes o hay que revisar"], ["mal", "Negativa o no presentada"], ["duda", "Todavía no se sabe"]].concat(conDiot() ? [["na", "No le toca"]] : []).map(function (x) {
+        '<div class="tb-sem__leyenda">' + [["ok", "En orden"], ["aviso", "Falta la del mes o hay que revisar"], ["mal", "Negativa, falta o venció"], ["duda", "Todavía no se sabe"]].concat(grupos().length > 2 ? [["na", "No le toca"]] : []).map(function (x) {
             return '<span><i class="tb-luz tb-luz--' + x[0] + '">' + ICONO[x[0]] + "</i>" + x[1] + "</span>";
-        }).join("") + "</div>";
+        }).join("") + (grupos().length > 2 && mesCierre() ? '<span class="tb-sem__mes">Declaraciones de ' + esc(mesCierre()) + "</span>" : "") + "</div>";
         caja.hidden = false;
     }
     /* El detalle: una sola tarjeta para toda la tabla. Con ratón o teclado sale sola y el clic abre el módulo con esa empresa; con el
@@ -145,11 +162,13 @@
             renglones = c.pasos.map(function (p) { return '<li class="tb-det__paso tb-det__paso--' + (p.hecho ? "ok" : p.duda ? "duda" : "aviso") + '">' + esc(p.texto) + (p.nota && !p.hecho ? " <small>" + esc(p.nota) + "</small>" : "") + "</li>"; });
         } else {
             var l = fila._luz[k];
-            titulo = tituloLuz(k); e = l.e; corto = l.corto; renglones = l.detalle.map(function (x) { return "<li>" + esc(x) + "</li>"; });
-            abrir = SEMAFORO[k].titulo;
+            titulo = (l.pasos ? "Declaraciones " : "") + (l.pasos ? tituloLuz(k).toLowerCase() : tituloLuz(k)); e = l.e; corto = l.corto;
+            renglones = l.pasos ? l.pasos.map(function (x) { return '<li class="tb-det__paso tb-det__paso--' + x.e + '">' + esc(x.que) + " <small>" + esc(x.corto.toLowerCase() + (x.nota ? " · " + x.nota : "")) + "</small></li>"; })
+                : l.detalle.map(function (x) { return "<li>" + esc(x) + "</li>"; });
+            abrir = k === "federales" ? "Declaraciones" : k === "estatales" ? "Impuestos estatales" : SEMAFORO[k].titulo;
         }
         if (k === "cierre") abrir = "Avance por cliente";
-        var pagina = k === "cierre" ? "/herramientas/cierre/" : SEMAFORO[k].pagina;
+        var pagina = el.getAttribute("href");
         if (!det) {
             det = document.createElement("div"); det.className = "tb-det"; det.setAttribute("role", "tooltip"); document.body.appendChild(det);
             det.addEventListener("click", function (ev) { var b = ev.target.closest("[data-abrir]"); if (b) irCon(b.dataset.rfc, b.dataset.abrir); });
@@ -243,6 +262,8 @@
         { clave: "atender", etiqueta: "Qué atender", tipo: "texto" },
         { clave: "opinion_txt", etiqueta: "Opinión 32-D", tipo: "texto", ordenPor: "o_opinion" },
         { clave: "constancia_txt", etiqueta: "Constancia", tipo: "texto", ordenPor: "o_constancia" },
+        { clave: "federales_txt", etiqueta: "Federales", tipo: "texto", ordenPor: "o_federales" },
+        { clave: "estatales_txt", etiqueta: "Estatales", tipo: "texto", ordenPor: "o_estatales" },
         { clave: "diot_txt", etiqueta: "DIOT", tipo: "texto", ordenPor: "o_diot" },
         { clave: "cierre_txt", etiqueta: "Cierre del mes", tipo: "texto" },
         { clave: "buzon_nuevos", etiqueta: "Buzón por atender", tipo: "numero" },
@@ -256,7 +277,7 @@
     ];
     // Un solo juego de filtros: los indicadores de arriba, el semáforo y el botón «Filtros» ponen y quitan los mismos
     function filtroLuz(k) { return { clave: "f_" + k, etiqueta: SEMAFORO[k].titulo, orden: TONOS, texto: function (v) { return SEMAFORO[k].texto[v] || v; } }; }
-    var FILTROS = [{ clave: "estado", etiqueta: "Estado", orden: ["Atender", "Revisar", "Al día"] }, filtroLuz("opinion"), filtroLuz("constancia"), filtroLuz("diot"),
+    var FILTROS = [{ clave: "estado", etiqueta: "Estado", orden: ["Atender", "Revisar", "Al día"] }, filtroLuz("opinion"), filtroLuz("constancia"), filtroLuz("federales"), filtroLuz("diot"), filtroLuz("estatales"),
                    { clave: "f_cierre", etiqueta: "Cierre del mes" }, { clave: "f_buzon", etiqueta: "Buzón" }, { clave: "f_cancel", etiqueta: "Cancelaciones" }, { clave: "f_listas", etiqueta: "Listas del SAT" }];
     var VALOR = { f_buzon: "Con algo importante en el Buzón", f_cancel: "Por responder", f_listas: "Con proveedores o clientes en listas", f_cierre: "Le falta algo" };
 
@@ -298,9 +319,13 @@
     function filas() {
         return E.datos.empresas.map(function (f) {
             var m = motivos(f), em = f.xml_mes.emitido || 0, re = f.xml_mes.recibido || 0;
-            var luz = { opinion: luzOpinion(f.opinion), constancia: luzConstancia(f.constancia), diot: luzDiot(f.diot) };
+            var luz = { opinion: luzOpinion(f.opinion), constancia: luzConstancia(f.constancia), diot: luzDiot(f.diot),
+                        federales: luzDeclaraciones((f.declaraciones || {}).federales), estatales: luzDeclaraciones((f.declaraciones || {}).estatales) };
             return { rfc: f.rfc, empresa: f.alias || f.rfc, favorito: f.favorito, _f: f, _m: m, _luz: luz, estado: estadoFila(f),
                      f_opinion: luz.opinion.e, f_constancia: luz.constancia.e, f_diot: conDiot() ? luz.diot.e : "",
+                     f_federales: conDiot() ? luz.federales.e : "", f_estatales: conEstatales() ? luz.estatales.e : "",
+                     o_federales: TONOS.indexOf(luz.federales.e), o_estatales: TONOS.indexOf(luz.estatales.e),
+                     federales_txt: luz.federales.detalle.join(" ") || "No le toca", estatales_txt: luz.estatales.detalle.join(" ") || "No le toca",
                      o_opinion: TONOS.indexOf(luz.opinion.e), o_constancia: TONOS.indexOf(luz.constancia.e), o_diot: TONOS.indexOf(luz.diot.e),
                      diot_txt: luz.diot.corto + (f.diot && f.diot.nota && luz.diot.e !== "ok" && luz.diot.e !== "na" ? " (" + f.diot.nota + ")" : ""),
                      atender: m.map(function (x) { return x[1]; }).join(" · ") || "Nada pendiente",
@@ -416,11 +441,11 @@
             columnasAlDia();
             E.tabla = FCTabla.estandar({
                 // De fábrica, solo lo que cabe a 100 % en una laptop; lo demás (XML del mes, e.firma, buzón…) en «Columnas».
-                contenedor: $("tb-tabla"), id: "tablero_v3", claveFila: "rfc", catalogo: CATALOGO.filter(function (c) { return c.clave !== "diot_txt" || conDiot(); }),
-                predeterminadas: ["empresa", "estado", "atender", "opinion_txt", "constancia_txt", "diot_txt", "cierre_txt"],
-                anchoClave: { empresa: 262, estado: 92, atender: 360, opinion_txt: 108, constancia_txt: 100, diot_txt: 70, cierre_txt: 112, xml_mes: 170, efirma_txt: 90 },
+                contenedor: $("tb-tabla"), id: "tablero_v3", claveFila: "rfc", catalogo: CATALOGO.filter(function (c) { return !sinModulo(c.clave); }),
+                predeterminadas: ["empresa", "estado", "atender", "opinion_txt", "constancia_txt", "federales_txt", "estatales_txt", "cierre_txt"],
+                anchoClave: { empresa: 250, estado: 88, atender: 300, opinion_txt: 106, constancia_txt: 98, federales_txt: 90, estatales_txt: 88, diot_txt: 70, cierre_txt: 108, xml_mes: 170, efirma_txt: 90 },
                 buscar: { texto: "Buscar empresa o RFC…", campos: ["empresa", "rfc"] },
-                filtros: FILTROS.filter(function (x) { return x.clave !== "f_diot" || conDiot(); }),
+                filtros: FILTROS.filter(function (x) { return !sinModulo(x.clave); }),
                 alFiltrar: function () { if (!E.tabla) return; cerrarDetalle(); pintarResumen(E.tabla.datos()); pintarSemaforo(); marcarCierre(); },
                 exportar: { nombre: "Tablero_empresas.xlsx", hoja: "Empresas" },
                 vacio: { titulo: "Todavía no tienes empresas", texto: "Regístralas en Clientes: su nombre y su e.firma." },
@@ -440,6 +465,8 @@
                     }
                     if (c.clave === "opinion_txt") return cuadro("opinion", r);
                     if (c.clave === "constancia_txt") return cuadro("constancia", r);
+                    if (c.clave === "federales_txt") return cuadro("federales", r);
+                    if (c.clave === "estatales_txt") return cuadro("estatales", r);
                     if (c.clave === "diot_txt") return cuadro("diot", r);
                     if (c.clave === "cierre_txt") return celdaCierre(f.cierre, f.rfc);
                     if (c.clave === "xml_mes") return (r.emitidos_mes + r.recibidos_mes) ? esc(r.emitidos_mes) + ' <small class="xml-tenue">emitidos</small> · ' + esc(r.recibidos_mes) + ' <small class="xml-tenue">recibidos</small>' : '<span class="xml-tenue">—</span>';
@@ -493,18 +520,20 @@
         else x[id.slice(2)] = puestos[id.slice(2)] === VALOR[id.slice(2)] ? null : VALOR[id.slice(2)];
         E.tabla.filtrarVarios(x);
     }
-    /* Quien ya había acomodado sus columnas en este navegador conserva su orden: solo se le agrega la DIOT junto a la constancia y se le
+    /* Quien ya había acomodado sus columnas en este navegador conserva su orden: solo se le agregan Federales y Estatales junto a la constancia y se le
        quitan los anchos viejos de las dos que ahora son un cuadro. Una sola vez: si después la quita, no regresa. */
     function columnasAlDia() {
         try {
-            if (localStorage.getItem("tabla:tablero_v3:semaforo")) return;
-            localStorage.setItem("tabla:tablero_v3:semaforo", "1");
+            if (localStorage.getItem("tabla:tablero_v3:semaforo2")) return;
+            localStorage.setItem("tabla:tablero_v3:semaforo2", "1");
             var cols = JSON.parse(localStorage.getItem("tabla:tablero_v3:cols"));
             if (!Array.isArray(cols) || !cols.length) return;
             cols.forEach(function (c) { if (c.clave === "opinion_txt" || c.clave === "constancia_txt") c.ancho = 0; });
-            if (conDiot() && !cols.some(function (c) { return c.clave === "diot_txt"; })) {
+            cols = cols.filter(function (c) { return c.clave !== "diot_txt"; });
+            var nuevas = ["federales_txt", "estatales_txt"].filter(function (k) { return !sinModulo(k) && !cols.some(function (c) { return c.clave === k; }); });
+            if (nuevas.length) {
                 var i = cols.map(function (c) { return c.clave; }), j = Math.max(i.indexOf("constancia_txt"), i.indexOf("opinion_txt"));
-                cols.splice(j < 0 ? cols.length : j + 1, 0, { clave: "diot_txt", ancho: 0 });
+                cols.splice.apply(cols, [j < 0 ? cols.length : j + 1, 0].concat(nuevas.map(function (k) { return { clave: k, ancho: 0 }; })));
             }
             localStorage.setItem("tabla:tablero_v3:cols", JSON.stringify(cols));
         } catch (e) { /* sin memoria del navegador: las de fábrica */ }

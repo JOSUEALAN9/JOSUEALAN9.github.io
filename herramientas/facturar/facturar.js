@@ -2849,6 +2849,7 @@
     }
 
     function pintarPendientes() {
+        $("pg-monto-nota").hidden = true;               // era del abono de antes
         var q = $("pg-buscar").value.trim().toLowerCase(), rsel = receptorSel();
         var filas = F.pendientes.filter(function (x) {
             return !q || [x.receptor.nombre, x.receptor.rfc, x.serie_folio].join(" ").toLowerCase().indexOf(q) !== -1;
@@ -2864,7 +2865,7 @@
                     (x.pagado ? " · pagado " + dinero(x.pagado) : "") + " · parcialidad " + x.parcialidad) + "</small>" +
                 ((x.avisos || []).concat(x.aviso ? [x.aviso] : []).map(function (a) { return '<small class="fa-ext__aviso-linea">' + esc(a) + "</small>"; }).join("")) +
                 "</div>" +
-                '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + '</small><input data-pg-monto inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
+                '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + ' · te pagan</small><input data-pg-monto aria-label="Cuánto te pagan de la ' + esc(x.serie_folio) + '" inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
         }).join("") : '<p class="fa-vacio-chico">' + (F.pendientes.length ? "Nada coincide." : "No hay facturas PPD pendientes de pago. Las facturas a crédito se timbran con método PPD y forma 99.") + "</p>";
         resumenPago();
     }
@@ -2882,6 +2883,22 @@
             (faltaEq ? '<br><span style="color:rgb(var(--er-600))">Escribe el tipo de cambio del día del pago.</span>' : "") : "Marca al menos una factura.";
         $("btn-pg-timbrar").disabled = $("btn-pg-vista").disabled = !n || faltaEq;
         $("pg-folio").textContent = F.emisor ? "Será el recibo " + (F.emisor.serie_p || "P") + "-" + (F.emisor.folio_p || 1) + "." : "";
+    }
+
+    /* 30-dic-2026 (el dueño: «si pongo otra cantidad abajo ya no me deja, ¿cuál debo llenar?»): lo que se abona va en la factura; «Monto
+       recibido» es el depósito, y solo hace falta si fue MAYOR que lo aplicado. Con una sola factura no hay duda: si abajo se escribe
+       menos que el saldo, eso es lo que se le abona, y el depósito se vacía. */
+    function montoALaFactura() {
+        var us = Object.keys(F.pgSel), m = num($("pg-monto").value), nota = $("pg-monto-nota");
+        nota.hidden = true;
+        if (us.length !== 1 || !(m > 0)) return;
+        var x = F.pendientes.filter(function (p) { return p.uuid === us[0]; })[0], eq = x && equivalencia(x);
+        if (!eq || r2(m * eq) >= x.saldo) return;
+        F.pgSel[x.uuid] = r2(m * eq).toFixed(2);
+        $("pg-monto").value = "";
+        pintarPendientes();
+        nota.textContent = "Es un pago parcial: se abonan " + dinero(r2(m * eq)) + (x.moneda === "USD" ? " USD" : "") + " a la " + x.serie_folio + " y queda debiendo " + dinero(r2(x.saldo - r2(m * eq))) + ".";
+        nota.hidden = false;
     }
 
     /* 30-dic-2026 (el dueño: «se pagó el 28, pero la factura se hizo ayer; sí se da»): un pago de antes de su factura ya no se prohíbe
@@ -4718,10 +4735,12 @@
         });
         $("pg-lista").addEventListener("input", function (ev) {
             var fila = ev.target.closest("[data-uuid]"); if (!fila || !ev.target.matches("[data-pg-monto]")) return;
+            $("pg-monto-nota").hidden = true;
             F.pgSel[fila.dataset.uuid] = ev.target.value.trim();
             resumenPago();
         });
         ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
+        $("pg-monto").addEventListener("change", montoALaFactura);
         $("pg-tc").addEventListener("input", function () { F.pgTurnoTc = (F.pgTurnoTc || 0) + 1; $("pg-tc-nota").hidden = true; });   // ya es el que escribió la persona
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });
         $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); resumenPago(); });

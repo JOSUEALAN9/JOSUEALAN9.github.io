@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facturar | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310010">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612310010">
-    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612310010">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310100">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612310100">
+    <link rel="stylesheet" href="/herramientas/facturar/facturar.css?v=202612310100">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-modulo="facturar" data-titulo="Facturar" data-migas="Herramientas|/herramientas/"></div>
-<script src="/assets/js/nucleo.js?v=202612310010"></script>
-<script src="/assets/js/barra.js?v=202612310010"></script>
+<script src="/assets/js/nucleo.js?v=202612310100"></script>
+<script src="/assets/js/barra.js?v=202612310100"></script>
 
 <main class="flex-grow w-full mod-pagina fa-pagina">
     <div class="mod-cabeza">
@@ -343,9 +343,10 @@
                         <label class="fa-campo fa-c1"><span>Moneda</span><select id="pg-moneda"></select></label>
                         <label class="fa-campo fa-c1" id="pg-caja-tc" hidden><span>T. de cambio</span><input id="pg-tc" inputmode="decimal"></label>
                         <label class="fa-campo fa-c3"><span>Número de operación <i>(opcional)</i></span><input id="pg-operacion" maxlength="100" placeholder="Referencia SPEI, cheque…"></label>
-                        <label class="fa-campo fa-c3"><span>Monto recibido <i>(vacío = la suma)</i></span><input id="pg-monto" inputmode="decimal" placeholder="0.00"></label>
+                        <label class="fa-campo fa-c3"><span>Monto recibido <i>(solo si depositaron de más)</i></span><input id="pg-monto" inputmode="decimal" placeholder="0.00"></label>
                     </div>
                     <p class="fa-nota" id="pg-tc-nota" hidden></p>
+                    <p class="fa-nota" id="pg-monto-nota" role="status" hidden></p>
                 </div>
             </div>
             <aside class="fa-lateral">
@@ -882,11 +883,11 @@
     </div>
 </dialog>
 
-<script src="/assets/js/comun/zona-archivos.js?v=202612310010"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612310010"></script>
-<script src="/assets/js/comun/importar-clientes.js?v=202612310010"></script>
-<script src="/assets/js/comun/compartir.js?v=202612310010"></script>
-<script src="/assets/js/comun/buscar-empresas.js?v=202612310010"></script>
-<script src="/herramientas/facturar/facturar.js?v=202612310010"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612310100"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612310100"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612310100"></script>
+<script src="/assets/js/comun/compartir.js?v=202612310100"></script>
+<script src="/assets/js/comun/buscar-empresas.js?v=202612310100"></script>
+<script src="/herramientas/facturar/facturar.js?v=202612310100"></script>
 </body>
 </html>

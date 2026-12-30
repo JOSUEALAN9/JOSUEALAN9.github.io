@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612310010">
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310010">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612310010">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612310100">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310100">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612310100">
 </head>
 <body class="min-h-screen flex flex-col">
 
 <div id="app-header" data-carriles="1" data-modulo="portada"></div>
-<script src="/assets/js/nucleo.js?v=202612310010"></script>
-<script src="/assets/js/barra.js?v=202612310010"></script>
+<script src="/assets/js/nucleo.js?v=202612310100"></script>
+<script src="/assets/js/barra.js?v=202612310100"></script>
 
 <main class="flex-grow w-full mod-pagina tb-pagina tb-cargando">
 
@@ -102,7 +102,7 @@
     a.tb-luz:hover, a.tb-luz:focus-visible { box-shadow: 0 0 0 2px rgb(var(--g-0)), 0 0 0 4px rgb(var(--g-400)); }
     .tb-sem { border: 1px solid var(--linea); border-radius: var(--r-tarjeta); background: rgb(var(--g-0)); margin-bottom: var(--e-3); overflow: hidden; }
     .tb-sem__grupos { display: grid; grid-template-columns: minmax(0, 1fr); }
-    .tb-sem__grupo { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--e-3); padding: 10px var(--e-4); min-width: 0; font-size: var(--t-13); color: rgb(var(--g-900)); }
+    .tb-sem__grupo { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px var(--e-3) 10px var(--e-4); min-width: 0; font-size: var(--t-13); color: rgb(var(--g-900)); }
     .tb-sem__grupo + .tb-sem__grupo { border-top: 1px solid rgb(var(--g-100)); }
     .tb-sem__grupo > b { font-weight: 600; white-space: nowrap; }
     .tb-sem__grupo > span { display: inline-flex; flex-wrap: wrap; gap: 4px; }
@@ -114,11 +114,14 @@
     .tb-sem .tb-luz { width: 22px; height: 22px; border-radius: 7px; font-size: 12px; }
     .tb-sem .tb-luz svg { width: 11px; height: 11px; }
     .tb-sem__leyenda { display: flex; flex-wrap: wrap; gap: 6px var(--e-4); padding: 8px var(--e-4); border-top: 1px solid rgb(var(--g-100)); background: rgb(var(--g-50)); font-size: var(--t-12); color: rgb(var(--g-600)); }
+    .tb-sem__leyenda .tb-sem__mes { margin-left: auto; color: rgb(var(--g-500)); }
+    @media (max-width: 700px) { .tb-sem__leyenda .tb-sem__mes { margin-left: 0; } .tb-sem__grupo { padding-top: 7px; padding-bottom: 7px; } }
     .tb-sem__leyenda span { display: inline-flex; align-items: center; gap: 6px; }
     .tb-sem__leyenda .tb-luz { width: 18px; height: 18px; border-radius: 6px; font-size: 11px; }
     .tb-sem__leyenda .tb-luz svg { width: 10px; height: 10px; }
     @media (min-width: 1000px) {
-        .tb-sem__grupos { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+        .tb-sem__grupos { display: flex; }
+        .tb-sem__grupo { flex: 1 1 auto; }
         .tb-sem__grupo + .tb-sem__grupo { border-top: 0; border-left: 1px solid rgb(var(--g-100)); }
     }
     /* El detalle al pasar el cursor (o al tocar el cuadro) */
@@ -136,7 +139,7 @@
     .tb-det__paso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
     .tb-det__paso::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--av-600)); align-self: center; }
     .tb-det__paso--ok { color: rgb(var(--g-500)); } .tb-det__paso--ok::before { background: rgb(var(--ok-600)); }
-    .tb-det__paso--duda::before { background: rgb(var(--in-600)); }
+    .tb-det__paso--duda::before { background: rgb(var(--in-600)); } .tb-det__paso--mal::before { background: rgb(var(--er-600)); }
     .tb-det__paso small { color: rgb(var(--g-500)); font-size: var(--t-12); }
     .tb-det .tb-det__pie { margin-top: 8px; font-size: var(--t-12); color: rgb(var(--g-500)); }
     .tb-det button { margin-top: 10px; }
@@ -149,6 +152,8 @@
     /* La tabla crece con sus filas (la página es la que se desplaza); solo con muchas empresas tiene su propio scroll */
     .tb-tabla .xml-tabla-caja { height: auto; min-height: 0; max-height: calc(100vh - 120px); flex: none; }
     .tb-motivos { display: inline-flex; flex-wrap: nowrap; gap: 4px; overflow: hidden; }
+    .tb-motivos { max-width: 100%; }
+    .tb-motivos .tb-motivo { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .tb-motivos .tb-motivo--mas { flex: none; }     /* se corta el texto, nunca el «+2» */
     .tb-motivo { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
     .tb-motivo--error { background: rgb(var(--er-50)); color: rgb(var(--er-600)); }
     .tb-motivo--aviso { background: rgb(var(--av-50)); color: rgb(var(--av-600)); }
@@ -241,7 +246,7 @@
     .tb-pasos small { color: rgb(var(--g-500)); }
 </style>
 
-<script src="/assets/js/comun/tabla.js?v=202612310010"></script>
-<script src="/assets/js/inicio.js?v=202612310010"></script>
+<script src="/assets/js/comun/tabla.js?v=202612310100"></script>
+<script src="/assets/js/inicio.js?v=202612310100"></script>
 </body>
 </html>
