@@ -14,7 +14,7 @@
     var API = Fiscontable.API, esc = Fiscontable.escapar;
     var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     var V = { dlg: null, info: null, marcadas: {}, tocada: false, bus: null, turno: 0, lote: null, reloj: null, det: null };
-    var ESTADO = { pendiente: ["En fila", "aviso"], reintentar: ["Se intenta otra vez", "aviso"], en_curso: ["Buscando", "info"], lista: ["Listo", "ok"], no_esta: ["No está en el SAT", "aviso"],
+    var ESTADO = { pendiente: ["En fila", "aviso"], reintentar: ["Se intenta otra vez", "aviso"], en_curso: ["Buscando", "info"], lista: ["Listo", "ok"], no_esta: ["No está en el SAT", "aviso"], sin_saber: ["No se pudo saber", "aviso"],
                    error: ["No salió", "error"], revisar: ["Revisar", "error"], cancelada: ["Detenida", ""] };
 
     function q(k) { return V.dlg.querySelector('[data-dv="' + k + '"]'); }
@@ -230,7 +230,7 @@
         caja.innerHTML = '<div class="dv-tarjeta"><div class="dv-tarjeta__texto" role="status"><strong>' + mayus(MESES[l.mes - 1]) + " " + l.ejercicio + " · varias empresas</strong>" + esc(texto) + "</div>" +
             '<div class="dv-tarjeta__botones"><button type="button" class="dv-enlace" data-dv-t="detalle">Ver detalle</button>' +
             (l.terminado ? (l.bien ? '<button type="button" class="dv-enlace" data-dv-t="zip">Descargar ZIP</button>' : "") + '<button type="button" class="dv-enlace" data-dv-t="quitar">Quitar</button>'
-                : l.detenido ? "" : '<button type="button" class="dv-enlace" data-dv-t="detener">Detener</button>') + "</div>" +
+                : l.detenido || !l.puede_detener ? "" : '<button type="button" class="dv-enlace" data-dv-t="detener">Detener</button>') + "</div>" +
             (l.terminado ? "" : '<div class="dv-tarjeta__barra"><i style="width:' + Math.max(3, Math.round(100 * l.hechas / l.total)) + '%"></i></div>') + "</div>";
     }
     function pintarDetalle() {
