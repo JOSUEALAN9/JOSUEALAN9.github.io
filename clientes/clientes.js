@@ -1769,8 +1769,7 @@ async function guardarObligaciones() {
     const antes = obligaciones[rfcEnEdicion];
     const antesEst = obligacionesEst[rfcEnEdicion] || {};
     const cambiosEst = Array.from(document.querySelectorAll("[data-obl-est]")).filter(c => c.checked !== !!antesEst[c.dataset.oblEst]);
-    const cambiaIsn = activa || !!antes;
-    if (!cambiaIsn && !cambiosEst.length) { cerrarModalEditar(); return; }
+    const cambiaIsn = true;          // 31-dic-2026: «no le toca» también se guarda (si no, Inicio lo seguía preguntando a quien timbra nómina)
     boton.disabled = true;
     try {
         if (cambiaIsn) {

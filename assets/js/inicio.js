@@ -78,7 +78,7 @@
         federales: { titulo: "Federales", pagina: "/herramientas/declaraciones/",
                      texto: { ok: "Presentadas", aviso: "Por presentar o revisar", mal: "Falta alguna", duda: "Sin revisar", na: "No le toca" } },
         estatales: { titulo: "Estatales", pagina: "/herramientas/isn/",
-                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "¿Le toca ISN?", na: "Sin activar" } },
+                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "Por definir", na: "Sin activar" } },
         diot: { titulo: "DIOT", pagina: "/herramientas/declaraciones/?traer=diot",
                 texto: { ok: "Presentada", aviso: "En proceso o revisar", mal: "Falta", duda: "Sin revisar", na: "No le toca" } }
     };
@@ -172,6 +172,7 @@
         }
         if (k === "cierre") abrir = "Avance por cliente";
         var pagina = el.getAttribute("href");
+        if (/^\/clientes\//.test(pagina)) abrir = "sus obligaciones";
         if (!det) {
             det = document.createElement("div"); det.className = "tb-det"; det.setAttribute("role", "tooltip"); document.body.appendChild(det);
             det.addEventListener("click", function (ev) { var b = ev.target.closest("[data-abrir]"); if (b) irCon(b.dataset.rfc, b.dataset.abrir); });
@@ -179,7 +180,7 @@
         det.innerHTML = '<p class="tb-det__empresa">' + esc(fila.empresa) + '</p><p class="tb-det__titulo"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i><span>" + esc(titulo) + "<b>" + esc(corto) + "</b></span></p>" +
             (renglones.length ? "<ul>" + renglones.join("") + "</ul>" : "") +
             (!abrir ? "" : conBoton ? '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-abrir="' + esc(pagina) + '" data-rfc="' + esc(fila.rfc) + '">Abrir ' + esc(abrir) + "</button>"
-                : '<p class="tb-det__pie">Clic: abre ' + esc(abrir) + (k === "cierre" ? "" : " con esta empresa") + "</p>");
+                : '<p class="tb-det__pie">Clic: abre ' + esc(abrir) + (k === "cierre" || abrir === "sus obligaciones" ? "" : " con esta empresa") + "</p>");
         det.classList.toggle("tb-det--toque", !!conBoton);
         det.hidden = false; detDe = el;
         var a = el.getBoundingClientRect(), w = det.offsetWidth, h = det.offsetHeight;

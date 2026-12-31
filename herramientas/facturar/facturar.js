@@ -2896,12 +2896,21 @@
        calcular con otro tipo de cambio, y el abono se redondea hacia abajo: el recibo sale por lo depositado, al centavo. */
     function montoALaFactura() {
         var us = Object.keys(F.pgSel), m = num($("pg-monto").value), nota = $("pg-monto-nota");
-        if (us.length !== 1 || !(m > 0)) { nota.hidden = true; return; }
+        if (us.length !== 1 || !(m > 0)) {
+            nota.hidden = true;
+            // se borró el depósito de un pago en otra moneda: el abono que se calculó de él también se va (vuelve a ser el saldo)
+            if (us.length === 1 && !$("pg-monto").value.trim() && F.pgAuto && F.pgAuto.otra && F.pgAuto.uuid === us[0] && F.pgAuto.valor === F.pgSel[us[0]]) {
+                F.pgSel[us[0]] = ""; F.pgAuto = null;
+                document.querySelectorAll("#pg-lista [data-uuid]").forEach(function (d) { if (d.dataset.uuid === us[0]) d.querySelector("[data-pg-monto]").value = ""; });
+                resumenPago();
+            }
+            return;
+        }
         var u = us[0], x = F.pendientes.filter(function (p) { return p.uuid === u; })[0], eq = x && equivalencia(x);
         if (!eq || (F.pgSel[u] !== "" && !(F.pgAuto && F.pgAuto.uuid === u && F.pgAuto.valor === F.pgSel[u]))) return;
         var misma = eq === 1, abono = misma ? r2(m) : Math.floor(m * eq * 100 + 1e-6) / 100, entero = abono >= x.saldo;
         F.pgSel[u] = entero ? "" : abono.toFixed(2);
-        F.pgAuto = entero ? null : { uuid: u, valor: F.pgSel[u] };
+        F.pgAuto = entero ? null : { uuid: u, valor: F.pgSel[u], otra: !misma };
         if (misma && abono <= x.saldo) $("pg-monto").value = "";
         var fila = Array.prototype.filter.call(document.querySelectorAll("#pg-lista [data-uuid]"), function (d) { return d.dataset.uuid === u; })[0];
         if (fila) fila.querySelector("[data-pg-monto]").value = F.pgSel[u];          // sin repintar la lista: quien pica ahí justo después no pierde el cursor

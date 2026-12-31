@@ -4,16 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clientes | Fiscontable</title>
-    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310800">
-    <link rel="stylesheet" href="/assets/css/common.css?v=202612310800">
-    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612310800">
+    <link rel="stylesheet" href="/assets/css/tailwind.css?v=202612310900">
+    <link rel="stylesheet" href="/assets/css/common.css?v=202612310900">
+    <link rel="stylesheet" href="/herramientas/xml/xml.css?v=202612310900">
 </head>
 <body class="min-h-screen flex flex-col relative">
 
     <!-- TOP NAV -->
     <div id="app-header" data-modulo="clientes" data-titulo="Clientes" data-migas=""></div>
-<script src="/assets/js/nucleo.js?v=202612310800"></script>
-<script src="/assets/js/barra.js?v=202612310800"></script>
+<script src="/assets/js/nucleo.js?v=202612310900"></script>
+<script src="/assets/js/barra.js?v=202612310900"></script>
 
     <!-- ÁREA DE TRABAJO -->
     <main class="flex-grow w-full mod-pagina" style="max-width:1180px">
@@ -519,7 +519,7 @@
                 <!-- Obligaciones estatales de Quintana Roo (solo con el módulo de impuestos estatales) -->
                 <div id="editar-obligaciones" class="hidden">
                     <h3 class="text-[15px] font-bold text-slate-800">Obligaciones</h3>
-                    <p class="text-[13px] text-slate-500 mt-1 mb-4 leading-relaxed">Lo que activas aquí aparece en su módulo, listo para declarar.</p>
+                    <p class="text-[13px] text-slate-500 mt-1 mb-4 leading-relaxed">Marca lo que le toca: aparece en su módulo, listo para declarar. Si no le toca, déjalo sin marcar y guarda.</p>
                     <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <input type="checkbox" id="obl-isn" class="w-4 h-4 accent-violet-600"> Impuesto sobre nóminas · Quintana Roo
                     </label>
@@ -547,9 +547,9 @@
         </div>
     </div>
 
-<script src="/assets/js/comun/leer-cer.js?v=202612310800"></script>
-<script src="/assets/js/comun/zona-archivos.js?v=202612310800"></script>
-<script src="/assets/js/comun/autorizacion-efirma.js?v=202612310800"></script>
+<script src="/assets/js/comun/leer-cer.js?v=202612310900"></script>
+<script src="/assets/js/comun/zona-archivos.js?v=202612310900"></script>
+<script src="/assets/js/comun/autorizacion-efirma.js?v=202612310900"></script>
 <style>
 /* Entregas de empresas y «Pasar todas al despacho» (15-nov) */
 .cli-traspasos { display: grid; gap: 8px; margin: 0 0 14px; }
@@ -783,7 +783,7 @@
     .alta-despacho { margin-top: 8px; font-size: 13px; line-height: 1.45; border-radius: 10px; padding: 9px 12px; background: rgb(var(--in-50)); border: 1px solid rgb(var(--in-200)); color: rgb(var(--g-800)); }
     .alta-error { font-size: 13px; font-weight: 600; border-radius: 10px; padding: 10px 12px; background: rgb(var(--er-50)); border: 1px solid rgb(var(--er-200)); color: rgb(var(--er-600)); }
 </style>
-<script src="/assets/js/comun/importar-clientes.js?v=202612310800"></script>
+<script src="/assets/js/comun/importar-clientes.js?v=202612310900"></script>
 <!-- Varias constancias a la vez: obligaciones federales y alta de los que falten -->
 <dialog id="dlg-constancias" class="ui-modal" style="width:min(640px, calc(100vw - 32px))">
     <div class="ui-modal__cuerpo">
@@ -795,6 +795,6 @@
     </div>
     <div class="ui-modal__pie"><button type="button" class="ui-btn ui-btn--secundario" data-cerrar>Cerrar</button></div>
 </dialog>
-<script src="/clientes/clientes.js?v=202612310800"></script>
+<script src="/clientes/clientes.js?v=202612310900"></script>
 </body>
 </html>
