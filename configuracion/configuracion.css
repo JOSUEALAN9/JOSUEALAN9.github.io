@@ -163,6 +163,10 @@
 .cf-fabrica--detalle { border-bottom-style: dashed; }
 .cf-fabrica--detalle .cf-campo--corto input[type="number"] { max-width: 110px; }
 .cf-fabrica--detalle .cf-campo--corto input[type="text"] { max-width: 260px; }
+/* 31-dic-2026: en la computadora el título va al lado de su control (con «Primero la lista del SAT…» la pestaña «Lo automático» ya no cabía) */
+@media (min-width: 1000px) {
+    .cf-fabrica:not(.cf-fabrica--detalle) .cf-campo--corto { display: grid; grid-template-columns: minmax(0, 1fr) 250px; align-items: center; gap: 6px 18px; max-width: 640px; }
+}
 .cf-fabrica__todas { font-style: italic; color: rgb(var(--g-500)); }
 .cf-fabrica--senalada { background: rgb(var(--ac-600) / .07); box-shadow: inset 3px 0 0 rgb(var(--ac-600)); border-radius: 8px; padding-right: 8px; }
 .cf-semana { display: flex; flex-wrap: wrap; gap: 6px 14px; }
