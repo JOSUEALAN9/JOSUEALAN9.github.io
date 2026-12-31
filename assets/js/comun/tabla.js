@@ -15,6 +15,10 @@
  *   t.ponerFilas(filas)    filas ya filtradas; el orden por columna lo hace la tabla
  *   t.filas()              las filas en el orden en que se ven
  *   t.columnas() / t.ponerColumnas([{clave, ancho}])
+ *   t.ponerPredeterminadas([claves])  las de fábrica vigentes (pase 53: las cambia el administrador); lo que este navegador
+ *                         recuerda guarda la huella de las de fábrica con que se armó («tabla:<id>:fab») para no confundir
+ *                         «no movió nada» con «son suyas»
+ *   t.orden()             {clave, dir} de la columna por la que se ordena (10-dic-2026, pase 52: el Excel de Retenciones sale igual)
  *   t.seleccion            Set con las claves seleccionadas
  *   t.abrirPanelColumnas()
  *   t.panelExtra()         la caja de abajo del panel de columnas (vacía y oculta), para que el módulo ponga lo suyo; con
@@ -70,10 +74,29 @@
         function colPorClave(k) { return T.catalogo.find(function (c) { return c.clave === k; }); }
         function anchoDefecto(c) { return anchoClave[c.clave] || ANCHO_TIPO[c.tipo] || 150; }
         function deFabrica() { return T.predeterminadas.filter(colPorClave).map(function (k) { return { clave: k, ancho: 0 }; }); }
-        function guardarCols() { guardarLocal("tabla:" + o.id + ":cols", T.cols); guardarLocal("tabla:" + o.id + ":vista", T.vista); if (o.alCambiarColumnas) o.alCambiarColumnas(); }
+        // 14-dic-2026 (pase 53): las de fábrica las puede cambiar el administrador para todas las cuentas. Junto a lo que este
+        // navegador recuerda va la huella de las de fábrica con las que se armó («:fab»): así se sabe si la persona las movió.
+        function firmaDe(cols) { return (cols || []).map(function (c) { return c && c.clave; }).join("|"); }
+        function guardarCols() {
+            guardarLocal("tabla:" + o.id + ":cols", T.cols); guardarLocal("tabla:" + o.id + ":vista", T.vista);
+            guardarLocal("tabla:" + o.id + ":fab", firmaDe(deFabrica()));
+            if (o.alCambiarColumnas) o.alCambiarColumnas();
+        }
+        /* Lo recordado en la vista «Fiscontable» que es idéntico a las de fábrica con que se armó (la persona no movió nada) y
+           esas cambiaron: las nuevas, con los anchos que ya tenía. Si movió, quitó o agregó algo, se respeta lo suyo; lo de
+           antes de esta versión (sin huella) también. */
+        function alDiaConFabrica(local, vistaLocal) {
+            var fab = leerLocal("tabla:" + o.id + ":fab");
+            if (!Array.isArray(local) || typeof fab !== "string" || (vistaLocal && vistaLocal !== "Fiscontable")) return local;
+            if (fab === firmaDe(deFabrica()) || firmaDe(local) !== fab) return local;
+            var anchos = {};
+            local.forEach(function (c) { if (c && c.clave) anchos[c.clave] = c.ancho || 0; });
+            return deFabrica().map(function (c) { return { clave: c.clave, ancho: anchos[c.clave] || 0 }; });
+        }
 
         function prepararColumnas(predeterminadaGuardada) {
             var local = leerLocal("tabla:" + o.id + ":cols");
+            if (local) local = alDiaConFabrica(local, leerLocal("tabla:" + o.id + ":vista") || "");
             var cols = local || (predeterminadaGuardada && predeterminadaGuardada.columnas) || deFabrica();
             T.vista = local ? (leerLocal("tabla:" + o.id + ":vista") || "") : (predeterminadaGuardada ? predeterminadaGuardada.nombre : "");
             T.cols = cols.filter(function (c) { return colPorClave(c.clave); });
@@ -90,7 +113,9 @@
         function esHija(f) { return f._padre !== undefined && f._padre !== null; }
         function ordenar() {
             if (!T.orden.clave) return;
-            var k = T.orden.clave, d = T.orden.dir, tipo = (colPorClave(k) || {}).tipo;
+            var col = colPorClave(T.orden.clave) || {}, d = T.orden.dir, tipo = col.tipo, k = T.orden.clave;
+            // 30-dic-2026: una columna puede ordenarse por otro dato de la fila, un número (ej. el semáforo: primero lo rojo)
+            if (col.ordenPor) { k = col.ordenPor; tipo = "numero"; }
             function cmp(a, b) {
                 var x = a[k], y = b[k];
                 if (x == null || x === "") return 1;
@@ -148,7 +173,7 @@
                 }).join("") + "</tr>";
             tfoot.innerHTML = T.datos.length ? "<tr>" + '<td class="xml-fija" style="left:0"></td>' + cols.map(function (c, i) {
                 if (i === 0) return '<td class="xml-fija xml-fija--ultima" style="left:36px">Total (' + contar() + ")</td>";
-                if (c.tipo !== "moneda" || c.sinTotal) return "<td></td>";
+                if (c.tipo !== "moneda" || c.sinTotal || c.sin_total) return "<td></td>";          // sin_total: así lo manda el servidor (precios, que no se suman)
                 var s = 0;
                 for (var j = 0; j < T.datos.length; j++) if (!esHija(T.datos[j])) s += (o.totalDe ? o.totalDe(T.datos[j], c.clave) : T.datos[j][c.clave]) || 0;
                 return '<td class="xml-num' + (s < -0.005 ? " fc-negativo" : "") + '">' + fmtMoneda.format(s) + "</td>";
@@ -342,6 +367,7 @@
             filas: function () { return T.datos; },
             columnas: function () { return T.cols; },
             vistaActual: function () { return T.vista; },
+            orden: function () { return { clave: T.orden.clave, dir: T.orden.dir }; },
             aplicarVista: function (vista) {
                 T.cols = (vista ? vista.columnas : deFabrica()).filter(function (c) { return colPorClave(c.clave); });
                 if (!T.cols.length) T.cols = deFabrica();
@@ -349,6 +375,19 @@
                 guardarCols(); pintar(); if (!panel.hidden) pintarPanel();
             },
             marcarVista: function (nombre) { T.vista = nombre || ""; guardarCols(); },
+            /* (pase 53) las de fábrica vigentes llegaron otra vez del servidor (p. ej. al cambiar de periodo): «Regresar a la
+               vista Fiscontable» usa estas. Si la tabla estaba en «Fiscontable» sin mover nada, pasa a las nuevas; si no, se
+               queda como está. true si cambió lo que se ve. */
+            ponerPredeterminadas: function (lista) {
+                var antes = firmaDe(deFabrica()), sinMover = (!T.vista || T.vista === "Fiscontable") && firmaDe(T.cols) === antes;
+                T.predeterminadas = (lista || []).slice();
+                if (!sinMover || firmaDe(deFabrica()) === antes || !deFabrica().length) return false;
+                var anchos = {};
+                T.cols.forEach(function (c) { anchos[c.clave] = c.ancho || 0; });
+                T.cols = deFabrica().map(function (c) { return { clave: c.clave, ancho: anchos[c.clave] || 0 }; });
+                guardarCols(); pintar(); if (!panel.hidden) pintarPanel();
+                return true;
+            },
             limpiarSeleccion: function () { T.seleccion.clear(); pintarFilas(true); pintar(); avisarSeleccion(); },
             abrirPanelColumnas: function () { panel.hidden = false; pintarPanel(); if (o.alAbrirPanel) o.alAbrirPanel(pExtra); },
             panelExtra: function () { return pExtra; },
@@ -412,7 +451,7 @@
            contenedor: div vacío, id: "validador" (vistas guardadas en el servidor con este nombre),
            catalogo, predeterminadas, sellos, claveFila, celda, claseFila, alClic, alSeleccionar,  (como FCTabla.crear)
            buscar: { texto: "Buscar…", campos: ["uuid", "rfc"] },
-           filtros: [{ clave, etiqueta, texto: function (v) {} }],      se eligen en "Filtros" y quedan como etiquetas
+           filtros: [{ clave, etiqueta, texto: function (v) {}, orden: [valores] }],   se eligen en "Filtros" y quedan como etiquetas
            rapidos: { clave, valores: [{ valor, etiqueta }] },          etiquetas con conteo arriba de la tabla
            exportar: { nombre: "Archivo.xlsx", hoja: "Datos", porValor: { clave, valores: [...] },
                        extras: [{ texto, accion(filas) }],     más opciones en el menú «Descargar ▾»
@@ -428,6 +467,8 @@
                                                            sus hijas: ver «Filas hijas» arriba); alFiltrar recibe lo filtrado
            totalDe: function (fila, clave) { return número }   lo que suma esa fila en el pie (ver arriba)
        });
+       t.cuentas(clave) → {valor: cuántas}   t.filtrarVarios({clave: valor|null})   (30-dic-2026: el semáforo de Inicio)
+       En el catálogo, ordenPor: "otra clave" ordena esa columna por un número de la fila.
        t.ponerDatos(filas)  t.cargando()  t.error(mensaje, reintentar)  t.visibles()  t.filtrar(clave, valor)  t.tabla
        t.quitarSeleccion()   alClic(fila, filasVisibles, evento)   t.estadoFiltros() / t.ponerFiltros(x) (pase 48 G) */
     function estandar(o) {
@@ -526,6 +567,7 @@
                 var cuenta = {};
                 F.datos.forEach(function (fila) { if (!pasa(fila, f.clave)) return; var v = fila[f.clave]; if (v === "" || v == null) return; cuenta[v] = (cuenta[v] || 0) + 1; });
                 var vals = Object.keys(cuenta).sort();
+                if (f.orden) vals.sort(function (a, b) { return f.orden.indexOf(a) - f.orden.indexOf(b); });
                 return '<label class="fct-filtro"><span>' + esc(f.etiqueta) + '</span><select class="ui-select" data-filtro="' + esc(f.clave) + '">' +
                     '<option value="">Todos</option>' + vals.map(function (v) {
                         return '<option value="' + esc(v) + '"' + (F.filtros[f.clave] === v ? " selected" : "") + ">" + esc(textoValor(f, v)) + " (" + cuenta[v] + ")</option>";
@@ -656,6 +698,14 @@
             tabla: tabla,
             ponerDatos: function (filas) { F.datos = (filas || []).slice(); aplicar(); },
             datos: function () { return F.datos; },
+            // 30-dic-2026: cuántas filas hay de cada valor con los DEMÁS filtros y la búsqueda puestos (lo mismo que dice «Filtros»)
+            cuentas: function (clave) {
+                var c = {}; F.datos.forEach(function (f) { if (pasa(f, clave)) c[f[clave]] = (c[f[clave]] || 0) + 1; }); return c;
+            },
+            // varios filtros de un jalón (clave: valor o null), sin repintar por cada uno; solo toca los que se mandan
+            filtrarVarios: function (x) {
+                Object.keys(x).forEach(function (k) { if (x[k] === null || x[k] === "") delete F.filtros[k]; else F.filtros[k] = String(x[k]); }); aplicar();
+            },
             visibles: function () { return tabla.filas(); },
             filtrar: function (clave, valor) { if (valor === null || valor === "") delete F.filtros[clave]; else F.filtros[clave] = String(valor); aplicar(); },
             rapido: function (valor) { F.rapido = valor === null ? null : String(valor); aplicar(); },

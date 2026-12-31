@@ -74,6 +74,8 @@
         recibos_nomina: { nombre: "Recibos de nómina",    permiso: "validador" },
         envios:        { nombre: "Envíos por correo",     permiso: "envios" },
         iva:           { nombre: "Papel de trabajo de IVA", permiso: "iva" },
+        // 21-dic-2026: lo retenido en facturas recibidas (a enterar) y emitidas; los mismos permisos que el papel de IVA
+        ret_facturas:  { nombre: "Retenciones en facturas", permiso: "iva" },
         visores:       { nombre: "Visores del SAT",       permiso: "iva" },
         tipo_cambio:   { nombre: "Tipo de cambio",        permiso: null },          // 23-nov-2026 (decisión F): para todas las cuentas
         cierre:        { nombre: "Cierre del mes",        permiso: null },
@@ -161,6 +163,11 @@
               "Abre «Ver el detalle CFDI por CFDI» y revisa los avisos (PPD sin pago, proveedores en listas).",
               "Descargar ▾: Excel del papel de trabajo, CFDI por CFDI.",
               "Ver en formato SAT lo acomoda como la declaración de IVA. Escribe tu saldo a favor de meses anteriores si tienes."],
+        ret_facturas: ["Elige empresa y periodo arriba.",
+                       "Declaración: lo que retuviste en facturas recibidas, por renglón, listo para capturar (en pesos).",
+                       "Detalle: cada factura, pago o nota que cuenta; Debió retenerse: lo que faltó o sobró retener.",
+                       "Bóveda: cierra el mes con su número de operación y te avisa si después llega o se cancela algo.",
+                       "Descargar Excel: el papel completo con el formato del papel de IVA."],
         isn: ["Arriba eliges el impuesto: ISN, hospedaje, informativa de hospedaje, profesiones o alcohol.",
               "Por empresa: Nuevo periodo (o Plantilla → Cargar Excel), revisa y Presentar.",
               "Masivo: elige el mes, marca empresas, Plantilla de las marcadas, llénala y Cargar Excel.",
@@ -196,9 +203,9 @@
         cierre: ["Elige el mes arriba: una fila por empresa y un cuadro por paso (XML, validados, constancia, 32-D, buzón, estatales, voucheo, declaración).",
                  "Clic en un cuadro abre ese módulo con la empresa elegida.",
                  "En un despacho, «Solo los míos» deja las empresas que tienes a cargo."],
-        retenciones: ["Elige empresa y año; Recibidas o Emitidas.",
-                      "Comprobantes es la lista; Papel de trabajo, el resumen por mes.",
-                      "Pedir al SAT las trae de Descarga masiva; también puedes Subir XML. Exporta a Excel o baja los XML."],
+        retenciones: ["Elige el periodo (meses o fechas) y Recibidas o Emitidas, como en Administración de XML.",
+                      "Busca, filtra y elige columnas o una vista; clic en una retención abre su detalle y su PDF. Papel de trabajo es el resumen del año.",
+                      "Descargar Excel sale como ves la tabla. Pedir al SAT las trae de Descarga masiva; también puedes Subir XML."],
         vencimientos: ["Arriba, cuántas e.firmas y sellos están vencidos, vencen en 30 o en 90 días, siguen vigentes o no tienen fecha. Pica uno para ver solo esos.",
                        "La línea de tiempo enseña los próximos 12 meses: cada círculo es una e.firma y cada rombo un sello. Pasa el cursor (o toca) para ver de quién es; pica un mes para filtrar.",
                        "En la tabla, «Renovar» o «Subir» te lleva a la ficha de Clientes (e.firma) o a Facturar › Sello digital. Si el sello no está en Facturar, sale el de su última factura emitida.",
@@ -260,11 +267,13 @@
         { clave: "tipo_cambio", grupo: "Cierre del mes", nombre: "Tipo de cambio", alias: "tipo de cambio dolar usd dof fix banxico paridad", desc: "El del DOF de cada día y la serie FIX de Banxico, con Excel", url: "/herramientas/tipo-cambio/", permiso: null, icono: I.moneda, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "conciliacion", grupo: "Cierre del mes", nombre: "Conciliación de pagos", alias: "conciliacion ppd complementos de pago cobranza", num: 1, desc: "Facturas a crédito contra sus complementos de pago", url: "/herramientas/conciliacion/", permiso: "conciliacion", icono: I.cruce, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "iva", grupo: "Cierre del mes", nombre: "Papel de trabajo IVA", num: 2, alias: "papel de trabajo de iva", desc: "IVA cobrado y pagado del mes", url: "/herramientas/iva/", permiso: "iva", icono: I.porciento, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 3, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        // 21-dic-2026: junto al papel de IVA. No confundir con «CFDI de Retenciones» (Comprobantes): aquí salen de las FACTURAS
+        { clave: "ret_facturas", grupo: "Cierre del mes", nombre: "Retenciones en facturas", num: 3, alias: "papel de trabajo de retenciones isr iva retenido honorarios arrendamiento resico fletes enterar declaracion retenciones", desc: "ISR e IVA retenido a enterar y lo que te retuvieron", url: "/herramientas/ret-facturas/", permiso: "iva", icono: I.retencion, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "isn", grupo: "Cierre del mes", nombre: "Impuestos estatales", num: 4, alias: "isn nominas hospedaje", desc: "ISN, hospedaje, profesiones y alcohol (Q. Roo)", url: "/herramientas/isn/", permiso: "isn", icono: I.gente, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         // 3-dic-2026 (pase 48 K, el dueño): Declarar deja de ser «Pronto»; su primera función es la DIOT en ceros (mismo permiso que
         // Declaraciones presentadas). 4-dic-2026 (pase 49 D3, el dueño): se llama «Presentar declaraciones» («declarar» sigue en el alias)
-        { clave: "presentar", grupo: "Cierre del mes", num: 4, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
-        { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 5, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "presentar", grupo: "Cierre del mes", num: 5, nombre: "Presentar declaraciones", alias: "declarar presentar declaraciones diot en ceros sin operaciones", desc: "DIOT en ceros de una o varias empresas", url: "/herramientas/declarar/", permiso: "declaraciones", icono: I.enviar, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
+        { clave: "voucheo", grupo: "Cierre del mes", nombre: "Voucheo", num: 6, alias: "voucheo de impuestos acuses", desc: "Acuses estatales a tu papel de trabajo", url: "/herramientas/voucheo/", permiso: "voucheo", icono: I.ticket, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
 
         { clave: "opinion", grupo: "Cumplimiento", nombre: "Opinión 32-D", alias: "opinion de cumplimiento", desc: "De una empresa o de varias a la vez", url: "/herramientas/opinion/", permiso: "opinion", icono: I.escudo, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
         { clave: "constancias", grupo: "Cumplimiento", nombre: "Constancia fiscal", alias: "constancia de situacion fiscal csf", desc: "De una empresa o de varias a la vez", url: "/herramientas/constancias/", permiso: "constancias", icono: I.medalla, tono: "rgb(var(--g-700))", suave: "rgb(var(--g-100))" },
@@ -327,11 +336,33 @@
     function irALoginPorSalida(m) {
         document.documentElement.style.visibility = "hidden";          // nada de lo que había se vuelve a ver
         if (enMarco) return;
-        var motivo = m && m.motivo === "inactividad" ? "sesion" : "salio";
+        // 21-dic-2026: el cierre por inactividad dice por qué y tras cuántas horas («Tu sesión se cerró porque pasaron 24 horas…»;
+        // antes, el genérico «Tu sesión terminó»). Solo un motivo fijo y un número revisado; nunca un texto del servidor.
+        var inactividad = !!(m && m.motivo === "inactividad");
+        var datos = { motivo: inactividad ? "inactividad" : "salio", volver: location.origin + INICIO, en: Date.now() };
+        if (inactividad && horasCierre(m.horas)) datos.horas = horasCierre(m.horas);
         // Después de salir, la siguiente entrada abre Inicio (no la última página de quien salió)
-        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: motivo, volver: location.origin + INICIO, en: Date.now() })); }
+        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify(datos)); }
         catch (e) { /* sin almacenamiento */ }
         location.replace("/login");
+    }
+    /* 21-dic-2026 (el dueño: «déjalo en 24 horas»; docs/prd/bloqueo_como_netsuite.md, decisión 5): el servidor también cierra la
+       sesión tras sus horas sin actividad real y contesta 403 «Tu sesión se cerró porque pasaron N horas sin actividad…»
+       (core/auth.MENSAJE_CERRADA), una sola vez: borra la cookie y lo siguiente ya es 401. Esa respuesta se reconoce por su frase
+       (en /api/mi-perfil o en cualquier otra consulta) y se hace lo mismo que el cierre de la página: se olvida lo personal, la marca
+       de salida manda a TODAS las pestañas a «Iniciar sesión» (la cookie ya no sirve en ninguna) y ahí se lee el porqué. */
+    var CIERRE_SERVIDOR = /se cerr[oó] porque pasaron (\d{1,3}) horas sin actividad/i;
+    function horasCierre(h) { h = +h; return h >= 1 && h <= 720 && Math.floor(h) === h ? h : 0; }
+    function cierreDelServidor(texto) {                 // las horas del cierre, o 0 si el texto no es ese cierre
+        var m = typeof texto === "string" ? CIERRE_SERVIDOR.exec(texto) : null;
+        return m ? (horasCierre(m[1]) || 24) : 0;
+    }
+    var yendoPorCierre = false;
+    function sesionCerradaPorInactividad(horas) {
+        if (yendoPorCierre) return;
+        yendoPorCierre = true;
+        olvidarCuenta(); ponerMarcaSalio("inactividad", horas);
+        irALoginPorSalida({ motivo: "inactividad", horas: horas });
     }
     if (marcaSalio()) { irALoginPorSalida(marcaSalio()); return; }
     window.addEventListener("storage", function (e) {
@@ -443,7 +474,7 @@
         ancla.outerHTML =
             '<header class="fc-barra">' +
               '<div class="fc-barra__interior">' +
-                '<a class="fc-marca" href="' + INICIO + '">' +
+                '<a class="fc-marca" href="' + INICIO + '" title="Inicio">' +
                   '<span class="fc-marca__sello">' + simboloMarca() + "</span>" +
                   '<span class="fc-marca__nombre">fiscontable<span class="fc-marca__app">app</span></span>' +
                 "</a>" +
@@ -474,7 +505,7 @@
                     ico(D.campana) +
                     '<span class="fc-contador" id="fc-act-contador" hidden>0</span>' +
                   "</button>" +
-                  '<button type="button" class="fc-accion" id="fc-btn-descargas" aria-haspopup="dialog" aria-label="Mis descargas">' +
+                  '<button type="button" class="fc-accion" id="fc-btn-descargas" aria-haspopup="dialog" aria-label="Mis descargas" title="Mis descargas">' +
                     ico(D.descarga) +
                     '<span class="fc-accion__etiqueta">Descargas</span>' +
                     '<span class="fc-contador" id="fc-contador" hidden>0</span>' +
@@ -693,6 +724,7 @@
             { g: "Valores de fábrica", i: D.llave, n: "Recordatorio estatal: días hábiles antes", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.estatal_aviso", a: "fabrica defecto recordatorio estatal dias habiles antes", si: admin },
             { g: "Valores de fábrica", i: D.llave, n: "Impuestos federales: día de vencimiento", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.federal_dia", a: "fabrica defecto federal vence dia 17", si: admin },
             { g: "Valores de fábrica", i: D.llave, n: "Recordatorio federal: días hábiles antes", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.federal_aviso", a: "fabrica defecto recordatorio federal dias habiles antes", si: admin },
+            { g: "Valores de fábrica", i: D.llave, n: "Recordatorio de la DIOT: días hábiles antes", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.diot_aviso", a: "fabrica defecto recordatorio diot dias habiles antes", si: admin },
             { g: "Valores de fábrica", i: D.llave, n: "Resumen del mes: cuándo sale", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.resumen_dias", a: "fabrica defecto resumen cierre dias despues 17", si: admin },
             { g: "Valores de fábrica", i: D.llave, n: "Qué cuenta para dar el cierre por hecho", d: "Valores de fábrica · Cuándo salen", u: cfg + "fabrica&sub=cierre.cuenta", a: "fabrica defecto cierre cuenta acuse pago xml voucheo constancia opinion buzon", si: admin },
             { g: "Valores de fábrica", i: D.llave, n: "e.firma y sellos por vencer", d: "Valores de fábrica · Correos", u: cfg + "fabrica&sub=correo.vencimientos", a: "fabrica defecto efirma sellos csd vencer", si: admin },
@@ -847,6 +879,26 @@
     D.buscar = "M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4";
     D.abajo = "M6 9l6 6 6-6";
 
+    // 25-dic-2026: lo elegido a la vista. Mueve solo su barra (nunca la página) y solo si lo elegido quedó fuera
+    function asomar(barra, elegido) {
+        if (!barra || !elegido) return;
+        var b = barra.getBoundingClientRect(), r = elegido.getBoundingClientRect(), aire = 16;
+        if (!b.width || !r.width) return;
+        if (r.right > b.right) barra.scrollLeft += r.right - b.right + aire; else if (r.left < b.left) barra.scrollLeft -= b.left - r.left + aire;
+        if (r.bottom > b.bottom) barra.scrollTop += r.bottom - b.bottom + aire; else if (r.top < b.top) barra.scrollTop -= b.top - r.top + aire;
+    }
+    // Las pestañas que se deslizan (teléfono): «Cotizaciones» elegida salía cortada
+    new MutationObserver(function (cambios) {
+        cambios.forEach(function (c) {
+            if (c.target.getAttribute("aria-selected") !== "true") return;
+            var barra = c.target.closest('[role="tablist"]');
+            if (!barra) return;
+            if (barra._fcMira) barra._fcMira.disconnect();              // también si crece después (le llega su número)
+            barra._fcMira = new ResizeObserver(function () { if (barra.scrollWidth > barra.clientWidth + 1) asomar(barra, c.target); });
+            barra._fcMira.observe(c.target);
+        });
+    }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
+
     function riel(nav, op) {
         var CLAVE_GRUPOS = "fc-riel-grupos:" + (op.id || "menu"), tocados = {};
         document.documentElement.classList.toggle("fc-lateral-chico", lateralChico());
@@ -956,9 +1008,13 @@
             if (it && op.alElegir) op.alElegir(it.dataset.riel, e);
         });
         if (entrada && b.alEscribir) entrada.addEventListener("input", function () { b.alEscribir(entrada.value); });
+        var desliza = false;
+        ["wheel", "touchmove", "pointerdown", "keydown"].forEach(function (x) { caja.addEventListener(x, function () { desliza = true; }, { passive: true }); });
+        function verActual() { if (!desliza) asomar(caja, caja.querySelector(".ui-riel__item--actual")); }     // dónde estás, a la vista (si nadie lo movió)
+        verActual();
         return {
             nav: nav, entrada: entrada,
-            pintar: function (grupos) { caja.innerHTML = lista(grupos); }
+            pintar: function (grupos) { caja.innerHTML = lista(grupos); verActual(); }
         };
     }
 
@@ -1477,6 +1533,7 @@
         if (!dlg) {
             dlg = document.createElement("dialog");
             dlg.id = "fc-pdf"; dlg.className = "fc-pdf";
+            dlg.setAttribute("data-fc-solo-ver", "");          // solo enseña: el aviso de versión nueva no lo espera (motivoParaEsperar)
             dlg.innerHTML = '<div class="fc-pdf__barra"><span class="fc-pdf__titulo" id="fc-pdf-titulo"></span><span class="fc-pdf__paginas" id="fc-pdf-paginas"></span>' +
                 '<div class="fc-pdf__zoom"><button type="button" data-zoom="-1" aria-label="Alejar">−</button><button type="button" data-zoom="0" title="Ajustar al ancho">Ajustar</button><button type="button" data-zoom="1" aria-label="Acercar">+</button></div>' +
                 '<button type="button" class="fc-pdf__accion" id="fc-pdf-imprimir">Imprimir</button><button type="button" class="fc-pdf__accion fc-pdf__accion--principal" id="fc-pdf-bajar">Descargar</button>' +
@@ -1607,6 +1664,12 @@
             if (nuestra) p.then(fin, fin);
             if (nuestra) p.then(function (r) {
                 if (r && r.status === 401 && document.documentElement.classList.contains("fc-bloqueada")) window.__fcPerdioPorBloqueo = true;
+                // 21-dic-2026: el 403 del cierre por inactividad puede llegarle a cualquier consulta (un sondeo, el módulo), no solo
+                // al perfil, y es el único que trae el porqué: se lee aquí (de una copia; quien pidió lee la suya)
+                if (r && r.status === 403 && !yendoPorCierre) {
+                    try { r.clone().json().then(function (d) { var h = cierreDelServidor(d && d.detail); if (h) sesionCerradaPorInactividad(h); }, function () {}); }
+                    catch (e) { /* sin cuerpo */ }
+                }
                 if (r && r.status === 423) {
                     window.__fcPerdioPorBloqueo = true;      // algo de la página no cargó por el bloqueo: al desbloquear se recarga
                     if (window.Fiscontable.bloquearPantalla) window.Fiscontable.bloquearPantalla(true);
@@ -1743,8 +1806,8 @@
         Object.keys(cambios).forEach(function (k) { x[k] = cambios[k]; });
         try { sessionStorage.setItem(LLAVE_VC, JSON.stringify(x)); } catch (e) { /* sin almacenamiento: vale hasta salir de la página */ }
     }
-    async function elegirEmpresaVerComo(rfc) {
-        var c = null, previa = perfilActual.empresa_activa;
+    async function elegirEmpresaVerComo(rfc, propio) {
+        var c = null, previa = perfilActual.empresa_activa, turno = ++turnoEmpresa;
         if (rfc) {
             if (clientesCache === null) {
                 try {
@@ -1752,6 +1815,7 @@
                     if (resp.ok) clientesCache = await resp.json();
                 } catch (e) { /* sin red: abajo se dice */ }
             }
+            if (turno !== turnoEmpresa) return;
             c = (clientesCache || []).filter(function (x) { return x.rfc === rfc; })[0];
             if (!c) { aviso("Esa empresa no está en el directorio de clientes de esta persona."); return; }
         }
@@ -1760,16 +1824,39 @@
         perfilActual.empresa_activa = e;
         promesaPerfil = Promise.resolve(perfilActual);
         pintarEmpresa();
-        if (e && (!previa || previa.rfc !== e.rfc) && !cambio) mostrarCambio(e.alias || e.rfc, e.rfc);
+        if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.rfc, e.rfc);
         else if (e) ponerTitulo(e.alias || e.rfc);
-        window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: e }));
+        anunciarCambio("fiscontable:empresa", e, propio);
     }
 
-    async function elegirEmpresa(rfc) {
-        if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc); }
+    /* 25-dic-2026 (revisión): los módulos se ponen a escuchar la empresa y el periodo cuando terminan de abrir. Lo que se elegía arriba mientras
+       tanto se perdía: la barra decía B y el módulo seguía con A («Trabajando con A. No es tu empresa activa»). A quien llega tarde se le repite
+       el último cambio que hizo la persona (no el que pidió el propio módulo: ese ya lo sabe). */
+    var ultimoCambio = {};
+    function anunciarCambio(tipo, detalle, propio) {
+        ultimoCambio[tipo] = propio ? null : { detail: detalle };
+        window.dispatchEvent(new CustomEvent(tipo, { detail: detalle }));
+    }
+    (function () {
+        var poner = window.addEventListener;
+        window.addEventListener = function (tipo, fn) {
+            poner.apply(window, arguments);
+            if (!/^fiscontable:(empresa|periodo)$/.test(tipo) || !ultimoCambio[tipo] || typeof fn !== "function") return;
+            setTimeout(function () { if (ultimoCambio[tipo]) fn.call(window, new CustomEvent(tipo, ultimoCambio[tipo])); }, 0);
+        };
+    })();
+
+    // La primera de dos contestó al final: quizá también se guardó al final. Se vuelve a dejar en el servidor lo último elegido
+    function reponer(que, cuerpo) {
+        fetch(API + "/api/mi-perfil/" + que, { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) })
+            .catch(function () { /* sin red: la siguiente página dirá cuál quedó */ });
+    }
+    var turnoEmpresa = 0, empresaPuesta = 0;          // dos cambios seguidos: la respuesta del primero no pisa al segundo si llega al final
+    async function elegirEmpresa(rfc, propio) {
+        if (perfilActual && perfilActual.viendo_como) { cerrarEmpresas(); return elegirEmpresaVerComo(rfc, propio); }
         anotarEmpresaReciente(rfc);
         cerrarEmpresas();
-        var previa = perfilActual && perfilActual.empresa_activa;
+        var turno = ++turnoEmpresa;
         try {
             var resp = await fetch(API + "/api/mi-perfil/empresa", {
                 method: "PUT", credentials: "include",
@@ -1777,13 +1864,17 @@
             });
             if (!resp.ok) throw new Error(await window.Fiscontable.leerError(resp));
             var r = await resp.json();
+            if (turno < empresaPuesta) { reponer("empresa", { rfc: (perfilActual.empresa_activa || {}).rfc || null }); return; }
+            empresaPuesta = turno;
+            var previa = perfilActual.empresa_activa;
             perfilActual.empresa_activa = r.empresa_activa;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarEmpresa();
             var e = r.empresa_activa;
-            if (e && (!previa || previa.rfc !== e.rfc) && !cambio) mostrarCambio(e.alias || e.nombre || e.rfc, e.rfc);
+            // 25-dic-2026: si se elige otra mientras la anterior todavía carga, el velo y «Ahora ves…» dicen la última (decían la primera)
+            if (e && (!previa || previa.rfc !== e.rfc) && !(cambio && cambio.rfc === e.rfc)) mostrarCambio(e.alias || e.nombre || e.rfc, e.rfc);
             else if (e) ponerTitulo(e.alias || e.nombre || e.rfc);
-            window.dispatchEvent(new CustomEvent("fiscontable:empresa", { detail: r.empresa_activa }));
+            anunciarCambio("fiscontable:empresa", r.empresa_activa, propio);
         } catch (e) {
             aviso(e.message || "No se pudo cambiar de empresa.");
         }
@@ -2025,16 +2116,18 @@
         }
     }
 
-    async function elegirPeriodoGeneral(valor) {
+    var turnoPeriodo = 0, periodoPuesto = 0;
+    async function elegirPeriodoGeneral(valor, propio) {
         var periodo = valor && valor.indexOf("m:") === 0 ? valor.slice(2) : null;
         if (perfilActual && perfilActual.viendo_como) {          // solo lectura: vale en esta pestaña y no se guarda (ver elegirEmpresa)
             guardarVerComo({ periodo: periodo });
             perfilActual.periodo_activo = periodo;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarPeriodo();
-            window.dispatchEvent(new CustomEvent("fiscontable:periodo", { detail: periodo }));
+            anunciarCambio("fiscontable:periodo", periodo, propio);
             return;
         }
+        var turno = ++turnoPeriodo;
         try {
             var resp = await fetch(API + "/api/mi-perfil/periodo", {
                 method: "PUT", credentials: "include",
@@ -2042,11 +2135,14 @@
             });
             if (!resp.ok) throw new Error(await window.Fiscontable.leerError(resp));
             var r = await resp.json();
+            if (turno < periodoPuesto) { reponer("periodo", { periodo: perfilActual.periodo_activo || null }); return; }          // ya eligió otro mes
+            periodoPuesto = turno;
             perfilActual.periodo_activo = r.periodo_activo;
             promesaPerfil = Promise.resolve(perfilActual);
             pintarPeriodo();
-            window.dispatchEvent(new CustomEvent("fiscontable:periodo", { detail: r.periodo_activo }));
+            anunciarCambio("fiscontable:periodo", r.periodo_activo, propio);
         } catch (e) {
+            if (turno !== turnoPeriodo) return;
             pintarPeriodo();      // regresa el botón al valor que sí quedó guardado
             aviso(e.message || "No se pudo cambiar el periodo.");
         }
@@ -3416,6 +3512,7 @@
     function confirmarIdentidad(accion, ejecutar, op) {
         // op (opcional): { titulo, resumen (HTML ya escapado: qué se va a hacer), boton } — una sola ventana con lo que se
         // va a hacer y el PIN (14-nov: el dueño pidió algo más claro que el «¿Todo bien?» de Tributanet)
+        // op.desdeArriba: en el celular, poner el cursor en el PIN no se brinca lo de arriba (un aviso que hay que leer)
         op = op || {};
         return new Promise(function (listo) {
             var dlg = document.createElement("dialog");
@@ -3475,7 +3572,7 @@
                     await mandar();
                 } else if (e.tiene_pin) {
                     q("sub").textContent = "Escribe tu PIN para " + texto + ".";
-                    q("campo-pin").hidden = false; q("usar-codigo").hidden = false; q("ok").disabled = false; q("pin").focus();
+                    q("campo-pin").hidden = false; q("usar-codigo").hidden = false; q("ok").disabled = false; q("pin").focus(op.desdeArriba ? { preventScroll: true } : undefined);
                 } else {
                     await mandar();
                 }
@@ -3527,45 +3624,79 @@
 
     /* Lo que se va a presentar, para la ventana de confirmación con PIN: una tabla corta (empresa · detalle · importe),
        el total y lo que no va. o: { aviso, filas: [{nombre, detalle, importe}], noVan: [{nombre, motivo}], pie } */
+    // (22-dic-2026) o.corte: un aviso que sale UNA vez, arriba. filas[].duda + id: esa declaración quedó sin saberse si se presentó; lleva su
+    // texto y su propia casilla en su renglón, sin marcar, y la que no se marque no se manda (nunca una sola casilla para todo el lote).
     function resumenPresentacion(o) {
         o = o || {};
         var filas = o.filas || [], hayImporte = filas.some(function (f) { return f.importe != null; });
-        var dinero = function (v) { return "$" + Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-        var total = filas.reduce(function (s, f) { return s + (Number(f.importe) || 0); }, 0);
+        var van = filas.filter(function (f) { return !f.duda; });
         return (o.aviso ? '<p class="fc-identidad__aviso">' + esc(o.aviso) + "</p>" : "") +
+            (o.corte ? '<p class="fc-identidad__corte">' + esc(o.corte) + "</p>" : "") +
             '<div class="fc-identidad__tabla"><table><thead><tr><th>Empresa</th><th>Detalle</th>' + (hayImporte ? '<th class="fc-num">A cargo</th>' : "") + "</tr></thead><tbody>" +
             filas.map(function (f) {
-                return "<tr><td>" + esc(f.nombre) + "</td><td>" + esc(f.detalle || "") + "</td>" + (hayImporte ? '<td class="fc-num">' + (f.importe == null ? "—" : dinero(f.importe)) + "</td>" : "") + "</tr>";
-            }).join("") + "</tbody>" + (hayImporte && filas.length > 1 ? '<tfoot><tr><td colspan="2">Total · ' + filas.length + ' declaraciones</td><td class="fc-num">' + dinero(total) + "</td></tr></tfoot>" : "") +
-            "</table></div>" +
+                return "<tr" + (f.duda ? ' class="fc-identidad__en-duda"' : "") + "><td>" + esc(f.nombre) + "</td><td>" + esc(f.detalle || "") + "</td>" +
+                    (hayImporte ? '<td class="fc-num">' + (f.importe == null ? "—" : dineroPres(f.importe)) + "</td>" : "") + "</tr>" +
+                    (f.duda ? '<tr class="fc-identidad__duda"><td colspan="' + (hayImporte ? 3 : 2) + '">' + esc(f.duda) + '<label><input type="checkbox" data-duda="' + esc(f.id) + '"> Ya la busqué en Tributanet: no está presentada</label></td></tr>' : "");
+            }).join("") + "</tbody>" + (hayImporte && filas.length > 1 ? '<tfoot><tr><td colspan="2" data-pres-total="texto">' + textoTotalPres(van.length) + '</td><td class="fc-num" data-pres-total="importe">' +
+                dineroPres(sumaPres(van)) + "</td></tr></tfoot>" : "") + "</table></div>" +
+            (van.length < filas.length ? '<p class="fc-identidad__dudas-nota">Las que quedaron en duda van arriba. La que no marques no se manda. Si ya está presentada, no la marques: «Revisar en el portal» la deja como presentada.</p>' : "") +
             ((o.noVan || []).length ? '<p class="fc-identidad__novan"><b>No van</b> (no están listas): ' + o.noVan.map(function (x) { return esc(x.nombre) + (x.motivo ? " — " + esc(x.motivo) : ""); }).join(" · ") + "</p>" : "") +
             '<p class="fc-identidad__pie">' + esc(o.pie || "Esto no se puede deshacer. Escribe tu PIN para presentar.") + "</p>";
     }
+    function dineroPres(v) { return "$" + Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function sumaPres(filas) { return filas.reduce(function (s, f) { return s + (Number(f.importe) || 0); }, 0); }
+    function textoTotalPres(n) { return "Total · " + n + (n === 1 ? " declaración" : " declaraciones"); }
 
     /* Presentar declaraciones con una sola ventana: pide al servidor lo que va (ruta «revisar»), lo enseña en tabla y
        pide el PIN; con el PIN correcto presenta. o: { revisar, presentar, ids, titulo, aviso, detalle(r) → texto }.
-       Devuelve la respuesta de «presentar» (p. ej. {job_id}) o null si se canceló o no había nada que presentar. */
+       Devuelve la respuesta de «presentar» (p. ej. {job_id}) o null si se canceló o no había nada que presentar.
+       (22-dic-2026) Al servidor va lo que la persona VIO: las dudas de los renglones que marcó (`dudas_vistas`) y cuál aviso de corte
+       (`corte_visto`). Si entre la ventana y el clic apareció otra cosa, contesta 409 y no presenta nada. */
     async function presentarConPin(o) {
         var pedir = async function (ruta, cuerpo) {
             var r = await fetch(API + ruta, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+            if (r.status === 409) {
+                var d = await r.clone().json().catch(function () { return null; });
+                if (d && d.detail && d.detail.estado === "confirmar_duda") throw new Error("Apareció algo por revisar y no se mandó nada. Cierra esta ventana y vuelve a presentar para verlo.");
+            }
             if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
             return r.json();
         };
         var lista = await pedir(o.revisar, { ids: o.ids });
         var van = lista.filter(function (x) { return x.puede; }), noVan = lista.filter(function (x) { return !x.puede; });
         if (!van.length) { await avisar("No hay nada listo para presentar:\n" + noVan.map(function (x) { return "• " + (x.nombre || x.rfc || "") + ": " + x.motivo; }).join("\n")); return null; }
-        var respuesta = null;
-        var hecho = await confirmarIdentidad("presentar_declaracion", async function (c) {
-            respuesta = await pedir(o.presentar, { ids: van.map(function (x) { return x.id; }), confirmacion: c });
-        }, {
-            titulo: o.titulo || ("Presentar " + van.length + (van.length === 1 ? " declaración" : " declaraciones")),
-            boton: "Presentar " + van.length,
-            resumen: resumenPresentacion({
-                aviso: o.aviso,
-                filas: van.map(function (x) { return { nombre: x.nombre || x.rfc, detalle: o.detalle ? o.detalle(x) : "", importe: x.a_cargo }; }),
-                noVan: noVan.map(function (x) { return { nombre: x.nombre || x.rfc, motivo: x.motivo }; })
-            })
-        });
+        van = van.filter(function (x) { return x.duda; }).concat(van.filter(function (x) { return !x.duda; }));      // las dudosas, primero
+        var respuesta = null, corte = van.filter(function (x) { return x.corte; })[0] || {};
+        var ventana = function () { return document.querySelector("dialog.fc-identidad[open]"); };
+        var elegidas = function () {                    // las que no están en duda y las que la persona marcó en su renglón
+            var d = ventana();
+            return van.filter(function (x) { if (!x.duda) return true; var c = d && d.querySelector('[data-duda="' + x.id + '"]'); return !!(c && c.checked); });
+        };
+        var alMarcar = function (ev) {
+            if (!ev.target.matches || !ev.target.matches("dialog.fc-identidad [data-duda]")) return;
+            var d = ventana(), si = elegidas(), t = d.querySelector('[data-pres-total="texto"]'), n = d.querySelector('[data-pres-total="importe"]');
+            d.querySelector('[data-i="ok"]').textContent = "Presentar " + si.length;
+            if (t) t.textContent = textoTotalPres(si.length);
+            if (n) n.textContent = dineroPres(sumaPres(si.map(function (x) { return { importe: x.a_cargo }; })));
+        };
+        var libres = van.filter(function (x) { return !x.duda; }).length;
+        document.addEventListener("change", alMarcar);
+        try {
+            var hecho = await confirmarIdentidad("presentar_declaracion", async function (c) {
+                var si = elegidas();
+                if (!si.length) throw new Error("No hay ninguna por mandar: marca la que ya buscaste en Tributanet y no está presentada.");
+                respuesta = await pedir(o.presentar, { ids: si.map(function (x) { return x.id; }), confirmacion: c, corte_visto: corte.corte || "",
+                    dudas_vistas: si.reduce(function (s, x) { return s.concat(x.dudas_vistas || []); }, []) });
+            }, {
+                titulo: o.titulo || (libres < van.length ? "Presentar declaraciones" : "Presentar " + van.length + (van.length === 1 ? " declaración" : " declaraciones")),
+                boton: "Presentar " + libres, desdeArriba: !!(corte.corte || libres < van.length),
+                resumen: resumenPresentacion({
+                    aviso: o.aviso, corte: corte.corte_texto,
+                    filas: van.map(function (x) { return { id: x.id, nombre: x.nombre || x.rfc, detalle: o.detalle ? o.detalle(x) : "", importe: x.a_cargo, duda: x.duda }; }),
+                    noVan: noVan.map(function (x) { return { nombre: x.nombre || x.rfc, motivo: x.motivo }; })
+                })
+            });
+        } finally { document.removeEventListener("change", alMarcar); }
         return hecho ? respuesta : null;
     }
 
@@ -3927,6 +4058,7 @@
                         var motivo = "";
                         try { motivo = (await resp.json()).detail || ""; } catch (e) { /* sin cuerpo */ }
                         if (/cerró el administrador|ya está abierta en/i.test(motivo)) return { _error: "bloqueada", motivo: motivo };
+                        if (cierreDelServidor(motivo)) return { _error: "cerrada", horas: cierreDelServidor(motivo) };   // 21-dic-2026
                         return { _error: "sesion" };
                     }
                     if (!resp.ok) return { _error: "servidor" };
@@ -4177,7 +4309,7 @@
         c.innerHTML = "<b>Ambiente de pruebas</b><span>Copia de tus datos · Facturar sin valor fiscal · no se presenta ni se cancela nada</span>" +
             '<a href="https://fiscontable.app/">Ir a la web real</a>';
         document.body.appendChild(c);
-        if (p && p.ambiente !== "pruebas") c.querySelector("span").textContent = "⚠ El servidor no está en modo pruebas: revisa FISCONTABLE_MODO_PRUEBAS";
+        if (p && p.ambiente !== "pruebas") c.classList.add("fc-ambiente--ojo"), c.querySelector("span").textContent = "⚠ El servidor no está en modo pruebas: revisa FISCONTABLE_MODO_PRUEBAS";
     }
 
     /* ------------------------------------------------- «Ver como» (N-04): letrero fijo mientras el admin ve como otro usuario */
@@ -4584,7 +4716,9 @@
         })();
     }
     function buscadorChip(lista) {
-        if (!lista || lista.querySelector(".fc-ce__buscar")) return;
+        // (15-dic-2026) el menú que ya trae el buscador común (comun/buscar-empresas.js en modo menú: Retenciones y Administración
+        // de XML) no lleva este otro encima
+        if (!lista || lista.querySelector(".fc-ce__buscar") || lista._fcBus) return;
         var items = lista.querySelectorAll("[data-rfc], [data-empresa], [data-otra]");
         if (items.length < 2) return;
         var q = document.createElement("input");
@@ -4857,9 +4991,9 @@
     /* ------------------------------------------------- bloqueo por inactividad (S-01)
        Tras N minutos sin usar la web (cada quien lo elige en Configuración › Mi perfil) se bloquea la pantalla en
        todas las pestañas. Con PIN se desbloquea sin perder lo que estaba en pantalla; el servidor también deja esa
-       sesión sin acceso mientras tanto. Sin PIN, se vuelve a entrar con el correo. Tras 8 h sin actividad se cierra
-       la sesión. Los trabajos en curso del servidor no se detienen. */
-    var bloqueo = { activa: false, minutos: 15, horas: 8, pin: false, listo: false };
+       sesión sin acceso mientras tanto. Sin PIN, se vuelve a entrar con el correo. Tras 24 h sin actividad se cierra
+       la sesión (21-dic-2026, el dueño: «déjalo en 24 horas»; el número llega del servidor, horas_cierre). Los trabajos en curso del servidor no se detienen. */
+    var bloqueo = { activa: false, minutos: 15, horas: 24, pin: false, listo: false };
     var LLAVE_ACT = "fc-actividad", LLAVE_BLOQ = "fc-bloqueada", LLAVE_OLVIDE = "fc-olvide-pin", SALIR = API + "/cdn-cgi/access/logout";   // la sesión de Cloudflare vive en el servidor (api.…), no en la web
     function leerLS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function ponerLS(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } }
@@ -4878,8 +5012,30 @@
         var real = actividadReal(), trab = +(leerLS(LLAVE_TRABAJO) || 0);
         return trab > real && trab - real <= TOPE_TRABAJO ? trab : real;
     }
+    /* 18-dic-2026 (el dueño: «como NetSuite»): el servidor decide el bloqueo con la última actividad REAL de la sesión. nucleo.js
+       le dice en cada petición hace cuántos segundos no tocan la web (cabecera X-Fc-Quieto, la misma cuenta de aquí: la persona en
+       cualquier pestaña o un trabajo largo); solo cuando pasa de QUIETO_SEG, para no pedirle al navegador una consulta previa
+       (CORS) en cada clic. Sin cabecera, la petición cuenta como de la persona. */
+    var QUIETO_SEG = 45;
+    window.Fiscontable.segundosQuieto = function () {
+        var s = Math.floor((Date.now() - ultimaActividad()) / 1000);
+        return s >= QUIETO_SEG ? s : 0;
+    };
+    /* 20-dic-2026 (revisión; el dueño: «las demás se bloquearon y la del PDF no»): el bloqueo de las demás pestañas llega por el
+       evento «storage». Una pestaña a la que no le llegó (el navegador la tenía dormida, o no lo entrega a las de fondo) seguía
+       abierta y, al volver a ella, el primer movimiento del ratón contaba como actividad: ya no se bloqueaba por tiempo. Ahora la
+       marca del navegador manda: se mira al volver a la pestaña, en cada revisión y antes de anotar actividad. Regresa true si
+       hubo que emparejar. */
+    function emparejarBloqueo() {
+        if (!bloqueo.listo) return false;
+        var marca = leerLS(LLAVE_BLOQ);
+        if (!bloqueo.activa && marca && !marcaVieja(marca)) { bloquearPantalla(true); return true; }
+        if (bloqueo.activa && !marca && !reanudando && !reintentoReanudar) { reanudarTrasBloqueo(); return true; }      // si ya se está preguntando, a su paso
+        return false;
+    }
     function marcarActividad() {
         if (bloqueo.activa) return;
+        if (Date.now() - ultimaMarca >= 5000 && emparejarBloqueo()) return;
         var t = Date.now(), avisando = !!(previo.capa && !previo.capa.hidden);
         if (!avisando && t - ultimaMarca < 5000) return;
         ultimaMarca = t; ponerLS(LLAVE_ACT, String(t));
@@ -4888,21 +5044,80 @@
     /* Aviso previo: un minuto antes de bloquear, una cuenta regresiva. Cualquier movimiento, tecla o el botón la quita y
        todo sigue normal (también si la actividad fue en otra pestaña). */
     var previo = { capa: null, reloj: null }, PREVIO_SEG = 60;
+    /* 18-dic-2026 (el dueño: un PDF abierto se veía ENCIMA de la pantalla bloqueada): el bloqueo y su aviso previo son <dialog>
+       abiertos con showModal(), que van en la «capa superior» del navegador, por encima de cualquier z-index y de las demás
+       ventanas (la vista previa del PDF, Configuración, los avisos). Si otra ventana se abre después (un sondeo, un temporizador),
+       se vuelven a poner arriba al momento; Escape no las cierra y, si algo las cierra, vuelven. Al quitarlas, lo que estaba
+       abierto debajo sigue igual (el PDF, lo escrito). Siguen llevando «hidden» para quien pregunta si están a la vista. */
+    var subiendo = false;
+    function enCapaArriba(capa) {
+        if (!capa || !capa.isConnected || typeof capa.showModal !== "function") return;
+        capa.hidden = false;
+        subiendo = true;
+        try { if (capa.open) capa.close(); capa.showModal(); } catch (e) { /* nada */ }
+        subiendo = false;
+    }
+    function quitarDeArriba(capa) {
+        if (!capa) return;
+        capa.hidden = true;
+        subiendo = true;
+        try { if (capa.open) capa.close(); } catch (e) { /* nada */ }
+        subiendo = false;
+    }
+    function capaArribaViva(capa, activa) {
+        // Escape no la cierra; si algo la cierra mientras debe seguir (el navegador, otro código), vuelve
+        capa.addEventListener("cancel", function (e) { e.preventDefault(); });
+        capa.addEventListener("close", function () {
+            if (subiendo || !activa()) return;
+            setTimeout(function () { if (activa() && !capa.open) enCapaArriba(capa); }, 0);
+        });
+    }
+    function capasArriba() {
+        // En este orden: la última que se sube queda encima (la pantalla bloqueada, encima del aviso de versión nueva)
+        var b = document.getElementById("fc-bloqueo-pantalla"), v = document.getElementById("fc-version-nueva");
+        return [v && !v.hidden ? v : null, previo.capa && !previo.capa.hidden ? previo.capa : null, bloqueo.activa && b ? b : null].filter(Boolean);
+    }
+    (function () {
+        // Una ventana que se abre DESPUÉS del bloqueo (o del aviso previo) no le queda encima: se vuelven a subir
+        var P = window.HTMLDialogElement && HTMLDialogElement.prototype;
+        if (!P || !P.showModal || P.showModal.__fc) return;
+        var original = P.showModal;
+        P.showModal = function () {
+            var r = original.apply(this, arguments);
+            if (!subiendo) {
+                var yo = this;
+                capasArriba().forEach(function (c) { if (c !== yo) enCapaArriba(c); });
+            }
+            return r;
+        };
+        P.showModal.__fc = true;
+        // Escape con la pantalla bloqueada no hace nada (ni cierra lo de abajo)
+        window.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && bloqueo.activa) { e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+    })();
     function quitarPrevio() {
         if (previo.reloj) { clearInterval(previo.reloj); previo.reloj = null; }
-        if (previo.capa) previo.capa.hidden = true;
+        if (previo.capa && !previo.capa.hidden) quitarDeArriba(previo.capa);
     }
     function mostrarPrevio() {
         if (bloqueo.activa || (previo.capa && !previo.capa.hidden)) return;
         if (!previo.capa) {
-            previo.capa = document.createElement("div");
+            previo.capa = document.createElement("dialog");
             previo.capa.className = "fc-previo"; previo.capa.setAttribute("role", "alertdialog"); previo.capa.setAttribute("aria-live", "assertive");
+            previo.capa.setAttribute("aria-label", "La sesión se va a bloquear"); previo.capa.hidden = true;
             previo.capa.innerHTML = '<div class="fc-previo__caja"><b>La sesión se bloqueará en <span class="fc-previo__reloj" id="fc-previo-reloj">1:00</span></b>' +
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" id="fc-previo-seguir">Continuar</button></div>';
             document.body.appendChild(previo.capa);
             previo.capa.querySelector("#fc-previo-seguir").addEventListener("click", function () { ultimaMarca = 0; marcarActividad(); quitarPrevio(); });
+            // Escape en el aviso = «Continuar» (la persona está ahí)
+            previo.capa.addEventListener("cancel", function (e) { e.preventDefault(); ultimaMarca = 0; marcarActividad(); quitarPrevio(); });
+            previo.capa.addEventListener("close", function () {
+                if (subiendo || previo.capa.hidden || bloqueo.activa) return;
+                setTimeout(function () { if (!previo.capa.hidden && !previo.capa.open && !bloqueo.activa) enCapaArriba(previo.capa); }, 0);
+            });
         }
-        previo.capa.hidden = false;
+        enCapaArriba(previo.capa);
         var paso = function () {
             var ultima = ultimaActividad(), falta = Math.ceil((bloqueo.minutos * 60e3 - (Date.now() - ultima)) / 1000);
             if (bloqueo.activa || falta > PREVIO_SEG) return quitarPrevio();             // hubo actividad (aquí, en otra pestaña o un trabajo largo)
@@ -4915,8 +5130,8 @@
     function capaBloqueo() {
         var capa = document.getElementById("fc-bloqueo-pantalla");
         if (capa) return capa;
-        capa = document.createElement("div");
-        capa.id = "fc-bloqueo-pantalla"; capa.className = "fc-bloqueo-pantalla"; capa.setAttribute("role", "dialog"); capa.setAttribute("aria-modal", "true");
+        capa = document.createElement("dialog");            // en la capa superior del navegador (ver enCapaArriba)
+        capa.id = "fc-bloqueo-pantalla"; capa.className = "fc-bloqueo-pantalla"; capa.hidden = true;
         capa.setAttribute("aria-labelledby", "fc-bl-titulo");
         capa.innerHTML = '<div class="fc-bloqueo-pantalla__caja">' +
             '<span class="fc-marca__sello" id="fc-bl-sello">' + simboloMarca() + "</span>" +
@@ -4929,9 +5144,13 @@
             '<a class="ui-btn ui-btn--secundario" id="fc-bl-salir" href="' + SALIR + '">Volver a entrar</a>' +
             '<a class="fc-bloqueo-pantalla__olvide" id="fc-bl-olvide" href="' + SALIR + '" hidden>¿Olvidaste tu PIN?</a></div>';
         document.body.appendChild(capa);
+        capaArribaViva(capa, function () { return bloqueo.activa; });
         capa.querySelector("#fc-bl-form").addEventListener("submit", function (e) { e.preventDefault(); desbloquear(); });
-        // Al volver a entrar se abre Configuración para poner un PIN nuevo sin el anterior
-        capa.querySelector("#fc-bl-olvide").addEventListener("click", function () { ponerLS(LLAVE_OLVIDE, "1"); });
+        // Con Cloudflare (sin inicio de sesión propio) se sale por su enlace: al volver a entrar se abre «Crea tu PIN nuevo».
+        // Con el inicio de sesión propio lo atiende el clic de «Cerrar sesión» (abajo): otra pestaña, como «Iniciar sesión».
+        capa.querySelector("#fc-bl-olvide").addEventListener("click", function () {
+            if (!(perfilActual && perfilActual.sesion_propia)) ponerLS(LLAVE_OLVIDE, String(Date.now()));
+        });
         return capa;
     }
     function pintarCapa() {
@@ -4956,8 +5175,8 @@
         document.getElementById("fc-bl-olvide").hidden = !con;
         document.getElementById("fc-bl-salir").textContent = "Iniciar sesión";
         document.getElementById("fc-bl-salir").className = "ui-btn " + (con ? "ui-btn--terciario" : "ui-btn--primario");
-        capa.hidden = false;
         document.documentElement.classList.add("fc-bloqueada");
+        if (!capa.open || capa.hidden) enCapaArriba(capa);
         if (con) setTimeout(function () { var i = document.getElementById("fc-bl-pin"); if (i) i.focus(); }, 50);
     }
     function bloquearPantalla(desdeServidor) {
@@ -4982,18 +5201,41 @@
         ponerLS(LLAVE_BLOQ, "1:" + (bloqueo.sesion || ""));
         pintarCapa();
         // fcRepetible (revisión 23-nov): bloquear dos veces es lo mismo; sin la marca, un corte aquí sacaba «revísalo antes de repetirlo» sin que la persona hiciera nada
-        if (!desdeServidor && bloqueo.pin) fetch(API + "/api/mi-perfil/pin/bloquear", { method: "POST", credentials: "include", fcRepetible: true }).catch(function () {});
+        // Revisión del 18-dic-2026: también sin PIN (el servidor ya bloquea igual; antes, sin PIN, se quedaba hasta 90 s abierto para otra pestaña)
+        if (!desdeServidor) fetch(API + "/api/mi-perfil/pin/bloquear", { method: "POST", credentials: "include", fcRepetible: true }).catch(function () {});
     }
     function quitarCapa() {
         bloqueo.activa = false;
         var capa = document.getElementById("fc-bloqueo-pantalla");
-        if (capa) { capa.hidden = true; document.getElementById("fc-bl-pin").value = ""; document.getElementById("fc-bl-msj").textContent = ""; }
+        if (capa) { quitarDeArriba(capa); document.getElementById("fc-bl-pin").value = ""; document.getElementById("fc-bl-msj").textContent = ""; }
         document.documentElement.classList.remove("fc-bloqueada");
         // Lo que esperaba el desbloqueo (un trabajo largo en pausa, nucleo.js) sigue donde iba
         try { window.dispatchEvent(new CustomEvent("fiscontable:desbloqueo")); } catch (e) { /* nada */ }
     }
-    // Recargar al desbloquear (algo de la página no cargó por el bloqueo) borraría un trabajo largo en pausa: ese sigue solo
-    function recargarAlDesbloquear() { return window.__fcPerdioPorBloqueo && !trabajoAqui(); }
+    // Recargar al desbloquear (algo de la página no cargó por el bloqueo) borraría un trabajo largo en pausa: ese sigue solo.
+    // 18-dic-2026: tampoco se recarga si había una ventana abierta (la vista previa de un PDF) o algo escrito sin guardar: al
+    // desbloquear todo sigue donde estaba y abajo se ofrece «Recargar» por si algo de la página quedó sin actualizar.
+    function algoAbiertoOEscrito() {
+        var abierta = Array.prototype.some.call(document.querySelectorAll("dialog[open]"), function (d) {
+            return d.id !== "fc-bloqueo-pantalla" && d !== previo.capa;
+        });
+        return abierta || hayCambios();
+    }
+    function recargarAlDesbloquear() { return window.__fcPerdioPorBloqueo && !trabajoAqui() && !algoAbiertoOEscrito(); }
+    function avisarSinRecargar() {
+        if (!window.__fcPerdioPorBloqueo || trabajoAqui() || !document.body) return;
+        var caja = document.getElementById("fc-tras-bloqueo");
+        if (caja) return;
+        caja = document.createElement("div");
+        caja.id = "fc-tras-bloqueo"; caja.className = "fc-volvio"; caja.setAttribute("role", "status");
+        var t = document.createElement("span"); t.textContent = "Mientras estaba bloqueada, parte de esta página no se actualizó.";
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "Recargar";
+        b.addEventListener("click", function () { location.reload(); });
+        var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Cerrar");
+        x.addEventListener("click", function () { caja.remove(); });
+        caja.appendChild(t); caja.appendChild(b); caja.appendChild(x);
+        document.body.appendChild(caja);
+    }
     async function desbloquear() {
         var pin = document.getElementById("fc-bl-pin").value.trim(), msj = document.getElementById("fc-bl-msj");
         if (!pin) return;
@@ -5002,9 +5244,11 @@
             var r = await fetch(API + "/api/mi-perfil/pin/desbloquear", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: pin }) });
             if (!r.ok) { msj.textContent = await window.Fiscontable.leerError(r); document.getElementById("fc-bl-pin").select(); return; }
+            ponerLS(LLAVE_ACT, String(Date.now()));          // escribir el PIN es actividad (también para la página que se recarga)
             ponerLS(LLAVE_BLOQ, null); ultimaMarca = 0;
             // Si mientras estaba bloqueada algo de la página no se pudo cargar, se recarga para que no quede a medias
             if (recargarAlDesbloquear()) { window.__fcPerdioPorBloqueo = false; location.reload(); return; }
+            avisarSinRecargar();
             window.__fcPerdioPorBloqueo = false;
             quitarCapa(); marcarActividad();
         } catch (e) { msj.textContent = "No se pudo conectar. Intenta de nuevo."; }
@@ -5025,6 +5269,7 @@
         if (!bloqueo.listo) return;
         if (trabajoAqui()) ponerLS(LLAVE_TRABAJO, String(Date.now()));            // un trabajo largo cuenta como actividad (todas las pestañas)
         if (Date.now() - actividadReal() > bloqueo.horas * 3600e3) { ponerLS(LLAVE_BLOQ, null); ponerLS(LLAVE_ACT, null); cerrarPorInactividad(); return; }
+        if (emparejarBloqueo()) return;                                           // otra pestaña bloqueó o desbloqueó y aquí no llegó el aviso
         var quieto = Date.now() - ultimaActividad();
         if (!bloqueo.activa && quieto > bloqueo.minutos * 60e3) bloquearPantalla(false);
         else if (!bloqueo.activa && quieto > bloqueo.minutos * 60e3 - (PREVIO_SEG + 15) * 1000) {
@@ -5036,17 +5281,22 @@
     function cerrarPorInactividad() {
         if (!(perfilActual && perfilActual.sesion_propia)) { location.href = SALIR; return; }
         fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
-        olvidarCuenta(); ponerMarcaSalio("inactividad");          // 23-nov-2026 (I.1)
-        setTimeout(function () { irALoginPorSalida({ motivo: "inactividad" }); }, 300);
+        olvidarCuenta(); ponerMarcaSalio("inactividad", bloqueo.horas);          // 23-nov-2026 (I.1)
+        setTimeout(function () { irALoginPorSalida({ motivo: "inactividad", horas: bloqueo.horas }); }, 300);
     }
     /* «Iniciar sesión» desde la pantalla bloqueada (inicio de sesión propio): se abre en OTRA pestaña y esta se queda
-       como está. Al entrar allá se quita la marca de bloqueo y todas las pestañas se reanudan donde estaban. */
-    function reingresarEnOtraPestana() {
-        var w = null;
-        try { w = window.open("/login?bloqueo=1", "_blank"); } catch (e) { w = null; }
+       como está. Al entrar allá se quita la marca de bloqueo y todas las pestañas se reanudan donde estaban.
+       18-dic-2026: «¿Olvidaste tu PIN?» hace lo mismo (antes cerraba la sesión en TODAS las pestañas, que se iban a «Cerraste
+       sesión» y perdían lo que tenían); la pestaña nueva dice para qué es y, al entrar, se queda en «Crea tu PIN nuevo». */
+    function reingresarEnOtraPestana(olvide) {
+        var w = null, destino = "/login?bloqueo=1" + (olvide ? "&pin=olvide" : "");
+        try { w = window.open(destino, "_blank"); } catch (e) { w = null; }
         // Solo la primera vez se cierra la sesión bloqueada: si ya se esperaba, la sesión de ahora puede ser la nueva
         if (!bloqueo.esperando) fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
-        if (!w) { location.replace(urlEntrar("sesion")); return; }               // el navegador no dejó abrir la pestaña
+        if (!w) {                                                                  // el navegador no dejó abrir la pestaña
+            try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: "bloqueo", volver: location.href, en: Date.now() })); } catch (e) { /* nada */ }
+            location.replace(destino); return;
+        }
         bloqueo.esperando = true; pintarCapa();
         vigilarNuevaSesion();
     }
@@ -5069,16 +5319,43 @@
                 reanudarTrasBloqueo();
             });
     }
-    window.addEventListener("focus", function () { if (bloqueo.activa) revisarSiYaEntro(); });
-    document.addEventListener("visibilitychange", function () { if (!document.hidden && bloqueo.activa) revisarSiYaEntro(); });
-    // Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda
+    window.addEventListener("focus", function () { if (bloqueo.activa) revisarSiYaEntro(); else emparejarBloqueo(); });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) return; if (bloqueo.activa) revisarSiYaEntro(); else emparejarBloqueo(); });
+    /* Otra pestaña quitó el bloqueo (PIN o inicio de sesión): se confirma que sigue siendo la misma cuenta y se reanuda.
+       20-dic-2026 (el dueño: «cuando desbloqueé los demás, se cerró la vista del PDF»): si el perfil no contesta (la red que
+       parpadea, un 503 del servidor, la pestaña de fondo con la red frenada) ya no se recarga la página, que cerraba el PDF y
+       borraba lo escrito: se queda bloqueada y vuelve a preguntar a los 5 s y al volver a la pestaña. Solo se recarga sin
+       sesión (401/403) o con otra cuenta. */
+    var reanudando = false, reintentoReanudar = null, esperaReanudar = 0;          // revisión: 5, 10, 20, 40 y 60 s (con el servidor caído no se pregunta cada 5 s sin fin)
     function reanudarTrasBloqueo() {
         if (recargarAlDesbloquear()) { location.reload(); return; }
-        window.__fcPerdioPorBloqueo = false;
-        fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+        if (reanudando) return;
+        reanudando = true;
+        var corte = window.AbortController ? new AbortController() : null;          // una respuesta que nunca llega no deja trabado el reintento
+        var relojCorte = corte ? setTimeout(function () { corte.abort(); }, 15000) : null;
+        fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store", signal: corte ? corte.signal : undefined })
+            .then(function (r) {
+                if (r.ok) return r.json().catch(function () { return null; });
+                // 21-dic-2026: el 403 del cierre a las 24 h dice por qué; se lee antes de recargar (después ya es 401 sin motivo)
+                if (r.status === 403) return r.json().then(function (d) { return { _sinSesion: true, cierre: cierreDelServidor(d && d.detail) }; },
+                                                          function () { return { _sinSesion: true }; });
+                return { _sinSesion: r.status === 401 };
+            }, function () { return null; })
             .then(function (p) {
-                var antes = perfilActual && (perfilActual.persona || perfilActual.correo), ahora = p && (p.persona || p.correo);
-                if (!p || (antes && ahora !== antes)) { location.reload(); return; }      // sin sesión u otra cuenta: se carga de nuevo
+                reanudando = false; clearTimeout(relojCorte);
+                if (!bloqueo.activa || leerLS(LLAVE_BLOQ)) return;                         // ya se reanudó, o se volvió a bloquear
+                if (p && p.cierre) { sesionCerradaPorInactividad(p.cierre); return; }         // el servidor la cerró por inactividad
+                if (p && p._sinSesion) { location.reload(); return; }                       // sin sesión: se carga de nuevo
+                if (!p || (!p.persona && !p.correo)) {                                       // no contestó: se pregunta otra vez
+                    esperaReanudar = Math.min(60000, esperaReanudar ? esperaReanudar * 2 : 5000);
+                    if (!reintentoReanudar) reintentoReanudar = setTimeout(function () { reintentoReanudar = null; if (bloqueo.activa && !leerLS(LLAVE_BLOQ)) reanudarTrasBloqueo(); }, esperaReanudar);
+                    return;
+                }
+                esperaReanudar = 0;
+                var antes = perfilActual && (perfilActual.persona || perfilActual.correo), ahora = p.persona || p.correo;
+                if (antes && ahora !== antes) { location.reload(); return; }               // otra cuenta: se carga de nuevo
+                avisarSinRecargar();
+                window.__fcPerdioPorBloqueo = false;
                 bloqueo.sesion = p._sesion || bloqueo.sesion; bloqueo.esperando = false;
                 quitarCapa(); ultimaMarca = 0; marcarActividad();
             });
@@ -5092,7 +5369,7 @@
             if (!bloqueo.marco) { bloqueo.marco = true; EVENTOS_ACT.forEach(function (ev) { document.addEventListener(ev, marcarActividad, { passive: true }); }); }
             return;
         }
-        bloqueo.minutos = b.minutos || 15; bloqueo.horas = b.horas_cierre || 8; bloqueo.pin = !!b.tiene_pin;
+        bloqueo.minutos = b.minutos || 15; bloqueo.horas = b.horas_cierre || 24; bloqueo.pin = !!b.tiene_pin;
         if (!bloqueo.listo) {
             bloqueo.sesion = p._sesion || "";
             // Bloqueada en un inicio de sesión anterior y ya volviste a entrar con tu correo: se quita la marca
@@ -5101,8 +5378,12 @@
                 ponerLS(LLAVE_BLOQ, null); ponerLS(LLAVE_ACT, null); quitarCapa();
                 if (!bloqueo.pin) setTimeout(sugerirPin, 600);
             }
-            // Pidió «Olvidé mi PIN» y ya entró de nuevo con su correo: directo a poner uno nuevo
-            if (leerLS(LLAVE_OLVIDE) && bloqueo.pin && b.puede_restablecer && !p.pantalla_bloqueada && !leerLS(LLAVE_BLOQ)) {
+            // Pidió «Olvidé mi PIN» (con Cloudflare: con el inicio de sesión propio lo lleva la dirección, ver login.js) y ya entró
+            // de nuevo con su correo: directo a poner uno nuevo. 18-dic-2026: la marca lleva su hora y vale 30 minutos; antes se
+            // quedaba pegada y, días después, cualquier entrada nueva abría «Crea un PIN nuevo» sin que nadie lo pidiera.
+            var olvide = leerLS(LLAVE_OLVIDE);
+            if (olvide && !(/^\d{13}$/.test(olvide) && Date.now() - (+olvide) < 30 * 60e3)) { ponerLS(LLAVE_OLVIDE, null); olvide = null; }
+            if (olvide && bloqueo.pin && b.puede_restablecer && !p.pantalla_bloqueada && !leerLS(LLAVE_BLOQ)) {
                 ponerLS(LLAVE_OLVIDE, null);
                 setTimeout(function () { abrirConfiguracion("seguridad", "olvide"); }, 600);
             }
@@ -5110,7 +5391,19 @@
         if (bloqueo.activa) pintarCapa();
         if (bloqueo.listo) return;
         bloqueo.listo = true;
-        if (p.pantalla_bloqueada || leerLS(LLAVE_BLOQ)) { bloqueo.activa = false; bloquearPantalla(!!p.pantalla_bloqueada); }
+        if (p.pantalla_bloqueada || leerLS(LLAVE_BLOQ)) {
+            // 18-dic-2026 (el dueño: «si copio el link de una pestaña bloqueada en otra, me manda al inicio de sesión»): una
+            // pestaña que se ABRE con la sesión bloqueada y sin PIN no tiene nada que hacer aquí: va directo a «Iniciar sesión» y,
+            // al entrar, regresa a este enlace (las demás pestañas se desbloquean solas). Con PIN se queda la pantalla bloqueada.
+            if (!bloqueo.pin && window.top === window.self) { irALoginPorBloqueo(); return; }
+            bloqueo.activa = false; bloquearPantalla(!!p.pantalla_bloqueada);
+        }
+        else if (leerLS(LLAVE_ACT) && Date.now() - ultimaActividad() > bloqueo.minutos * 60e3) {
+            // 18-dic-2026: la pestaña se cerró (o la PC se durmió) antes de que su reloj llegara y se abre ya pasados los minutos:
+            // abrirla no cuenta como actividad (antes sí, y se entraba sin PIN). Entrar con el correo deja la hora de ahora.
+            if (!bloqueo.pin && window.top === window.self) { irALoginPorBloqueo(); return; }
+            bloqueo.activa = false; bloquearPantalla(false);
+        }
         else { ultimaMarca = 0; marcarActividad(); }
         EVENTOS_ACT.forEach(function (ev) { document.addEventListener(ev, marcarActividad, { passive: true }); });
         setInterval(revisarInactividad, 15000);
@@ -5120,6 +5413,12 @@
             if (e.newValue) bloquearPantalla(true);
             else if (bloqueo.activa) reanudarTrasBloqueo();              // la desbloquearon o iniciaron sesión en otra pestaña
         });
+    }
+    function irALoginPorBloqueo() {
+        document.documentElement.style.visibility = "hidden";          // nada de lo que había se ve mientras se va
+        if (!bloqueo.esperando) fetch(API + "/publico/cuenta/salir", { method: "POST", credentials: "include", keepalive: true }).catch(function () {});
+        try { sessionStorage.setItem("fc-entrar-datos", JSON.stringify({ motivo: "bloqueo", volver: location.href, en: Date.now() })); } catch (e) { /* nada */ }
+        location.replace("/login?bloqueo=1");
     }
     // Recargar con la pantalla bloqueada no la abre: la capa sale antes que cualquier dato
     if (leerLS(LLAVE_BLOQ) && !document.documentElement.classList.contains("fc-incrustado")) {
@@ -5203,7 +5502,12 @@
         if (enCurso.some(function (x) { return t - x < VER_LARGA; })) return "en-curso";
         if (trabajoAqui()) return "en-curso";              // 23-nov-2026 (web-4): entre una parte y otra de un trabajo largo, también
         if (t - VER.tecla < VER_ESCRIBIENDO) return "escribiendo";
-        if (document.querySelector("dialog[open]")) return "ventana";
+        // 20-dic-2026: una ventana que solo enseña (la vista previa de un PDF, la lista de guardados: data-fc-solo-ver) no hace
+        // esperar. Una pestaña abierta días con un PDF a la vista nunca se enteraba de la versión nueva (y seguía con el bloqueo de
+        // antes, debajo del PDF). El aviso sale encima de esas ventanas, en la capa superior (pintarVersion).
+        if (Array.prototype.some.call(document.querySelectorAll("dialog[open]"), function (d) {
+            return d.id !== "fc-version-nueva" && !d.hasAttribute("data-fc-solo-ver");
+        })) return "ventana";
         if (t < VER.pospuesta) return "pospuesta";
         return "";
     }
@@ -5222,9 +5526,10 @@
     function pintarVersion() {
         var capa = VER.capa;
         if (!capa) {
-            capa = VER.capa = document.createElement("div");
-            capa.id = "fc-version-nueva"; capa.className = "fc-bloqueo-pantalla fc-version-nueva";
-            capa.setAttribute("role", "dialog"); capa.setAttribute("aria-modal", "true");
+            // 20-dic-2026: <dialog> en la capa superior, como la pantalla bloqueada (antes un div con z-index, que quedaba debajo de
+            // cualquier ventana abierta); la pantalla bloqueada queda encima de este aviso (capasArriba).
+            capa = VER.capa = document.createElement("dialog");
+            capa.id = "fc-version-nueva"; capa.className = "fc-bloqueo-pantalla fc-version-nueva"; capa.hidden = true;
             capa.setAttribute("aria-labelledby", "fc-vn-titulo"); capa.setAttribute("aria-describedby", "fc-vn-texto");
             capa.innerHTML = '<div class="fc-bloqueo-pantalla__caja">' +
                 '<span class="fc-marca__sello">' + simboloMarca() + "</span>" +
@@ -5234,19 +5539,22 @@
                 '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" id="fc-vn-actualizar">Actualizar</button>' +
                 '<button type="button" class="ui-btn ui-btn--terciario" id="fc-vn-despues" hidden>Primero los guardo</button></div>';
             document.body.appendChild(capa);
+            capaArribaViva(capa, function () { return !capa.hidden; });
             capa.querySelector("#fc-vn-actualizar").addEventListener("click", function () {
                 this.disabled = true; this.textContent = "Actualizando…";
                 irAVersion(VER.publicada);
             });
             capa.querySelector("#fc-vn-despues").addEventListener("click", function () {
                 VER.pospuesta = Date.now() + VER_POSPONER;
-                capa.hidden = true; document.documentElement.classList.remove("fc-version-abierta");
+                quitarDeArriba(capa); document.documentElement.classList.remove("fc-version-abierta");
                 setTimeout(intentarVersion, VER_POSPONER + 100);
             });
         }
         var sucio = hayCambios();
         capa.querySelector("#fc-vn-sin-guardar").hidden = capa.querySelector("#fc-vn-despues").hidden = !sucio;
-        capa.hidden = false;
+        enCapaArriba(capa);
+        // Si la pantalla bloqueada ya estaba (llegó el aviso por otra pestaña), se queda encima
+        capasArriba().forEach(function (c) { if (c !== capa && c.id === "fc-bloqueo-pantalla") enCapaArriba(c); });
         document.documentElement.classList.add("fc-version-abierta");
         setTimeout(function () { var b = document.getElementById("fc-vn-actualizar"); if (b) b.focus(); }, 50);
     }
@@ -5319,7 +5627,16 @@
         if (marcaSalio()) { irALoginPorSalida(marcaSalio()); return; }
         fetch(API + "/api/mi-perfil", { credentials: "include", cache: "no-store" }).then(function (r) {
             // 24-nov-2026 (revisión): la sesión venció sin «Cerrar sesión»: como manejarErrorPerfil, al entrar regresa a esta página
-            if (r.status === 401 || r.status === 403) {
+            if (r.status === 403) {          // 21-dic-2026: ¿la cerró el servidor por inactividad? Entonces se dice por qué
+                r.json().then(function (d) { return cierreDelServidor(d && d.detail); }, function () { return 0; }).then(function (h) {
+                    if (h) { sesionCerradaPorInactividad(h); return; }
+                    olvidarCuenta();
+                    document.documentElement.style.visibility = "hidden";
+                    if (!enMarco) location.replace(urlEntrar("sesion"));
+                });
+                return;
+            }
+            if (r.status === 401) {
                 olvidarCuenta();
                 document.documentElement.style.visibility = "hidden";
                 if (!enMarco) location.replace(urlEntrar("sesion"));
@@ -5334,6 +5651,8 @@
     var LLAVES_PERSONALES = ["fc-barra-ultima", "fc-aviso-acceso", "fc-letreros", "fc-empresas-recientes", "fc-foto", "fc-ya-entro", "fc-recientes"];
     var PREFIJOS_PERSONALES = ["iva:saldo:"];
     function olvidarCuenta() {
+        // 25-dic-2026: quien guarda algo de la persona al salir de la página (la captura de Facturar) ya no lo vuelve a escribir
+        window.dispatchEvent(new CustomEvent("fiscontable:olvidar"));
         try {
             LLAVES_PERSONALES.forEach(function (k) { localStorage.removeItem(k); });
             for (var i = localStorage.length - 1; i >= 0; i--) {
@@ -5347,11 +5666,13 @@
             if (vuelta) sessionStorage.setItem("fc-entrar", vuelta);
         } catch (e) { /* sin almacenamiento */ }
     }
-    function ponerMarcaSalio(motivo) {
-        try { localStorage.setItem(LLAVE_SALIO, JSON.stringify({ motivo: motivo, en: Date.now() })); } catch (e) { /* sin almacenamiento */ }
+    function ponerMarcaSalio(motivo, horas) {
+        var marca = { motivo: motivo, en: Date.now() };
+        if (horasCierre(horas)) marca.horas = horasCierre(horas);
+        try { localStorage.setItem(LLAVE_SALIO, JSON.stringify(marca)); } catch (e) { /* sin almacenamiento */ }
     }
 
-    function manejarErrorPerfil(tipo, motivo) {
+    function manejarErrorPerfil(tipo, motivo, horas) {
         // Sin perfil no hay selectores: el lugar que se apartó para ellos se suelta. El nombre de la vez pasada se vacía
         // (24-nov-2026, revisión: escondido con «hidden» ya no volvía a salir si «Reintentar» traía el perfil)
         var nom = document.getElementById("fc-nombre-corto");
@@ -5364,6 +5685,15 @@
             document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null }));
             return;
         }
+        if (tipo === "cerrada") {           // 21-dic-2026: el servidor la cerró por inactividad: directo a «Iniciar sesión», con el porqué
+            sesionCerradaPorInactividad(horas);
+            document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null }));
+            return;
+        }
+        // Revisión del 21-dic-2026: al abrir una página el perfil y las consultas del módulo salen juntos. Si el cierre por
+        // inactividad (con su porqué) le tocó a otra consulta, al perfil le llega enseguida el 403 de siempre: esta pestaña ya va
+        // a «Iniciar sesión» con el porqué y este segundo aviso no lo pisa (borraba el motivo y salía «Tu sesión terminó»).
+        if (yendoPorCierre) { document.dispatchEvent(new CustomEvent("fc:perfil", { detail: null })); return; }
         var entrar = urlEntrar("sesion");
         var reintentar = { texto: "Reintentar", accion: function () { promesaPerfil = null; iniciarPerfil(); } };
         if (tipo === "sesion") {
@@ -5415,7 +5745,7 @@
         var cajaAviso = document.getElementById("fc-aviso");
         if (!(cajaAviso && cajaAviso.dataset.guardado)) ocultarAviso();      // el guardado aparta su lugar (invisible) hasta confirmarlo
         var p = await perfil();
-        if (p && p._error) { manejarErrorPerfil(p._error, p.motivo); return; }
+        if (p && p._error) { manejarErrorPerfil(p._error, p.motivo, p.horas); return; }
         try { sessionStorage.removeItem("fc-entrar"); localStorage.setItem("fc-ya-entro", "1"); localStorage.removeItem(LLAVE_SALIO); } catch (e) { /* sin almacenamiento */ }
         pintarPerfil(p);
     }
@@ -6387,7 +6717,7 @@
         var a = e.target.closest && e.target.closest('a[href$="/cdn-cgi/access/logout"]');
         if (!a || !perfilActual || !perfilActual.sesion_propia) return;
         e.preventDefault();
-        if (a.id === "fc-bl-salir") { reingresarEnOtraPestana(); return; }           // ese NO pone la marca: las demás esperan
+        if (a.id === "fc-bl-salir" || a.id === "fc-bl-olvide") { reingresarEnOtraPestana(a.id === "fc-bl-olvide"); return; }   // NO ponen la marca: las demás esperan
         // 23-nov-2026 (I.1): la marca va primero (las demás pestañas se tapan y se van al momento) y la página se tapa
         // antes de salir, para que Atrás no la regrese con sus datos
         ponerMarcaSalio("salio");
@@ -6619,8 +6949,15 @@
         esDeBien: esDeBien,
         // 26-nov-2026: la caja de avisos propia de un módulo: si lo que dice salió bien (bien=true, o sin decir y el texto lo
         // parece), se esconde la caja y sale el aviso verde que se quita solo; si no, la caja sigue como estaba. → true si lo tomó
-        avisoBien: function (caja, html, bien) {
-            var d = document.createElement("div"); d.innerHTML = html || ""; var t = (d.textContent || "").trim();
+        // 14-dic-2026 (auditoría de seguridad): para leer el texto, lo que llegaba se metía como HTML en un elemento suelto
+        // (innerHTML) y un «<img onerror>» dentro del texto SÍ se ejecutaba, aunque el elemento nunca se pintara. Facturar, ISN,
+        // Impuestos estatales y Listas del SAT pasan texto sin escapar (el nombre de un producto o de una empresa, el mensaje
+        // de un error): ahora avisan que es texto (esTexto) y no se interpreta; el HTML de los demás se lee en un documento
+        // aparte que no carga imágenes ni ejecuta nada (DOMParser).
+        avisoBien: function (caja, html, bien, esTexto) {
+            var t = String(html == null ? "" : html);
+            if (!esTexto) { try { t = new DOMParser().parseFromString(t, "text/html").body.textContent || ""; } catch (e) { t = t.replace(/<[^>]*>/g, ""); } }
+            t = t.trim();
             if (!t || bien === false || !(bien === true || esDeBien(t))) return false;
             if (caja) caja.hidden = true;
             listo(t);
@@ -6681,7 +7018,7 @@
         abrirModalPerfil: abrirModalPerfil,
         // La empresa elegida en el selector general (o null). Los módulos también
         // pueden escuchar window "fiscontable:empresa" para enterarse de un cambio.
-        elegirEmpresa: function (rfc) { return elegirEmpresa(rfc); },
+        elegirEmpresa: function (rfc) { return elegirEmpresa(rfc, true); },
         // 25-nov-2026 (paquete avi): abre la campana en una empresa (y en un círculo), p. ej. desde Inicio o la ficha
         abrirAvisos: function (o) { abrirActividad(o || {}); },
         atenderAviso: atenderAvisoId,
@@ -6700,7 +7037,7 @@
         periodoActivo: function () {
             return perfil().then(function (p) { return p && !p._error ? (p.periodo_activo || null) : null; });
         },
-        elegirPeriodo: function (periodo) { return elegirPeriodoGeneral(periodo ? "m:" + periodo : null); },
+        elegirPeriodo: function (periodo) { return elegirPeriodoGeneral(periodo ? "m:" + periodo : null, true); },
         // Componente reutilizable para cualquier módulo (ver comentario arriba)
         selectorPeriodo: selectorPeriodo,
         textoPeriodo: textoPeriodo,

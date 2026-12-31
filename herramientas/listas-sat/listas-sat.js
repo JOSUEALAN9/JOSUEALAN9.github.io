@@ -42,7 +42,7 @@
     }
 
     function aviso(texto, error) {
-        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, error ? false : undefined)) return; 
+        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, error ? false : undefined, true)) return; 
         var a = $("aviso");
         a.textContent = texto || "";
         a.className = "ls-aviso" + (error ? " ls-aviso--error" : "");
@@ -196,7 +196,7 @@
             if (pedido.desde) q.set("desde", pedido.desde); if (pedido.hasta) q.set("hasta", pedido.hasta);
             var datos;
             try { datos = await apiJSON("/api/listas-sat/cfdi?" + q.toString()); }
-            catch (e) { $("resumen").textContent = e.message; return; }
+            catch (e) { if (E.rfc === rfc) $("resumen").textContent = e.message; return; }
             var r2 = E.P.rango();
             if (E.rfc !== rfc || (r2.desde || "") !== pedido.desde || (r2.hasta || "") !== pedido.hasta) return;   // cambió mientras cargaba
             datos.cfdi.forEach(function (f) {

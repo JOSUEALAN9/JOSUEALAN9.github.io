@@ -15,7 +15,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "202612132213";
+    var VERSION = "202612311400";
     // www.fiscontable.app → fiscontable.app: una sola dirección (la sesión y las preferencias guardadas son por dirección)
     if (location.hostname === "www.fiscontable.app") {
         location.replace("https://fiscontable.app" + location.pathname + location.search + location.hash);
@@ -167,12 +167,24 @@
         window.addEventListener("offline", pintar);
         window.fetch = function (recurso, opciones) {
             var url = typeof recurso === "string" ? recurso : (recurso instanceof URL ? recurso.href : "");
-            if (!url || url.indexOf(API) !== 0 || (opciones && opciones.keepalive)) return original.apply(this, arguments);
+            if (!url || url.indexOf(API) !== 0) return original.apply(this, arguments);
             var metodo = String((opciones && opciones.method) || "GET").toUpperCase();
             var consulta = metodo === "GET" || metodo === "HEAD";
             var repetible = consulta || !!(opciones && opciones.fcRepetible);
             var deTrabajo = !!(opciones && opciones.fcTrabajo);
             var yo = this, args = arguments, intento = 0, contado = false;
+            // 18-dic-2026 (bloqueo como NetSuite): hace cuánto no tocan la web (barra.js lo lleva; solo pasado un minuto, para no
+            // sumar una consulta previa de CORS a cada clic). El servidor bloquea la sesión con eso aunque la página no lo pida.
+            var quieto = window.Fiscontable && window.Fiscontable.segundosQuieto ? window.Fiscontable.segundosQuieto() : 0;
+            if (quieto > 0) {
+                var cabeceras = new Headers((opciones && opciones.headers) || undefined);
+                cabeceras.set("X-Fc-Quieto", String(quieto));
+                args = [recurso, Object.assign({}, opciones || {}, { headers: cabeceras })];
+            }
+            /* Lo de «keepalive» (avisos que deben llegar aunque la página se cierre) va directo, sin reintentos. Revisión del
+               18-dic-2026: lo que lleva sesión (/api/) también dice hace cuánto no tocan la web: «marcar como vistos» sale solo cuando
+               termina un proceso con el cajón abierto y, sin la cabecera, contaba como actividad de la persona. */
+            if (opciones && opciones.keepalive) return original.apply(this, url.indexOf(API + "/api/") === 0 ? args : arguments);
             if (deTrabajo) trabajo.vivas++;
             var promesa = new Promise(function (resolver, rechazar) {
                 function cerrar() { if (contado) { contado = false; esperando--; pintar(); } }
@@ -442,10 +454,16 @@
         return porFechas ? { anio: null, meses: null, desde: est.desde || null, hasta: est.hasta || null }
             : { anio: est.anio || null, meses: (est.meses || []).join(",") || null, desde: null, hasta: null };
     }
+    // 14-dic-2026 (auditoría de seguridad): lo que llega en la dirección solo cuenta si tiene la forma de un año, un mes o una
+    // fecha. Antes «anio» pasaba tal cual a los cuadros del periodo, que lo pintaban sin escapar: un enlace a esta misma web
+    // con «?anio=<img onerror=…>» ejecutaba código con la sesión de quien lo abría.
     function periodoDeUrl() {
-        var q = new URLSearchParams(location.search);
-        if (q.get("anio")) return { anio: q.get("anio"), meses: (q.get("meses") || "").split(",").filter(function (m) { return /^\d\d$/.test(m); }) };
-        if (q.get("desde") || q.get("hasta")) return { desde: q.get("desde") || "", hasta: q.get("hasta") || "" };
+        var q = new URLSearchParams(location.search), fecha = /^\d{4}-\d\d-\d\d$/;
+        var anio = q.get("anio") || "", desde = q.get("desde") || "", hasta = q.get("hasta") || "";
+        if (/^\d{4}$/.test(anio)) return { anio: anio, meses: (q.get("meses") || "").split(",").filter(function (m) { return /^(0[1-9]|1[0-2])$/.test(m); }) };
+        if (!fecha.test(desde)) desde = "";
+        if (!fecha.test(hasta)) hasta = "";
+        if (desde || hasta) return { desde: desde, hasta: hasta };
         return null;
     }
 

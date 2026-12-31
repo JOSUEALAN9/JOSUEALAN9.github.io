@@ -1269,6 +1269,20 @@ a.mod-accion { text-decoration: none; }
     .fc-empresa__flecha { display: none; }
     .fc-modulos { left: 12px !important; }
 }
+/* 25-dic-2026: en el teléfono, con despacho (un botón más), los de la derecha se encimaban con «?» y la flecha de regresar se quedaba
+   sin ancho: no se podían tocar. Sobran la casita (el logo ya lleva a Inicio) y la flecha que solo lleva a Herramientas o Inicio. */
+@media (max-width: 480px) {
+    .fc-barra:has(.fc-espacio:not([hidden])) .fc-casa, .fc-barra:has(.fc-espacio:not([hidden])) .fc-miga--solo-movil.fc-miga--padre { display: none; }
+    .fc-barra:has(.fc-espacio:not([hidden])) .fc-barra__interior { gap: 8px; }
+    .fc-barra:has(.fc-espacio:not([hidden])) .fc-migas { flex: none; }
+    .fc-barra .fc-ayuda { margin-left: 2px; }
+}
+/* y en una laptop chica, Configuración (que trae «Módulos» y la casita) se salía 51 px: el perfil quedaba fuera de la pantalla */
+@media (min-width: 900px) and (max-width: 1160px) {
+    .fc-barra:has(.fc-espacio:not([hidden])) .fc-casa { display: none; }
+    .fc-barra .fc-espacio__nombre { max-width: 110px; }
+}
+@media (min-width: 900px) and (max-width: 950px) { .fc-barra .fc-espacio__nombre { display: none; } }
 
 /* [hidden] siempre gana (antes una clase como "block" o "flex" de Tailwind lo dejaba visible) */
 [hidden] { display: none !important; }
@@ -1594,6 +1608,8 @@ main.fc-recien { animation: fc-recien .35s ease-out; }
 .ui-riel__item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 11px; border: 0; background: none;
                  border-radius: var(--r-control); font: inherit; font-size: var(--t-13); font-weight: 500; color: rgb(var(--g-700));
                  text-decoration: none; white-space: nowrap; cursor: pointer; text-align: left; }
+/* 25-dic-2026: los nombres caben completos («Retenciones en fact…», «Declaraciones presenta…») */
+.ui-riel__item:not(.ui-riel__item--vedado, .ui-riel__item--pronto) { padding-right: 2px; gap: 8px; }
 .ui-riel__item svg { width: 18px; height: 18px; flex: none; color: rgb(var(--g-500)); }
 .ui-riel__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-riel__item:hover { background: rgb(var(--g-100)); color: rgb(var(--g-900)); }
@@ -1603,7 +1619,7 @@ main.fc-recien { animation: fc-recien .35s ease-out; }
 .ui-riel__item--vedado, .ui-riel__item--pronto { color: rgb(var(--g-500)); }
 .ui-riel__item--pronto { cursor: default; }
 .ui-riel__item--pronto:hover { background: none; color: rgb(var(--g-500)); }
-.ui-riel__num { display: inline-block; min-width: 14px; margin-right: 6px; font: 600 11px var(--fuente-mono); color: rgb(var(--g-500)); }
+.ui-riel__num { display: inline-block; min-width: 10px; margin-right: 4px; font: 600 11px var(--fuente-mono); color: rgb(var(--g-500)); }
 .ui-riel__item--actual .ui-riel__num { color: rgb(var(--ac-600)); }
 .ui-riel__pronto { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 600; color: rgb(var(--g-500)); background: rgb(var(--g-100)); border-radius: 99px; padding: 1px 7px; }
 .ui-riel__candado { margin-left: auto; display: grid; color: rgb(var(--g-400)); }
@@ -1931,6 +1947,12 @@ main.fc-recien { animation: fc-recien .35s ease-out; }
 .fc-bloqueo-pantalla__olvide { font-size: var(--t-13); color: rgb(var(--g-600)); text-decoration: underline; text-underline-offset: 3px; }
 .fc-bloqueo-pantalla__olvide:hover { color: rgb(var(--g-900)); }
 html.fc-bloqueada body { overflow: hidden; }
+/* 18-dic-2026: el bloqueo y su aviso previo son <dialog> en la capa superior del navegador (encima de cualquier otra ventana,
+   también de la vista previa de un PDF). Ocupan toda la pantalla con su propio fondo; el ::backdrop no agrega nada. */
+dialog.fc-bloqueo-pantalla, dialog.fc-previo { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+                                              color: inherit; box-sizing: border-box; overflow: auto; }
+dialog.fc-bloqueo-pantalla:not([open]), dialog.fc-previo:not([open]) { display: none; }
+dialog.fc-bloqueo-pantalla::backdrop, dialog.fc-previo::backdrop { background: transparent; }
 /* --- Aviso «Hay una versión nueva» (21-nov-2026): la misma pantalla del bloqueo, con «Actualizar» (barra.js) --- */
 .fc-version-nueva .fc-bloqueo-pantalla__caja h2 { font-size: var(--t-20); line-height: 1.3; }
 .fc-version-nueva .fc-bloqueo-pantalla__caja .ui-btn--primario { min-width: 200px; }
@@ -2103,6 +2125,8 @@ html.fc-amplia .fc-reportar { display: none; }
 /* --- Tabla estándar (G-04): FCTabla.estandar --- */
 .fct { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .fct .fct-caja { flex: 1 1 auto; min-height: 320px; height: auto; }
+/* 25-dic-2026: la lista larga va en su caja, con los encabezados a la vista (Mis descargas de 7 días hacía la página de 1,700 px) */
+.fct .fct-caja { max-height: max(420px, calc(100dvh - 190px)); }
 .fct-rapidos { margin-bottom: var(--e-2); }
 .fct-esqueleto { display: grid; gap: var(--e-3); padding: var(--e-5); border: 1px solid var(--linea); border-radius: var(--r-tarjeta); background: rgb(var(--g-0)); }
 .fct-esqueleto p { margin: 0 0 var(--e-1); font-size: var(--t-13); }
@@ -2401,6 +2425,12 @@ html.fc-incrustado .fc-ayuda-modal__extra { display: none; }
                max-width: calc(100vw - 24px); }
 .fc-ambiente b { font-size: 12.5px; }
 .fc-ambiente a { color: rgb(var(--g-0)); text-decoration: underline; }
+/* 25-dic-2026: en el teléfono, un renglón (tapaba 105 px) y nunca encima de los botones de una ventana o un panel abierto */
+@media (max-width: 700px) {
+    .fc-ambiente { left: 68px; max-width: calc(100vw - 80px); }          /* deja libre «Informar un error» */
+    .fc-ambiente:not(.fc-ambiente--ojo) span { display: none; }
+    body:has(.xml-modal:not([hidden]), .xml-panel:not([hidden]), .fc-panel:not([hidden]), .fc-cfdi--panel:not([hidden])) .fc-ambiente { display: none; }
+}
 html.fc-ambiente-pruebas .fc-barra, html.fc-ambiente-pruebas #app-header > header { box-shadow: inset 0 -3px 0 rgb(124 58 237); }
 /* Constancia / Opinión: varios a la vez desde tus clientes (modulo-sat.js) */
 .msat-cli { margin-bottom: 12px; }
@@ -2458,7 +2488,7 @@ tr[tabindex="0"]:focus-visible, [tabindex="0"]:focus-visible { outline: 2px soli
 @media (max-width: 899px) { .fc-espacio { padding: 0 9px; border-color: transparent; } .fc-espacio .fc-empresa__flecha { display: none; }
     .fc-espacio--despacho { border-color: rgba(217, 180, 138, .38); } }
 @media (max-width: 420px) { .fc-acciones .fc-accion { padding: 0 8px; } }
-@media (max-width: 380px) { .fc-casa { display: none; } }          /* el logo ya lleva a Inicio */
+@media (max-width: 380px) { .fc-casa { display: none; } .fc-acciones .fc-accion { padding: 0 6px; } }          /* el logo ya lleva a Inicio */
 /* Botones dentro de un letrero (invitación a un despacho) */
 .fc-letrero__boton { flex: none; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; padding: 4px 12px;
     font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -2554,6 +2584,8 @@ tr[tabindex="0"]:focus-visible, [tabindex="0"]:focus-visible { outline: 2px soli
     font-size: var(--t-14); line-height: 1.4; font-weight: 600; box-shadow: var(--sombra-2); }
 .fc-respaldo-aviso { top: 72px; background: rgb(var(--av-50)); color: rgb(var(--av-600)); border: 1px solid rgb(var(--av-200)); }
 .fc-volvio { bottom: 18px; background: rgb(var(--g-900)); color: rgb(var(--g-0)); }
+/* «Mientras estaba bloqueada, parte de esta página no se actualizó · Recargar» (barra.js, 18-dic-2026): arriba de los letreros de abajo */
+#fc-tras-bloqueo { bottom: calc(18px + var(--letreros-hueco, 0px)); }
 .fc-respaldo-aviso button, .fc-volvio button { flex: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 2px 6px; }
 .fc-respaldo-aviso button { font-size: 18px; line-height: 1; }
 .fc-volvio button:not([aria-label]) { background: rgb(var(--g-0)); color: rgb(var(--g-900)); border-radius: 8px; padding: 5px 10px; }
@@ -2582,7 +2614,17 @@ html.fc-incrustado .fc-reportar { display: none; }
 .fc-identidad__tabla th { position: sticky; top: 0; background: rgb(var(--g-50)); font-size: 12px; color: rgb(var(--g-600)); font-weight: 600; }
 .fc-identidad__tabla tfoot td { font-weight: 700; background: rgb(var(--g-50)); border-bottom: 0; }
 .fc-identidad__tabla .fc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fc-identidad__novan { margin: 0; font-size: var(--t-13); color: rgb(var(--av-700, var(--g-700))); }
+/* 22-dic-2026 (ISN y estatales): el aviso de un corte, una vez arriba; lo que quedó sin saberse si se presentó, en su renglón con su casilla */
+.fc-identidad__corte { margin: 0; padding: 10px 14px; border: 1px solid rgb(var(--av-600) / .35); border-radius: 10px; background: rgb(var(--av-50)); font-size: var(--t-13); color: rgb(var(--g-800)); }
+.fc-identidad__tabla .fc-identidad__en-duda td { border-bottom: 0; background: rgb(var(--av-50)); }
+.fc-identidad__tabla .fc-identidad__duda td { padding-top: 0; background: rgb(var(--av-50)); color: rgb(var(--g-800)); }
+.fc-identidad__duda label { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 32px; }
+.fc-identidad__dudas-nota { margin: 0; font-size: var(--t-12, 12px); color: rgb(var(--g-600)); }
+/* (revisión) en estas dos ventanas el error es parte del uso (falta la casilla, el RFC, el año): su lugar está apartado desde el principio,
+   para dos renglones, y la ventana no cambia de tamaño al salir (regla del 8-dic-2026) */
+.fc-identidad:has(.fc-identidad__duda, .fc-identidad__corte, .srv-pres) [data-i="error"] { min-height: 2.9em; }
+.fc-identidad:has(.fc-identidad__duda, .fc-identidad__corte, .srv-pres) [data-i="error"][hidden] { display: block !important; visibility: hidden; }
+.fc-identidad__novan { margin: 0; max-height: 84px; overflow: auto; font-size: var(--t-13); color: rgb(var(--av-700, var(--g-700))); }
 .fc-identidad__pie { margin: 0; font-size: var(--t-13); color: rgb(var(--g-600)); }
 
 /* Aviso de carga sobre una tabla (17-nov; Fiscontable.avisoCarga en nucleo.js): barra que corre + etiqueta flotante */
@@ -2705,10 +2747,28 @@ html.fc-incrustado .fc-reportar { display: none; }
 dialog .fc-bus__cuenta, [role="dialog"] .fc-bus__cuenta { min-height: 28px; }
 .fc-bus--menu { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 6px 8px; background: rgb(var(--g-0)); }
 .fc-bus--menu .fc-bus__entrada { max-width: none; height: 34px; }
+/* 15-dic-2026 (el dueño: «ponle el buscador a los dos menús»): en los menús de empresa (Retenciones, Administración de XML) el
+   aviso va debajo del buscador y «Quitar búsqueda» es un botón chico, no un renglón del menú (.xml-menu__lista button) */
+.fc-bus--menu .fc-bus__cuenta { padding: 0 4px; }
+/* (revisión del 15-dic-2026) el menú tiene 6 px de relleno y lo pegajoso se queda en la orilla de adentro: por esa franja de 6 px
+   se asomaban, encima del buscador, los renglones que iban subiendo. La barra tapa también el relleno de arriba. */
+.xml-menu__lista > .fc-bus--menu { top: -6px; margin-top: -6px; padding-top: 12px; }
+.xml-menu__lista .fc-bus--menu .fc-bus__quitar { display: inline-flex; width: auto; height: 28px; padding: 0 var(--e-2); border-radius: var(--r-control);
+    font-size: var(--t-12); font-weight: 600; color: rgb(var(--ac-700)); }
+.xml-menu__lista .fc-bus--menu .fc-bus__quitar:hover { background: rgb(var(--ac-50)); }
 .fc-bus-fuera { display: none !important; }
 @media (max-width: 640px) {
     .fc-bus .fc-bus__entrada { max-width: none; flex-basis: 100%; }
     /* un buscador que ya había (adoptado), con el contador junto: en el celular, a todo lo ancho y el contador abajo */
     input:has(+ .fc-bus__cuenta) { flex: 1 1 100% !important; width: 100%; max-width: none; min-width: 0; }
     .msat-cli__barra:has(.fc-bus__cuenta) { flex-wrap: wrap; }
+}
+
+/* 25-dic-2026: con el dedo, los botones chicos se tocan en ~40 px aunque se vean igual (no cambia el acomodo) */
+@media (pointer: coarse) {
+    .fc-marca, .fc-ayuda, .fc-info, .ui-icono-btn, .cli-estrella, .conc-info { position: relative; }
+    .fc-marca::before, .fc-ayuda::before, .fc-info::before, .ui-icono-btn::before, .cli-estrella::before, .conc-info::before, .fc-tour__cerrar::before {
+        content: ""; position: absolute; top: 50%; left: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); }
+    .ui-btn, .mod-accion { position: relative; }
+    .ui-btn--28::before, .ui-btn--32::before, .mod-accion::before { content: ""; position: absolute; inset: -5px 0; }
 }

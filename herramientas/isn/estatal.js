@@ -24,7 +24,7 @@
         return api(ruta, { method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }).then(function (r) { return r.json(); });
     }
     function m(v) { return v == null ? "" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
-    function aviso(texto, error) { if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, error ? false : undefined)) return; var a = $("aviso"); a.textContent = texto || ""; a.className = "isn-aviso" + (error ? " isn-aviso--error" : ""); a.hidden = !texto; }
+    function aviso(texto, error) { if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, error ? false : undefined, true)) return; var a = $("aviso"); a.textContent = texto || ""; a.className = "isn-aviso" + (error ? " isn-aviso--error" : ""); a.hidden = !texto; }
     async function bajar(resp, porDefecto) {
         var mt = /filename="?([^";]+)"?/.exec(resp.headers.get("Content-Disposition") || "");
         Fiscontable.guardarArchivo(await resp.blob(), mt ? mt[1] : porDefecto);
@@ -75,7 +75,13 @@
         ponerVista(E.vista, true);
         retomarTrabajo();
         if (q.get("abrir")) setTimeout(function () { abrirDesdeUrl(q.get("abrir")); }, 700);
-        window.addEventListener("fiscontable:empresa", function (e) { E.empresa = e.detail; if (e.detail) abrir(e.detail.rfc); });
+        window.addEventListener("fiscontable:empresa", function (e) {
+            E.empresa = e.detail;
+            if (!e.detail) return;
+            // las ventanas de la anterior se cierran: «Guardar» ponía los datos de A en B
+            if (e.detail.rfc !== E.rfc) ["modal-datos", "modal-presentar", "modal-descargar", "modal-plantilla"].forEach(function (id) { $(id).hidden = true; });
+            abrir(e.detail.rfc);
+        });
     }
 
     async function cargarEmpresas() {
@@ -103,9 +109,25 @@
 
     /* ------------------------------------------------------------ tabla por empresa */
     async function cargar() {
-        if (!E.rfc) { E.datos = { periodos: [], anios: [], empresa: null }; pintar(); return; }
-        try { E.datos = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json(); }
-        catch (e) { aviso(e.message, true); return; }
+        var turno = E.turno = (E.turno || 0) + 1, datos;
+        if (!E.rfc) { E.datosDe = null; E.datos = { periodos: [], anios: [], empresa: null }; pintar(); return; }
+        // 25-dic-2026: dos cambios de empresa seguidos: gana la última (salían los periodos de una empresa con el nombre de otra, con «Presentar» a la mano)
+        var clave = E.rfc + "|" + E.anio;
+        if (E.datosDe !== clave) {                         // mientras llega, nada de la anterior (ni del otro año)
+            E.datos = { periodos: [], anios: [], empresa: null }; E.datosDe = clave;
+            candadoObligacion();
+            $("resumen").innerHTML = ""; $("datos-empresa").hidden = true; $("sin-filas").hidden = true;
+            $("tbody").innerHTML = '<tr><td colspan="' + columnas().length + '">Cargando…</td></tr>';
+        }
+        try { datos = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + E.anio)).json(); }
+        catch (e) {
+            if (turno !== E.turno) return;
+            aviso(e.message, true);
+            if (E.datosVistos !== clave) $("tbody").innerHTML = '<tr><td colspan="4">No se pudo cargar. Vuelve a elegir la empresa o el año.</td></tr>';
+            return;
+        }
+        if (turno !== E.turno) return;
+        E.datos = datos; E.datosVistos = clave;
         pintar();
     }
 
@@ -124,6 +146,7 @@
     function estatus(f) {
         if (f.presentada) return '<span class="xml-sello xml-sello--verde">Presentada</span>';
         if (f.faltan && f.faltan.length) return '<span class="xml-sello xml-sello--ambar" title="' + esc(f.faltan.join(" ")) + '">Falta información</span>';
+        if (f.por_confirmar) return '<span class="xml-sello xml-sello--ambar" title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla">Por confirmar</span>';
         return '<span class="xml-sello isn-sello-listo">Por presentar · lista</span>';
     }
 
@@ -364,9 +387,13 @@
         cargarListos();
     }
     async function cargarListos() {
+        // 25-dic-2026 (revisión): dos cambios de mes seguidos: gana el último (con diciembre elegido salía marcada, y se presentaba, la de octubre)
+        var turno = E.turnoListos = (E.turnoListos || 0) + 1;
         $("p-filas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
+        contarElegidos();
         try {
             var d = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + $("p-anio").value)).json();
+            if (turno !== E.turnoListos) return;
             var filas = d.periodos.filter(function (f) { return f.mes === +$("p-mes").value && !f.presentada; });
             $("p-filas").innerHTML = filas.length ? filas.map(function (f) {
                 var listo = !f.faltan.length;
@@ -375,7 +402,7 @@
                     '<td class="xml-num">' + m(f.importe) + '</td><td class="xml-num">' + m(f.impuesto_b) + '</td><td class="xml-num">' + m(f.a_cargo) + "</td>" +
                     "<td>" + (listo ? '<span class="xml-sello isn-sello-listo">Lista</span>' : '<span class="isn-motivo">' + esc(f.faltan.join(" ")) + "</span>") + "</td></tr>";
             }).join("") : '<tr><td colspan="6">No hay declaración por presentar de ese mes. Captúrala o cárgala con el Excel.</td></tr>';
-        } catch (e) { $("p-filas").innerHTML = ""; $("p-error").textContent = e.message; $("p-error").hidden = false; }
+        } catch (e) { if (turno !== E.turnoListos) return; $("p-filas").innerHTML = ""; $("p-error").textContent = e.message; $("p-error").hidden = false; }
         contarElegidos();
     }
     function elegidos() { return Array.from(document.querySelectorAll("#p-filas input[data-id]:checked")).map(function (c) { return +c.dataset.id; }); }
@@ -393,11 +420,11 @@
             return true;
         } catch (e) { aviso(e.message, true); return false; }
     }
-    async function presentar(ids, texto, despues) {
+    async function presentar(ids, mes, despues) {
         try {
-            // Una sola ventana con lo que va y el PIN (14-nov); texto: el título que ya armaba cada pantalla
+            // Una sola ventana con lo que va y el PIN (14-nov), con las mismas palabras que la del ISN (25-dic-2026)
             var r = await Fiscontable.presentarConPin({ revisar: "/api/estatales/presentar/revisar", presentar: "/api/estatales/presentar", ids: ids,
-                titulo: "Presentar " + E.imp.nombre.toLowerCase(), aviso: String(texto || "").split("\n")[0],
+                titulo: "Presentar " + E.imp.nombre.toLowerCase() + " de " + mes, aviso: "Se presentan ante la SEFIPLAN (Tributanet) con los datos capturados:",
                 detalle: function (x) { return (x.mes_nombre ? x.mes_nombre + " " : "") + (x.anio || "") + (x.importe != null ? " · base $" + m(x.importe) : ""); } });
             if (!r) return false;
             panelAvance.cerrar();
@@ -428,9 +455,14 @@
         }
     }
     async function cargarMasivo() {
+        var turno = E.turnoMasivo = (E.turnoMasivo || 0) + 1, lista = [];          // gana el último mes elegido (se presentan, y se borran, los de la lista)
+        E.masivo = [];
         $("mv-filas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
-        try { E.masivo = await (await api("/api/estatales/" + IMP + "/masivo?anio=" + $("mv-anio").value + "&mes=" + $("mv-mes").value)).json(); }
-        catch (e) { E.masivo = []; aviso(e.message, true); }
+        contarMasivo();
+        try { lista = await (await api("/api/estatales/" + IMP + "/masivo?anio=" + $("mv-anio").value + "&mes=" + $("mv-mes").value)).json(); }
+        catch (e) { if (turno === E.turnoMasivo) aviso(e.message, true); }
+        if (turno !== E.turnoMasivo) return;
+        E.masivo = lista;
         pintarMasivo();
     }
     function llave(x) { return x.rfc + "|" + (x.periodo ? x.periodo.establecimiento || "" : ""); }
@@ -438,6 +470,7 @@
         var p = x.periodo;
         if (p && p.presentada) return '<span class="isn-estado-ok">Presentada' + (p.folio ? " · folio " + esc(p.folio) : "") + "</span>";
         if (p && p.faltan.length) return '<span class="isn-estado-falta">' + esc(p.faltan.join(" ")) + "</span>";
+        if (p && p.por_confirmar) return '<span class="xml-sello xml-sello--ambar" title="No se sabe si quedó presentada: revísala en Tributanet antes de repetirla">Por confirmar</span>';
         if (p) return '<span class="xml-sello isn-sello-listo">Lista</span>' + (p.en_ceros ? ' <span class="isn-nota">en ceros</span>' : "") + (p.presentar === 0 ? ' <span class="isn-nota">Excel: No</span>' : "");
         return '<span class="isn-estado-gris">Sin capturar' + (x.datos ? "" : " · faltan datos de la empresa") + "</span>";
     }
@@ -551,11 +584,12 @@
         pintarMesesDescarga();
     }
     async function pintarMesesDescarga() {
-        var anio = +$("d-anio").value, hoy = new Date(), tengo = {};
+        var anio = +$("d-anio").value, hoy = new Date(), tengo = {}, turno = E.turnoMeses = (E.turnoMeses || 0) + 1;
         try {
             var d = await (await api("/api/estatales/" + IMP + "/periodos?rfc=" + encodeURIComponent(E.rfc) + "&anio=" + anio)).json();
             d.periodos.forEach(function (p) { if (p.tiene_acuse && p.tipo === "Normal" && (!esInf() || (p.establecimiento || "") === $("d-est").value)) tengo[p.mes] = true; });
         } catch (e) { /* nada */ }
+        if (turno !== E.turnoMeses) return;
         var ultimo = anio < hoy.getFullYear() ? 12 : hoy.getMonth();
         $("d-meses").innerHTML = MESES.map(function (n, i) {
             var mes = i + 1, ya = !!tengo[mes], posible = mes <= ultimo;
@@ -718,7 +752,7 @@
         $("p-enviar").addEventListener("click", async function () {
             var ids = elegidos(); if (!ids.length) return;
             var mes = MESES[+$("p-mes").value - 1] + " " + $("p-anio").value;
-            if (await presentar(ids, "Se van a PRESENTAR " + ids.length + " declaración(es) de " + E.imp.nombre.toLowerCase() + " de " + mes + " ante la SEFIPLAN.")) $("modal-presentar").hidden = true;
+            if (await presentar(ids, mes)) $("modal-presentar").hidden = true;
         });
         document.querySelectorAll(".isn-pestanas button").forEach(function (b) { b.addEventListener("click", function () { ponerVista(b.dataset.vista); }); });
         $("mv-anio").addEventListener("change", function () { E.mvMarcas = {}; cargarMasivo(); });
@@ -757,8 +791,7 @@
         $("mv-presentar").addEventListener("click", function () {
             var mk = marcadas(), van = mk.filter(function (x) { return x.periodo && !x.periodo.presentada && !x.periodo.faltan.length; });
             if (!van.length) return;
-            presentar(van.map(function (x) { return x.periodo.id; }), "Se van a PRESENTAR " + van.length + " declaración(es) de " + E.imp.nombre.toLowerCase() + " de " + mesMasivo() + " ante la SEFIPLAN:\n\n" +
-                van.map(function (x) { return "• " + (x.nombre || x.rfc) + (esInf() ? "" : " — a cargo $" + m(x.periodo.a_cargo)); }).join("\n"));
+            presentar(van.map(function (x) { return x.periodo.id; }), mesMasivo());
         });
         $("btn-plantilla").addEventListener("click", function () {
             if (!E.rfc) { aviso("Elige una empresa.", true); return; }

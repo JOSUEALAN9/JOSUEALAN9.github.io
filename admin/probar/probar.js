@@ -123,7 +123,7 @@
     }
     function pintarSemanal() {
         var s = E.datos.ajustes.semanal, dias = E.datos.dias;
-        $("pt-sem-dia").innerHTML = dias.map(function (n, i) { return '<option value="' + i + '"' + (i === s.dia ? " selected" : "") + ">" + n.charAt(0).toUpperCase() + n.slice(1) + "</option>"; }).join("");
+        $("pt-sem-dia").innerHTML = dias.map(function (n, i) { return '<option value="' + i + '"' + (i === s.dia ? " selected" : "") + ">" + esc(n.charAt(0).toUpperCase() + n.slice(1)) + "</option>"; }).join("");
         var h = ""; for (var i = 0; i < 24; i++) h += '<option value="' + i + '"' + (i === s.hora ? " selected" : "") + ">" + i + ":00</option>";
         $("pt-sem-hora").innerHTML = h;
         $("pt-sem-activo").checked = !!s.activo;

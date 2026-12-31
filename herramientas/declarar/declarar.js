@@ -436,7 +436,6 @@
             E.acceso = FcAcceso.crear({ clave: "acceso_declaraciones", alCambiar: pintarTraer });
             $("dt-acceso").replaceWith(E.acceso.el);
         }
-        var activa = await Fiscontable.empresaActiva().catch(function () { return null; });
         var datos = await FcDiot.cargar();
         if (datos && datos.permitido) {
             E.empresas = datos.empresas.map(function (e) { return { rfc: e.rfc, alias: e.nombre, efirma: e.efirma, nota: e.efirma ? "" : "sin e.firma" }; });
@@ -444,6 +443,8 @@
             var cl = window.FcEmpresa ? await FcEmpresa.clientes() : [];
             E.empresas = (cl || []).map(function (c) { return { rfc: c.rfc, alias: c.alias || c.rfc }; });
         }
+        // 25-dic-2026: se lee al final: si la cambiaron arriba mientras abría, la página se quedaba con la de antes
+        var activa = await Fiscontable.empresaActiva().catch(function () { return null; });
         if (window.FcEmpresa) E.sel = FcEmpresa.enlace({ lugar: $("dt-cambiar"), lista: async function () { return E.empresas; }, alElegir: ponerEmpresa });
         E.anio = mesMaximo().ejercicio;
         opcionesAnio();

@@ -267,21 +267,30 @@
             try { E.clientesLista = await apiJSON("/api/clientes"); } catch (e) { E.clientesLista = []; }
         }
         var activa = E.empresa ? E.empresa.rfc : null;
-        var h = ['<div class="xml-otra__grupo">Tus empresas</div>'];
+        var h = ['<div class="xml-otra__grupo" data-grupo="tus">Tus empresas</div>'];
         if (!E.clientesLista.length) h.push('<p class="xml-otra__nota">Todavía no tienes empresas registradas.</p>');
         E.clientesLista.forEach(function (c) {
-            h.push('<button type="button" data-empresa="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" + esc(c.alias) +
+            h.push('<button type="button" data-empresa="' + esc(c.rfc) + '" data-buscar="' + esc([c.alias, c.razon_social, c.rfc].filter(Boolean).join(" ")) + '"' +
+                (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" + esc(c.alias) +
                 ' <span>' + esc(c.rfc) + (c.rfc === activa ? " · empresa activa" : "") + "</span></button>");
         });
-        if (E.otras.length) h.push('<div class="xml-separador"></div><div class="xml-otra__grupo">Sin registrar · solo consulta, se borran a los ' + Fiscontable.textoPlazo("xml_sin_registrar") + '</div>');
+        if (E.otras.length) h.push('<div class="xml-separador" data-grupo="otras"></div><div class="xml-otra__grupo" data-grupo="otras">Sin registrar · solo consulta, se borran a los ' + Fiscontable.textoPlazo("xml_sin_registrar") + '</div>');
         E.otras.forEach(function (c) {
             var dia = c.expira ? c.expira.slice(8, 10) + "/" + c.expira.slice(5, 7) : "";
-            h.push('<div class="xml-otra__fila"><button type="button" data-otra="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" +
+            h.push('<div class="xml-otra__fila" data-buscar="' + esc([c.nombre, c.rfc].filter(Boolean).join(" ")) + '"><button type="button" data-otra="' + esc(c.rfc) + '"' + (c.rfc === E.rfc ? ' class="xml-activa"' : "") + ">" +
                 esc(c.nombre || "Sin nombre") + " <span>" + esc(c.rfc) + (dia ? " · se borra el " + dia : "") + "</span></button>" +
                 '<button type="button" class="xml-otra__borrar" data-borrar="' + esc(c.rfc) + '">Borrar</button></div>');
         });
         h.push('<div class="xml-separador"></div><button type="button" data-ir="/clientes/">+ Registrar empresa <span>Para trabajar con otro RFC, primero dalo de alta</span></button>');
         menu.innerHTML = h.join("");
+        // 15-dic-2026, el dueño: «ponle el buscador a los dos menús, como en administración»: el buscador común por nombre o RFC
+        // (regla del 4-dic) sobre tus empresas y las sin registrar, con el alto fijo mientras se busca, el foco al abrir y
+        // Enter/flechas (modo menú de buscar-empresas.js)
+        // buscando, el título de un grupo sin ninguna que coincida no se queda solo
+        if (window.FcBuscarEmpresas) FcBuscarEmpresas.poner(menu, { dentro: true, filas: "button[data-empresa], .xml-otra__fila", alFiltrar: function (b) {
+            var hay = { tus: !!menu.querySelector("button[data-empresa]:not(.fc-bus-fuera)"), otras: !!menu.querySelector(".xml-otra__fila:not(.fc-bus-fuera)") };
+            menu.querySelectorAll("[data-grupo]").forEach(function (x) { x.hidden = b.filtrando() && !hay[x.dataset.grupo]; });
+        } });
     }
 
     async function accionMenuOtra(b) {
@@ -448,7 +457,18 @@
             E.conteos = respuesta.conteos || null;                // cuántos XML tiene cada pestaña (las que aún no se abren)
             E.banxico = respuesta.banxico || {};                  // para ofrecer el tipo de cambio del DOF al sacar el Excel
             E.convertido = respuesta.convertido || {};            // {modo, con, convertidas, sin_tc} si la tabla viene en pesos
-        } catch (e) { if (yo === E.nCarga) { quitarCarga(); $("conteo-filas").textContent = "No se pudo cargar."; avisar(e.message); } return; }
+        } catch (e) {
+            if (yo !== E.nCarga) return;
+            quitarCarga(); $("conteo-filas").textContent = "No se pudo cargar."; avisar(e.message);
+            if (E.datos && String(E.claveCargada || "").split("|")[0] !== E.rfc) {
+                // 25-dic-2026: lo que se veía es de la empresa anterior: no se queda debajo del nombre de esta
+                E.datos = null; E.cargado = null; E.claveCargada = ""; E.f2Pidiendo = ""; E.filas = []; $("contenido").hidden = true;
+                $("sin-empresa").hidden = false;
+                $("sin-empresa").innerHTML = '<p class="ctx-vacio__titulo">No se pudo cargar ' + esc(nombreDe(E.rfc)) + '</p><div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario">Reintentar</button></div>';
+                $("sin-empresa").querySelector("button").onclick = function () { cargarRegistros(); };
+            }
+            return;
+        }
         E.cargado = pedido.hay ? { rfc: E.rfc, desde: r.desde, hasta: r.hasta, fechas: pedido.fechas, pagosPor: pedido.pagosPor } : null;
         Fiscontable.url(Fiscontable.periodoAUrl(E.P.estado(), porFechas()));
         cargarCuentasPago();
@@ -2167,7 +2187,7 @@
     }
 
     function aplicarCambiosSAT(cambios) {
-        if (!cambios || !cambios.length) return;
+        if (!cambios || !cambios.length || !E.datos) return;
         var m = {};
         cambios.forEach(function (c) { m[c.uuid] = c; });
         MODULOS.forEach(function (mod) {
@@ -2755,7 +2775,16 @@
         });
         $("btn-detener").addEventListener("click", function () { apiJSON("/api/xml/validacion/detener", { method: "POST" }).catch(function () {}); });
         $("modal-validar").addEventListener("click", function (e) { if (e.target.id === "modal-validar") $("modal-validar").hidden = true; });
-        document.addEventListener("keydown", function (e) { if (e.key === "Escape") { $("modal-validar").hidden = true; $("panel-columnas").hidden = true; } });
+        document.addEventListener("keydown", function (e) {
+            if (e.key !== "Escape") return;
+            $("modal-validar").hidden = true; $("panel-columnas").hidden = true;
+            // (15-dic-2026) Esc cierra el menú de empresas (con su buscador) y el foco regresa a «Empresa ▾»
+            if (!$("menu-otra").hidden) {
+                var enMenu = $("menu-otra").contains(document.activeElement);
+                $("menu-otra").hidden = true;
+                if (enMenu) $("btn-otra").focus();
+            }
+        });
         $("avanzados").addEventListener("input", function (e) {
             var k = e.target.dataset.av; if (!k) return;
             E.av[k] = e.target.value; pintarRapidos(); aplicar();

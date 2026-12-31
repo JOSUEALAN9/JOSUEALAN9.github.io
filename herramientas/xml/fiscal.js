@@ -11,7 +11,10 @@
     var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
     var q = new URLSearchParams(location.search);
     var E = { cat: null, empresa: null, rfc: null, anio: null, mes: null, lado: q.get("lado") === "recibidos" ? "recibidos" : "emitidos",
-              datos: null, filtro: q.get("filtro") === "revisar" ? "revisar" : "todos", sel: new Set(), buscar: "" };
+              datos: null, filtro: q.get("filtro") === "revisar" ? "revisar" : "todos", sel: new Set(), buscar: "",
+              // (pase 52) dónde se busca («mes», «anio», «abiertos»), el «¿Por qué?» elegido (o «__texto» + lo escrito) y, fuera de
+              // «Este mes», lo que contestó el servidor (/buscar: las filas de varios meses, cuántas se pueden marcar, los motivos)
+              alcance: "mes", porque: "", porqueTexto: "", multi: null };
 
     async function api(ruta, opciones) {
         var r = await fetch(API + ruta, Object.assign({ credentials: "include" }, opciones || {}));
@@ -96,7 +99,102 @@
         catch (e) { if (turno === E.turno) aviso(esc(e.message), true); }
         if (turno !== E.turno) return;
         E.datos = datos;
+        if (E.alcance !== "mes") { E.multi = null; pintar(); await buscarVarios(quieto); return; }
         pintar();
+    }
+
+    /* ------------------------------------------------------------ buscar en varios meses (pase 52) */
+    /* «Todo el año» y «Todos los meses abiertos» los busca el servidor (/api/fiscal/{rfc}/buscar: cada mes con las mismas reglas
+       que «Este mes»; se guarda en memoria, así escribir en el buscador no vuelve a calcular el año). Con «Este mes» se filtra
+       aquí, con la misma regla: indice(), palabras() y dice() = _indice, _palabras y _dice del servidor (modulos/fiscal/motor.py).
+       10-dic-2026 (el dueño): los TEXTOS (conceptos y «¿Por qué?») por el PRINCIPIO de las palabras, sin mayúsculas ni acentos:
+       «agua» toma «aguacate» y no «paraguas»; «ron» no toma «electrónica»; «agua natural» donde empiezan esas palabras. La regla
+       «siempre que el concepto diga…» mira igual los conceptos. (revisión) Los DATOS que identifican (folio, nombre, RFC, UUID,
+       clave SAT) se buscan en cualquier parte, como siempre: «23» encuentra el folio «123». comparable() es sin espacios. */
+    function comparable(t) {
+        return String(t == null ? "" : t).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    }
+    function palabras(t) {
+        return String(t == null ? "" : t).normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    }
+    // ¿texto (campos en palabras() unidos con « | ») dice lo buscado (en palabras()) donde empieza una palabra?
+    function dice(buscado, texto) { return !!buscado && (" " + texto).indexOf(" " + buscado) !== -1; }
+    function motivosDe(f) {
+        var salida = [];
+        Object.keys(f.marcas || {}).forEach(function (k) {
+            var x = f.marcas[k];
+            if (x.origen !== "auto" && x.motivo && String(x.motivo).indexOf("Parcial: ") !== 0 && salida.indexOf(x.motivo) === -1) salida.push(x.motivo);
+        });
+        (f.conceptos || []).forEach(function (p) {
+            Object.keys(p.m || {}).forEach(function (k) {
+                var x = p.m[k];
+                if (x.origen !== "auto" && x.motivo && salida.indexOf(x.motivo) === -1) salida.push(x.motivo);
+            });
+        });
+        return salida;
+    }
+    // datos: folio, nombre, RFC, UUID y claves SAT (en cualquier parte); mot y conc: motivos y conceptos (principio de las palabras)
+    function indice(f) {
+        if (f._ind == null) {
+            var c = f.contraparte || {}, datos = [f.folio || "", c.nombre || "", c.rfc || "", f.uuid || ""], conc = [];
+            (f.conceptos || f.cpt || []).forEach(function (p) { datos.push(p.clave || ""); conc.push(p.descripcion || ""); });
+            f._ind = { datos: datos.map(comparable).join("|"), mot: motivosDe(f).map(palabras).join(" | "), conc: conc.map(palabras).join(" | ") };
+        }
+        return f._ind;
+    }
+    // ¿algún concepto de la fila dice eso? Es lo que tomaría la regla «siempre que el concepto diga…»
+    function diceConcepto(f, p) { return dice(p, indice(f).conc); }
+    function criterio() {
+        return { filtro: E.filtro, buscar: palabras(E.buscar), porque: E.porque && E.porque !== "__texto" ? comparable(E.porque) : "",
+                 porqueTexto: E.porque === "__texto" ? palabras(E.porqueTexto) : "" };
+    }
+    function coincide(f, c) {
+        var marcas = Object.keys(f.marcas).map(function (k) { return f.marcas[k]; });
+        if (c.filtro === "revisar" && !f.revisar.length) return false;
+        if (c.filtro === "cuentan" && !marcas.some(function (x) { return x.cuenta && x.base; })) return false;
+        if (c.filtro === "no" && marcas.some(function (x) { return x.cuenta && x.base; })) return false;
+        if (c.filtro === "mano" && !marcas.some(function (x) { return x.origen !== "auto"; })) return false;
+        if (c.porque && motivosDe(f).map(comparable).indexOf(c.porque) === -1) return false;
+        if (c.porqueTexto && !dice(c.porqueTexto, indice(f).mot)) return false;
+        if (c.buscar) {
+            var i = indice(f);
+            if (i.datos.indexOf(c.buscar.replace(/ /g, "")) === -1 && !dice(c.buscar, i.conc) && !dice(c.buscar, i.mot)) return false;
+        }
+        return true;
+    }
+    function hayFiltro() { var c = criterio(); return E.filtro !== "todos" || !!c.buscar || !!c.porque || !!c.porqueTexto; }
+    function varios() { return E.alcance !== "mes"; }
+
+    async function buscarVarios(quieto) {
+        if (!varios() || !E.rfc || !E.periodo) return;
+        var turno = E.turnoB = (E.turnoB || 0) + 1;
+        var de = [E.rfc, E.periodo, E.lado, E.alcance].join("|");          // (revisión) lo que se pidió: si ya es otra empresa, mes o lado, no se pinta
+        E.buscando = true;
+        if (!quieto) { $("tbody").innerHTML = '<tr><td colspan="9" class="xml-vacio">Buscando en ' + esc(textoAlcance()) + "…</td></tr>"; $("coinciden").hidden = true; }
+        var p = new URLSearchParams({ anio: E.anio, mes: E.mes, lado: E.lado, alcance: E.alcance, filtro: E.filtro, buscar: E.buscar.trim() });
+        if (E.porque === "__texto") p.set("buscar_porque_texto", E.porqueTexto.trim()); else if (E.porque) p.set("buscar_porque", E.porque);
+        var d = null;
+        try { d = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/buscar?" + p.toString()); }
+        catch (e) { if (turno === E.turnoB) aviso(esc(e.message), true); }
+        if (turno !== E.turnoB) return;
+        E.buscando = false;
+        if (de !== [E.rfc, E.periodo, E.lado, E.alcance].join("|")) return;
+        E.multi = d;
+        pintar();
+    }
+    var esperaBusqueda = null;
+    function alCambiarBusqueda() {
+        if (!varios()) { pintarTabla(); return; }
+        clearTimeout(esperaBusqueda);
+        // (revisión) la N del botón es de la búsqueda anterior: se quita hasta que llegue la lista nueva (si no, borrar el buscador y
+        // picar el botón enseguida marcaba todo el año diciendo «las 5 que coinciden»)
+        E.buscando = true; E.coinciden = null;
+        $("btn-coinciden").disabled = true;          // apagado, no escondido: la franja no cambia de alto a cada letra
+        $("coinciden-texto").textContent = "Buscando en " + textoAlcance() + "…";
+        esperaBusqueda = setTimeout(function () { buscarVarios(true); }, 300);
+    }
+    function textoAlcance() {
+        return E.alcance === "anio" ? "todo " + E.anio : E.alcance === "abiertos" ? "todos los meses abiertos" : MESES[E.mes - 1] + " " + E.anio;
     }
 
     /* 26-nov-2026 (el dueño, k4: «lo cerré en la compu, fui en el celular y no se había cerrado»): al volver a la pestaña y cada
@@ -125,8 +223,40 @@
         pintarAvisos();
         pintarCandado();
         pintarTarjetas();
-        $("n-revisar").textContent = d && d.por_revisar ? "(" + d.por_revisar + ")" : "";
+        // (pase 52) fuera de «Este mes» las tarjetas y la franja del mes cerrado son del mes de la barra: no se enseñan (cada mes
+        // de la lista dice si está cerrado)
+        $("tarjetas").hidden = varios();
+        if (varios()) $("candado").hidden = true;
+        var n = varios() ? (E.multi ? E.multi.por_revisar : 0) : d ? d.por_revisar : 0;
+        $("n-revisar").textContent = n ? "(" + n + ")" : "";
+        pintarPorque();
         pintarTabla();
+    }
+
+    // «Por qué»: los motivos (de lo marcado a mano y de las reglas) que hay en el mes o en el alcance, con cuántos CFDI
+    function pintarPorque() {
+        var lista = [];
+        if (varios()) lista = (E.multi && E.multi.motivos) || [];
+        else if (E.datos) {
+            var cuenta = {};
+            E.datos.filas.forEach(function (f) {
+                motivosDe(f).forEach(function (mo) {
+                    var k = comparable(mo);
+                    if (!cuenta[k]) cuenta[k] = { motivo: mo, cfdi: 0 };
+                    cuenta[k].cfdi++;
+                });
+            });
+            lista = Object.keys(cuenta).map(function (k) { return cuenta[k]; })
+                .sort(function (a, b) { return b.cfdi - a.cfdi || (comparable(a.motivo) < comparable(b.motivo) ? -1 : 1); });
+        }
+        var actual = E.porque, hay = !actual || actual === "__texto" || lista.some(function (x) { return x.motivo === actual; });
+        if (!hay) lista = [{ motivo: actual, cfdi: 0 }].concat(lista);
+        $("porque").innerHTML = '<option value="">Por qué: todos</option>' + lista.map(function (x) {
+            return '<option value="' + esc(x.motivo) + '">' + esc(x.motivo.length > 60 ? x.motivo.slice(0, 58) + "…" : x.motivo) + " (" + x.cfdi + ")</option>";
+        }).join("") + '<option value="__texto">Por qué: que diga…</option>';
+        $("porque").value = actual;
+        $("porque").title = actual && actual !== "__texto" ? actual : "El «¿Por qué?» de las marcas a mano y de las reglas";
+        $("porque-texto").hidden = actual !== "__texto";
     }
 
     function pintarAvisos() {
@@ -234,18 +364,14 @@
     }
 
     function visibles() {
+        if (varios()) return (E.multi && E.multi.filas) || [];
         if (!E.datos) return [];
-        var b = E.buscar.toLowerCase();
-        return E.datos.filas.filter(function (f) {
-            var marcas = Object.keys(f.marcas).map(function (k) { return f.marcas[k]; });
-            if (E.filtro === "revisar" && !f.revisar.length) return false;
-            if (E.filtro === "cuentan" && !marcas.some(function (x) { return x.cuenta && x.base; })) return false;
-            if (E.filtro === "no" && marcas.some(function (x) { return x.cuenta && x.base; })) return false;
-            if (E.filtro === "mano" && !marcas.some(function (x) { return x.origen !== "auto"; })) return false;
-            if (b && (f.folio + " " + (f.contraparte.nombre || "") + " " + (f.contraparte.rfc || "") + " " + f.uuid).toLowerCase().indexOf(b) === -1) return false;
-            return true;
-        });
+        var c = criterio();
+        return E.datos.filas.filter(function (f) { return coincide(f, c); });
     }
+    // ¿Se puede cambiar esa fila? (su mes está abierto)
+    function cerradaF(f) { return varios() ? !!f.cerrado : !!(E.datos && E.datos.candado); }
+    function ymDe(f) { return varios() ? f.anio + "-" + ("0" + f.mes).slice(-2) : E.periodo; }
 
     function detalleUrl(uuid) { return "/herramientas/xml/detalle/?rfc=" + encodeURIComponent(E.rfc) + "&uuid=" + encodeURIComponent(uuid) + "&desde=marcas"; }
 
@@ -255,7 +381,7 @@
         var mano = x.origen !== "auto" ? '<i class="fi-punto" title="' + (x.origen === "regla" ? "Regla de la empresa" : "Marcado manualmente") + '"></i>' : "";
         var clase = !x.cuenta ? "no" : x.pct < 100 ? "parcial" : "si";
         var texto = !x.cuenta ? "✗ No" : "✓ " + m(x.base * x.pct / 100) + (x.pct < 100 ? ' <small>' + (Math.round(x.pct * 100) / 100) + " %</small>" : "");
-        var cerrado = E.datos && E.datos.candado;
+        var cerrado = cerradaF(f);
         return '<td class="fi-col-imp"><button type="button" class="fi-celda fi-celda--' + clase + '" data-celda="' + imp + '"' + (cerrado ? " disabled" : "") + ' title="' +
             esc(nombre(imp) + ": " + (x.motivo || "") + (cerrado ? " · Mes cerrado" : " · Toca para cambiar")) + '">' + texto + mano + "</button></td>";
     }
@@ -275,13 +401,29 @@
 
     function pintarTabla() {
         var filas = visibles(), imps = impuestosDelLado();
-        var todas = filas.length && filas.every(function (f) { return E.sel.has(f.uuid); });
-        $("thead").innerHTML = '<tr><th class="fi-col-sel"><input type="checkbox" id="sel-todas"' + (todas ? " checked" : "") + ' aria-label="Seleccionar todas"></th>' +
+        var abiertas = filas.filter(function (f) { return !cerradaF(f); });
+        var todas = abiertas.length && abiertas.every(function (f) { return E.sel.has(f.uuid); });
+        $("thead").innerHTML = '<tr><th class="fi-col-sel"><input type="checkbox" id="sel-todas"' + (todas ? " checked" : "") + (abiertas.length ? "" : " disabled") + ' aria-label="Seleccionar todas"></th>' +
             "<th>Fecha</th><th>Folio</th><th>" + (E.lado === "emitidos" ? "Cliente" : "Proveedor") + '</th><th class="xml-num">Total</th>' +
             imps.map(function (k) { return '<th class="fi-col-imp">' + esc(nombre(k)) + "</th>"; }).join("") + "<th>Por qué</th></tr>";
+        var meses = {};
+        ((varios() && E.multi && E.multi.meses) || []).forEach(function (x) { meses[x.anio + "-" + x.mes] = x; });
+        var ultimo = null;
         $("tbody").innerHTML = filas.map(function (f) {
-            return '<tr data-uuid="' + esc(f.uuid) + '" class="' + (E.sel.has(f.uuid) ? "fi-sel " : "") + (f.cancelado ? "fi-cancelada " : "") + (f.revisar.length ? "fi-fila-rev" : "") + '">' +
-                '<td class="fi-col-sel"><input type="checkbox" data-check="' + esc(f.uuid) + '"' + (E.sel.has(f.uuid) ? " checked" : "") + ' aria-label="Seleccionar"></td>' +
+            var cab = "";
+            // (pase 52) fuera de «Este mes», un renglón por mes; el mes cerrado se ve pero no se cambia, y lo dice
+            if (varios() && f.anio + "-" + f.mes !== ultimo) {
+                ultimo = f.anio + "-" + f.mes;
+                var mx = meses[ultimo] || {};
+                cab = '<tr class="fi-mes-fila' + (f.cerrado ? " fi-mes-fila--cerrado" : "") + '"><td colspan="' + (6 + imps.length) + '">' + MESES[f.mes - 1] + " " + f.anio + " " +
+                    "<small>" + (mx.coinciden != null ? mx.coinciden + (mx.coinciden === 1 ? " coincide" : " coinciden") : "") +
+                    (f.cerrado ? " · 🔒 Mes cerrado: se ve pero no se cambia (se abre en Configuración › Cierre de meses)" : "") + "</small></td></tr>";
+            }
+            var cerrada = cerradaF(f);
+            return cab + '<tr data-uuid="' + esc(f.uuid) + '" data-ym="' + esc(ymDe(f)) + '" class="' + (E.sel.has(f.uuid) && !cerrada ? "fi-sel " : "") + (f.cancelado ? "fi-cancelada " : "") +
+                (cerrada && varios() ? "fi-fila-cerrada " : "") + (f.revisar.length ? "fi-fila-rev" : "") + '">' +
+                '<td class="fi-col-sel"><input type="checkbox" data-check="' + esc(f.uuid) + '"' + (E.sel.has(f.uuid) && !cerrada ? " checked" : "") +
+                (cerrada && varios() ? ' disabled title="Mes cerrado: no se cambia"' : "") + ' aria-label="Seleccionar"></td>' +
                 '<td title="' + esc(f.como || "") + '">' + esc(f.fecha.slice(8, 10) + "/" + f.fecha.slice(5, 7)) + '<small class="fi-sub">' + esc(f.metodo || "") + "</small></td>" +
                 // 24-nov-2026 (decisión E, revisión): sin target, como las demás tablas de facturas: clic = mini detalle (como hoy);
                 // Ctrl/Cmd+clic o clic medio = otra pestaña (lo hace el navegador, es un enlace real)
@@ -292,29 +434,103 @@
                 '<td class="fi-motivo">' + motivoCorto(f, imps) + "</td></tr>";
         }).join("");
         $("sin-filas").hidden = filas.length > 0;
-        $("sin-filas").textContent = !E.datos ? "" :
+        $("sin-filas").textContent = varios() ? (!E.multi ? "" : (E.multi.meses || []).some(function (x) { return x.filas; }) ? "Nada con este filtro en " + textoAlcance() + "." :
+                "No hay CFDI " + (E.lado === "emitidos" ? "emitidos ni cobrados" : "recibidos ni pagados") + " en " + textoAlcance() + ".") :
+            !E.datos ? "" :
             E.datos.filas.length ? "Nada con este filtro." : "No hay CFDI " + (E.lado === "emitidos" ? "emitidos ni cobrados" : "recibidos ni pagados") + " en " + MESES[E.mes - 1] + " " + E.anio + ". Cárgalos en Administración de XML.";
+        if (varios() && E.multi && E.multi.total > E.multi.mostradas) {
+            $("sin-filas").hidden = false;
+            $("sin-filas").className = "fi-tope";
+            $("sin-filas").textContent = "Se ven " + E.multi.mostradas.toLocaleString("es-MX") + " de " + E.multi.total.toLocaleString("es-MX") +
+                ". Acota la búsqueda para verlas todas; «Marcar todas las que coinciden» las toma todas.";
+        } else $("sin-filas").className = "xml-vacio xml-vacio--tabla";
         pintarSeleccion();
+        pintarCoinciden(filas);
+    }
+
+    // «Marcar todas las que coinciden (N)»: con un filtro o fuera de «Este mes». N = las que se pueden cambiar (meses abiertos)
+    function cuantasCoinciden(filas) {
+        if (varios()) return E.multi ? { n: E.multi.seleccionables, total: E.multi.total, cerradas: E.multi.solo_cerradas, meses: (E.multi.meses || []).filter(function (x) { return x.coinciden; }).length } : null;
+        if (!E.datos) return null;
+        var u = {};
+        filas.forEach(function (f) { u[f.uuid] = 1; });
+        var n = Object.keys(u).length;
+        return E.datos.candado ? { n: 0, total: filas.length, cerradas: n, meses: 1 } : { n: n, total: filas.length, cerradas: 0, meses: 1 };
+    }
+    /* (revisión) La regla «siempre que el concepto diga…» solo mira el texto de los conceptos; el buscador también encuentra por
+       folio, nombre, RFC, UUID, clave y «¿Por qué?». Cuántas de las que se van a marcar lo dicen EN EL CONCEPTO (las que la regla
+       tomaría): con la lista completa se cuenta aquí; si la lista vino cortada, la cuenta del servidor (solo para el texto buscado).
+       null = aquí no se sabe (el servidor lo revisa al aplicar y no marca nada si ninguna lo dice). */
+    function dicenEnConcepto(texto) {
+        var p = palabras(texto);
+        if (!p) return 0;
+        if (varios() && E.multi && E.multi.total > E.multi.mostradas)
+            return p === palabras(E.buscar) && E.multi.por_concepto != null ? E.multi.por_concepto : null;
+        var u = {};
+        (E.coincidenFilas || []).forEach(function (f) { if (diceConcepto(f, p)) u[f.uuid] = 1; });
+        return Object.keys(u).length;
+    }
+    function pintarNotaTexto() {
+        if (!E.mk || !E.mk.lote) return;
+        var t = $("mk-texto").value.trim(), n = comparable(t).length >= 3 ? dicenEnConcepto(t) : null, de = E.mk.lote.n.toLocaleString("es-MX");
+        E.mk.dicen = n;
+        $("mk-texto-nota").classList.toggle("fi-siempre__nota--no", n === 0);
+        var una = E.mk.lote.n === 1;
+        $("mk-texto-nota").textContent = (n == null ? "" :
+            n === 0 ? (una ? "No lo dice en el concepto: la regla no la tomaría. " : "Ninguna de las " + de + " lo dice en el concepto: la regla no tomaría ninguna. ") :
+            n === E.mk.lote.n ? (una ? "Lo dice en el concepto. " : "Las " + de + " lo dicen en el concepto. ") :
+            "Lo dicen en el concepto " + n.toLocaleString("es-MX") + " de las " + de + ". ") +
+            "La regla solo mira el concepto: palabras que empiecen así.";
+    }
+    function pintarCoinciden(filas) {
+        var c = cuantasCoinciden(filas), caja = $("coinciden");
+        caja.hidden = !c || !(hayFiltro() || varios()) || (!c.total && !varios());
+        E.coinciden = null;
+        E.coincidenFilas = filas.filter(function (f) { return !cerradaF(f); });
+        if (caja.hidden) return;
+        if (varios() && E.buscando) { $("coinciden-texto").textContent = "Buscando en " + textoAlcance() + "…"; $("btn-coinciden").disabled = true; return; }
+        var t;
+        if (!c.total) t = "Nada coincide en " + textoAlcance() + ".";
+        else if (!c.n) t = c.cerradas + (c.cerradas === 1 ? " factura coincide" : " facturas coinciden") + " en " + textoAlcance() + ", pero " +
+            (c.cerradas === 1 ? "está en un mes cerrado: no se cambia." : "están en meses cerrados: no se cambian.");
+        else {
+            t = c.n.toLocaleString("es-MX") + (c.n === 1 ? " factura coincide" : " facturas coinciden") + " en " + textoAlcance() +
+                (varios() && c.meses ? " (" + c.meses + (c.meses === 1 ? " mes" : " meses") + ")" : "");
+            if (c.cerradas) t += " · " + c.cerradas + (c.cerradas === 1 ? " está" : " están") + " en " + (c.cerradas === 1 ? "un mes cerrado y no se cambia" : "meses cerrados y no se cambian");
+        }
+        $("coinciden-texto").textContent = t;
+        var b = $("btn-coinciden");
+        b.textContent = "Marcar todas las que coinciden (" + c.n.toLocaleString("es-MX") + ")";
+        // (revisión) en «Solo consulta» el servidor no deja marcar: se dice cuántas coinciden y no se ofrece el botón
+        var consulta = !!(Fiscontable.soloConsulta && Fiscontable.soloConsulta());
+        b.hidden = !c.n || consulta;
+        b.disabled = !c.n || consulta;
+        E.coinciden = consulta ? null : c;
     }
 
     function pintarSeleccion() {
         var n = E.sel.size;
-        $("seleccion").hidden = !n || !!(E.datos && E.datos.candado);
+        $("seleccion").hidden = !n || (!varios() && !!(E.datos && E.datos.candado));
         $("sel-n").textContent = n + (n === 1 ? " seleccionada" : " seleccionadas");
     }
 
     /* ------------------------------------------------------------ marcar: una casilla o varias facturas */
-    function fila(uuid) { return E.datos.filas.find(function (f) { return f.uuid === uuid; }); }
+    function fila(uuid, ym) {
+        var lista = varios() ? ((E.multi && E.multi.filas) || []) : ((E.datos && E.datos.filas) || []);
+        return lista.find(function (f) { return f.uuid === uuid && (!ym || ymDe(f) === ym); }) || lista.find(function (f) { return f.uuid === uuid; });
+    }
 
-    function prepararModal(uuids, imp) {
-        E.mk = { uuids: uuids, imp: imp, cuenta: null };
-        var imps = impuestosDelLado(), una = uuids.length === 1 ? fila(uuids[0]) : null;
+    function prepararModal(uuids, imp, ym, lote) {
+        E.mk = { uuids: uuids, imp: imp, cuenta: null, ym: ym || null, lote: lote || null };
+        var imps = impuestosDelLado(), una = !lote && uuids.length === 1 ? fila(uuids[0], ym) : null;
         $("mk-para").hidden = !!imp;
         $("mk-imp").innerHTML = '<option value="*">Todos (' + imps.map(nombre).join(", ") + ")</option>" +
             imps.map(function (k) { return '<option value="' + k + '">' + nombre(k) + "</option>"; }).join("");
-        $("mk-titulo").textContent = imp ? "¿Cuenta para " + nombre(imp) + "?" : uuids.length === 1 ? "¿Cuenta esta factura?" : "¿Cuentan estas " + uuids.length + " facturas?";
-        $("mk-de").innerHTML = una ? "<b>" + esc(una.folio || una.uuid.slice(0, 8)) + "</b> · " + esc(una.contraparte.nombre || "") + " · " + m(una.total) : "";
-        $("mk-de").hidden = !una;
+        $("mk-titulo").textContent = lote ? "¿Cuentan las " + lote.n.toLocaleString("es-MX") + " que coinciden?" :
+            imp ? "¿Cuenta para " + nombre(imp) + "?" : uuids.length === 1 ? "¿Cuenta esta factura?" : "¿Cuentan estas " + uuids.length + " facturas?";
+        $("mk-de").innerHTML = una ? "<b>" + esc(una.folio || una.uuid.slice(0, 8)) + "</b> · " + esc(una.contraparte.nombre || "") + " · " + m(una.total) :
+            lote ? esc(lote.resumen) + "<br><small>Todas las que coinciden, no solo las que se ven. Las marcadas a mano, las de meses cerrados y lo que dice la ley no se cambian.</small>" : "";
+        $("mk-de").hidden = !una && !lote;
         var x = imp && una && una.marcas[imp];
         $("mk-ahora").innerHTML = x ? "Ahora: <b>" + (x.cuenta ? "sí cuenta" + (x.pct < 100 ? " (" + (Math.round(x.pct * 100) / 100) + " %)" : "") : "no cuenta") + "</b>" +
             (x.motivo ? " — " + esc(x.motivo) : "") + (x.origen === "manual" ? " · lo marcaste a mano" : x.origen === "regla" ? " · regla de la empresa" : " · automático") : "";
@@ -336,6 +552,20 @@
         $("mk-contra").textContent = E.lado === "emitidos" ? "Siempre con este cliente" : "Siempre con este proveedor";
         document.querySelector('input[name="siempre"][value=""]').checked = true;
         document.querySelector(".fi-mk__siempre").open = false;
+        // (pase 52) marcar todas las que coinciden: la regla que se ofrece es por texto del concepto; con una o varias seleccionadas,
+        // las de siempre (proveedor o cliente, clave, proveedor con clave)
+        $("mk-solo").textContent = lote ? "No, solo estas" : "No, solo esta vez";
+        $("mk-op-contra").hidden = !!lote;
+        $("mk-op-clave").hidden = !!lote;
+        if (lote) $("mk-prov-clave").hidden = true;
+        $("mk-op-texto").hidden = !lote;
+        // (revisión) se propone lo buscado solo si alguna de las que coinciden lo dice en el concepto (si coinciden por folio, RFC…,
+        // se deja vacío para que la persona escriba el texto del concepto)
+        $("mk-texto").value = lote && dicenEnConcepto(E.buscar.trim().slice(0, 80)) !== 0 ? E.buscar.trim().slice(0, 80) : "";
+        pintarNotaTexto();
+        document.querySelectorAll('input[name="atras"]').forEach(function (r) { r.checked = false; });
+        $("mk-atras-no").textContent = "No, solo de " + (E.mes ? MESES[E.mes - 1].toLowerCase() + " " + E.anio : "este mes") + " en adelante";
+        $("mk-atras").hidden = true;
         $("mk-auto").hidden = !(una && (imp ? x && x.origen === "manual" : imps.some(function (k) { return una.marcas[k] && una.marcas[k].origen === "manual"; })));
         $("mk-error").hidden = true;
         elegirCuenta(null);
@@ -351,13 +581,40 @@
         $("mk-aplicar").title = v == null ? "Primero elige si cuentan o no" : "";   // 22-nov-2026 (barrido de botones): dice por qué
     }
     function abrirMarcar() { prepararModal(Array.from(E.sel), null); }
-    function abrirCelda(uuid, imp) { prepararModal([uuid], imp); }
+    function abrirCelda(uuid, imp, ym) { prepararModal([uuid], imp, ym); }
+    function abrirCoinciden() {
+        var c = E.coinciden;
+        if (!c || !c.n || (varios() && E.buscando)) return;
+        var partes = [textoAlcance().charAt(0).toUpperCase() + textoAlcance().slice(1), E.lado === "emitidos" ? "emitidas" : "recibidas"];
+        if (E.buscar.trim()) partes.push("búsqueda «" + E.buscar.trim() + "»");
+        if (E.porque === "__texto" && E.porqueTexto.trim()) partes.push("el por qué dice «" + E.porqueTexto.trim() + "»");
+        else if (E.porque && E.porque !== "__texto") partes.push("por qué «" + E.porque + "»");
+        var f = document.querySelector('[data-filtro="' + E.filtro + '"]');
+        if (E.filtro !== "todos" && f) partes.push(f.textContent.replace(/\(\d+\)/, "").trim().toLowerCase());
+        prepararModal([], null, null, { n: c.n, resumen: partes.join(" · ") });
+    }
+    // «¿Que se haga así siempre?»: con cualquier regla se pregunta «¿También hacia atrás?» (sin respuesta de fábrica)
+    function alElegirSiempre() {
+        var v = (document.querySelector('input[name="siempre"]:checked') || {}).value || "";
+        $("mk-atras").hidden = !v;
+        if (v === "concepto_texto") $("mk-texto").focus();
+    }
 
+    function errorMarca(t) { $("mk-error").textContent = t; $("mk-error").hidden = false; }
     async function aplicarMarca() {
         if (!E.mk || E.mk.cuenta == null) return;
         var imp = E.mk.imp || $("mk-imp").value, imps = imp === "*" ? impuestosDelLado() : [imp];
         var siempre = document.querySelector('input[name="siempre"]:checked').value;
         if (siempre === "contraparte") siempre = E.lado === "emitidos" ? "cliente" : "proveedor";
+        // (pase 52) «¿También hacia atrás?»: «No» guarda desde = el mes que se ve (la regla toma los CFDI emitidos de ese mes en adelante)
+        var atras = (document.querySelector('input[name="atras"]:checked') || {}).value || "";
+        if (siempre && !atras) { errorMarca("Elige si la regla también va hacia atrás."); return; }
+        if (siempre === "concepto_texto" && comparable($("mk-texto").value).length < 3) { errorMarca("Escribe al menos 3 letras o números del concepto."); return; }
+        // (revisión) el servidor tampoco la aprende: ninguna de las que se van a marcar lo dice en el concepto
+        if (siempre === "concepto_texto" && E.mk.lote && dicenEnConcepto($("mk-texto").value) === 0) {
+            errorMarca("Ninguna de las que coinciden dice «" + $("mk-texto").value.trim() + "» en el concepto: la regla no tomaría ninguna."); return; }
+        var desde = siempre && atras === "no" ? E.periodo : null;
+        if (E.mk.lote) return marcarCoinciden(imp, siempre === "concepto_texto" ? $("mk-texto").value.trim() : null, desde);
         var cuenta = E.mk.cuenta === "1";
         var pct = cuenta && !$("mk-pct-caja").hidden && $("mk-pct").value !== "" ? +$("mk-pct").value : null;
         // Si desmarcó conceptos: va por concepto (lo que cuenta conserva su %, p. ej. restaurante 8.5 %)
@@ -370,7 +627,11 @@
                 if (!cajas.some(function (c) { return c.checked; })) { cuenta = false; conceptos = null; }
             }
         }
-        var cuerpo = { uuids: E.mk.uuids, cuenta: cuenta, pct: conceptos ? null : pct, motivo: $("mk-motivo").value.trim() || null, siempre: siempre || null, anio: E.anio, mes: E.mes };
+        // el mes que se cambia: el de la barra; fuera de «Este mes», el de la fila (una casilla) o ninguno (varias seleccionadas: los
+        // meses cerrados se quedan como se cerraron, como siempre)
+        var ym = varios() ? E.mk.ym : E.periodo;
+        var cuerpo = { uuids: E.mk.uuids, cuenta: cuenta, pct: conceptos ? null : pct, motivo: $("mk-motivo").value.trim() || null, siempre: siempre || null,
+                       anio: ym ? +ym.slice(0, 4) : null, mes: ym ? +ym.slice(5, 7) : null, desde: desde };
         $("mk-aplicar").disabled = true;
         var rfc = E.rfc;          // (revisión del pase 47) la empresa de estas facturas: si cambian la de la barra a media vuelta, no se mezcla
         try {
@@ -383,16 +644,53 @@
             }
             $("modal-marcar").hidden = true;
             aviso("Guardado: " + (cuenta ? "sí cuenta" : "no cuenta") + (imp === "*" ? "" : " para " + esc(nombre(imp))) + " en " + cuerpo.uuids.length + " factura(s)." +
-                  (aprendidas ? " Fiscontable lo hará así siempre en esta empresa (lo ves o quitas en ⚙ Reglas)." : "") +
+                  (aprendidas ? " Fiscontable lo hará así siempre en esta empresa" + (desde ? " de " + MESES[E.mes - 1].toLowerCase() + " " + E.anio + " en adelante" : ", también hacia atrás") +
+                   " (lo ves o quitas en ⚙ Reglas)." : "") +
                   (r && r.aviso_cerrados ? " " + esc(r.aviso_cerrados) : ""));
             E.sel.clear();
             cargar();
-        } catch (e) { $("mk-error").textContent = e.message; $("mk-error").hidden = false; $("mk-aplicar").disabled = false; }
+        } catch (e) { errorMarca(e.message); $("mk-aplicar").disabled = false; }
+    }
+
+    // (pase 52) «Marcar todas las que coinciden»: el servidor vuelve a buscar con el mismo filtro y alcance y marca TODAS (no solo las
+    // que se ven, sin el tope de 3,000); dice cuántas ya estaban a mano, en meses cerrados o por ley
+    async function marcarCoinciden(imp, reglaTexto, desde) {
+        var cuenta = E.mk.cuenta === "1";
+        var pct = cuenta && $("mk-pct").value !== "" ? +$("mk-pct").value : null;
+        var cuerpo = { lado: E.lado, alcance: E.alcance, anio: E.anio, mes: E.mes, buscar: E.buscar.trim(), filtro: E.filtro,
+                       buscar_porque: E.porque && E.porque !== "__texto" ? E.porque : "", buscar_porque_texto: E.porque === "__texto" ? E.porqueTexto.trim() : "",
+                       impuesto: imp, cuenta: cuenta, pct: pct, motivo: $("mk-motivo").value.trim() || null, regla_texto: reglaTexto, desde: desde,
+                       // (revisión) las que dice el título de esta ventana: si en el servidor ya no son esas, no marca nada y lo dice
+                       esperadas: E.mk.lote.n };
+        $("mk-aplicar").disabled = true;
+        var rfc = E.rfc;
+        try {
+            var r = await enviar("/api/fiscal/" + encodeURIComponent(rfc) + "/marcar-coinciden", "POST", cuerpo);
+            $("modal-marcar").hidden = true;
+            var t = ["Listo: " + r.marcadas.toLocaleString("es-MX") + (r.marcadas === 1 ? " factura quedó" : " facturas quedaron") + " como «" + (cuenta ? "sí cuenta" : "no cuenta") + "»" +
+                     (imp === "*" ? "" : " para " + nombre(imp)) + "."];
+            if (r.a_mano) t.push(r.a_mano + (r.a_mano === 1 ? " ya estaba marcada a mano y no se cambió." : " ya estaban marcadas a mano y no se cambiaron."));
+            if (r.cerradas) t.push(r.cerradas + (r.cerradas === 1 ? " está en un mes cerrado y no se cambió." : " están en meses cerrados y no se cambiaron."));
+            if (r.ley) t.push(r.ley + (r.ley === 1 ? " sigue lo que dice la ley." : " siguen lo que dice la ley."));
+            if (r.reglas) t.push("Fiscontable lo hará así siempre que el concepto diga «" + reglaTexto + "»" +
+                                 (r.regla_dicen != null && r.regla_dicen < E.mk.lote.n ? " (de estas lo dicen en el concepto " + r.regla_dicen.toLocaleString("es-MX") + ")" : "") +
+                                 (desde ? ", de " + MESES[E.mes - 1].toLowerCase() + " " + E.anio + " en adelante" : ", también hacia atrás") + " (lo ves o quitas en ⚙ Reglas).");
+            if (r.aviso_cerrados) t.push(r.aviso_cerrados);
+            aviso(esc(t.join(" ")));
+            E.sel.clear();
+            cargar();
+        } catch (e) {
+            errorMarca(e.message); $("mk-aplicar").disabled = false;
+            // la lista cambió (409): no se marcó nada; se vuelve a leer por detrás y ya no se puede aplicar con la cuenta vieja
+            if (/La lista cambió/.test(e.message)) { $("mk-aplicar").disabled = true; $("mk-aplicar").title = "La lista cambió: cierra y vuelve a revisar"; cargar(true); }
+        }
     }
 
     async function automaticoDelModal() {
         try {
-            var r = await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/automatico", "POST", { uuids: E.mk.uuids, impuesto: E.mk.imp || null, anio: E.anio, mes: E.mes });
+            var ym = varios() ? E.mk.ym : E.periodo;
+            var r = await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/automatico", "POST", { uuids: E.mk.uuids, impuesto: E.mk.imp || null,
+                anio: ym ? +ym.slice(0, 4) : null, mes: ym ? +ym.slice(5, 7) : null });
             $("modal-marcar").hidden = true;
             aviso("Volvió a lo automático." + (r && r.aviso_cerrados ? " " + esc(r.aviso_cerrados) : ""));
             cargar();
@@ -401,7 +699,8 @@
 
     async function marcarRevisado() {
         try {
-            await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/marcar", "POST", { uuids: Array.from(E.sel), impuesto: "revisado", cuenta: true, anio: E.anio, mes: E.mes });
+            await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/marcar", "POST", { uuids: Array.from(E.sel), impuesto: "revisado", cuenta: true,
+                anio: varios() ? null : E.anio, mes: varios() ? null : E.mes });
             aviso("Listo: ya no salen como «Por revisar».");
             E.sel.clear();
             cargar();
@@ -411,7 +710,7 @@
     async function volverAutomatico() {
         if (!(await Fiscontable.preguntar("Esos CFDI vuelven a lo que dicen las reglas (se quita lo marcado manualmente). Las reglas aprendidas se quedan."))) return;
         try {
-            await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/automatico", "POST", { uuids: Array.from(E.sel), anio: E.anio, mes: E.mes });
+            await enviar("/api/fiscal/" + encodeURIComponent(E.rfc) + "/automatico", "POST", { uuids: Array.from(E.sel), anio: varios() ? null : E.anio, mes: varios() ? null : E.mes });
             E.sel.clear();
             aviso("Volvieron a lo automático.");
             cargar();
@@ -464,10 +763,24 @@
     async function pintarAprendidas() {
         try {
             var reglas = await api("/api/fiscal/" + encodeURIComponent(E.rfc) + "/reglas");
-            var tipos = { proveedor: "Proveedor", cliente: "Cliente", clave: "Clave", proveedor_clave: "Proveedor + clave" };
+            // 10-dic-2026 (el dueño): cada regla es de un lado y se dice («Recibidas · Clave …», «Emitidas · Cliente …»)
+            var tipos = { proveedor: "Proveedor", cliente: "Cliente", clave: "Clave", proveedor_clave: "Proveedor + clave",
+                          concepto_texto: "concepto que diga" };
+            var lados = { recibidos: "Recibidas", emitidos: "Emitidas" };
+            var decision = function (x) { return x.cuenta ? "cuenta" + (x.pct != null && x.pct !== 100 ? " al " + (+x.pct) + " %" : "") : "no cuenta"; };
             $("cf-aprendidas").innerHTML = reglas.length ? reglas.map(function (r) {
-                return '<div class="fi-aprendida"><span><b>' + tipos[r.tipo] + " " + esc(r.valor) + "</b>" + (r.nombre ? " · " + esc(r.nombre) : "") + " → " + nombre(r.impuesto) + ": " +
-                    (r.cuenta ? "cuenta" + (r.pct != null && r.pct !== 100 ? " al " + r.pct + " %" : "") : "no cuenta") + (r.motivo ? " · " + esc(r.motivo) : "") +
+                // (pase 52) «desde junio 2026» = la regla es de ese mes en adelante; sin él, también hacia atrás
+                var desde = /^\d{4}-\d{2}/.test(r.desde || "") ? " · <em>desde " + MESES[+r.desde.slice(5, 7) - 1].toLowerCase() + " " + r.desde.slice(0, 4) + "</em>" : "";
+                // (revisión) lo que decía antes de ese mes sigue valiendo para los CFDI anteriores: se dice
+                var antes = desde && r.antes && r.antes.length ? " · <small>antes: " + esc(decision(r.antes[r.antes.length - 1])) + "</small>" : "";
+                var lado = esc(lados[r.lado] || r.lado || "") + " · ";
+                // (revisión) una regla por clave de antes valía para los dos lados y su clave sale en CFDI del otro: se dice
+                var otro = r.aviso === "otro_lado" ? ' · <small class="fi-aprendida__aviso">Antes también valía en ' + (r.lado === "emitidos" ? "Recibidas" : "Emitidas") +
+                    ", donde hay CFDI con esta clave: ahí ya no se aplica. Si la quieres ahí, márcala también de ese lado.</small>" : "";
+                var que = r.tipo === "concepto_texto" ? "<b>" + lado + tipos[r.tipo] + " «" + esc(r.nombre || r.valor) + "»</b>" :
+                    "<b>" + lado + (tipos[r.tipo] || esc(r.tipo)) + " " + esc(r.valor) + "</b>" + (r.nombre ? " · " + esc(r.nombre) : "");
+                return '<div class="fi-aprendida"><span>' + que + " → " + nombre(r.impuesto) + ": " +
+                    esc(decision(r)) + (r.motivo ? " · " + esc(r.motivo) : "") + desde + antes + otro +
                     '</span><button type="button" data-borrar-regla="' + r.id + '" title="Olvidar esta regla">×</button></div>';
             }).join("") : '<p class="isn-nota">Todavía no hay. Cuando marques algo con «¿Siempre así?», aparece aquí.</p>';
         } catch (e) { $("cf-aprendidas").textContent = e.message; }
@@ -494,7 +807,8 @@
     function ponerFiltro(f, inicio) {
         E.filtro = f;
         document.querySelectorAll("[data-filtro]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.filtro === f ? "true" : "false"); });
-        if (!inicio) pintarTabla();
+        if (inicio) return;
+        if (varios()) buscarVarios(); else pintarTabla();
     }
     function eventos() {
         // «Elegir empresa» / «Elegir mes» del aviso de arriba: abre el selector de la barra (el clic no sigue, para que no lo cierre)
@@ -506,21 +820,45 @@
         });
         document.querySelectorAll("[data-lado]").forEach(function (b) { b.addEventListener("click", function () { ponerLado(b.dataset.lado); }); });
         document.querySelectorAll("[data-filtro]").forEach(function (b) { b.addEventListener("click", function () { ponerFiltro(b.dataset.filtro); }); });
-        $("buscar").addEventListener("input", function () { E.buscar = this.value; pintarTabla(); });
+        $("buscar").addEventListener("input", function () { E.buscar = this.value; alCambiarBusqueda(); });
+        // (pase 52) dónde buscar y «Por qué»
+        $("alcance").addEventListener("change", function () {
+            E.alcance = this.value; E.multi = null; E.sel.clear();
+            if (varios()) { pintar(); buscarVarios(); } else pintar();
+        });
+        $("porque").addEventListener("change", function () {
+            E.porque = this.value;
+            $("porque-texto").hidden = E.porque !== "__texto";
+            if (E.porque === "__texto") $("porque-texto").focus();
+            $("porque").title = E.porque && E.porque !== "__texto" ? E.porque : "El «¿Por qué?» de las marcas a mano y de las reglas";
+            alCambiarBusqueda();
+        });
+        $("porque-texto").addEventListener("input", function () { E.porqueTexto = this.value; alCambiarBusqueda(); });
+        $("btn-coinciden").addEventListener("click", abrirCoinciden);
+        document.querySelectorAll('input[name="siempre"]').forEach(function (r) { r.addEventListener("change", alElegirSiempre); });
+        $("mk-texto").addEventListener("input", pintarNotaTexto);
+        $("mk-texto").addEventListener("focus", function () { var r = document.querySelector('input[name="siempre"][value="concepto_texto"]'); if (!r.checked) { r.checked = true; alElegirSiempre(); } });
+        document.querySelectorAll('input[name="atras"]').forEach(function (r) { r.addEventListener("change", function () { $("mk-error").hidden = true; }); });
         $("tbody").addEventListener("click", function (e) {
             var tr = e.target.closest("tr[data-uuid]"); if (!tr) return;
             var c = e.target.closest("[data-celda]");
-            if (c) { abrirCelda(tr.dataset.uuid, c.dataset.celda); return; }
-            var u = tr.dataset.uuid;
+            if (c) { if (!c.disabled) abrirCelda(tr.dataset.uuid, c.dataset.celda, tr.dataset.ym); return; }
+            var u = tr.dataset.uuid, chk = tr.querySelector("[data-check]");
             if (!e.target.closest("[data-check]") && e.target.closest("button, a")) return;
+            if (chk.disabled) return;                       // (pase 52) fila de un mes cerrado: no se selecciona
             if (E.sel.has(u)) E.sel.delete(u); else E.sel.add(u);
-            tr.classList.toggle("fi-sel", E.sel.has(u));
-            tr.querySelector("[data-check]").checked = E.sel.has(u);
+            // la misma factura puede salir en dos meses (una PPD): se marcan sus renglones de meses abiertos
+            document.querySelectorAll('#tbody tr[data-uuid="' + u + '"]').forEach(function (t) {
+                var k = t.querySelector("[data-check]");
+                if (k.disabled) return;
+                t.classList.toggle("fi-sel", E.sel.has(u));
+                k.checked = E.sel.has(u);
+            });
             pintarSeleccion();
         });
         $("thead").addEventListener("change", function (e) {
             if (e.target.id !== "sel-todas") return;
-            visibles().forEach(function (f) { if (e.target.checked) E.sel.add(f.uuid); else E.sel.delete(f.uuid); });
+            visibles().forEach(function (f) { if (cerradaF(f)) return; if (e.target.checked) E.sel.add(f.uuid); else E.sel.delete(f.uuid); });
             pintarTabla();
         });
         $("tarjetas").addEventListener("click", function (e) {

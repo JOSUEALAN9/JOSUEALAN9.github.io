@@ -176,7 +176,8 @@
                 if (!reloj && !envios && puede) {
                     if (e.reintentable && x.reintentables) accion = '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-au="reintentar-uno" data-rfc="' + esc(e.rfc) + '"' +
                         (e.cuenta ? ' data-cuenta="' + esc(e.cuenta) + '"' : "") + ">Reintentar</button>";
-                    else if (e.estado === "revisar" && !op.admin) accion = '<a class="au-enlace" href="/clientes/?editar=' + encodeURIComponent(e.rfc) + '&ficha=accesos">Arreglar e.firma</a>';
+                    // 22-dic-2026: solo si el motivo es de la e.firma o la contraseña
+                    else if (e.arreglar === "efirma" && !op.admin) accion = '<a class="au-enlace" href="/clientes/?editar=' + encodeURIComponent(e.rfc) + '&ficha=accesos">Arreglar e.firma</a>';
                 }
                 if (reloj) return '<tr data-bien="' + (e.estado === "salio" ? 1 : 0) + '"' + (oculto ? " hidden" : "") + '><td data-t="Tarea"><b>' + esc(e.nombre) + "</b>" +
                     (e.intentos > 1 ? "<small>" + esc(e.intentos) + " corridas ese día</small>" : "") + '</td><td data-t="Estado">' + chip(e.color, e.etiqueta) +

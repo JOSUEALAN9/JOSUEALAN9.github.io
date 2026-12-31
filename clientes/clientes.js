@@ -510,7 +510,7 @@ const FILTROS = [
     ["sin-constancia", "Sin constancia del mes", c => !tieneDoc(c, "csf")],
     ["sin-opinion", "Sin opinión del mes", c => !tieneDoc(c, "opinion")],
     ["con-efirma", "Con e.firma", c => !!c.efirma_guardada],
-    ["revocada", "e.firma revocada", c => !!c.efirma_bloqueo],
+    ["revocada", "e.firma revocada o detenida", c => !!(c.efirma_bloqueo || c.efirma_detenida)],
 ];
 let filtroCli = Fiscontable.url("filtro") || "";
 let busquedaCli = Fiscontable.url("q") || "";
@@ -591,6 +591,14 @@ function indicadores(c) {
     const efirma = c.efirma_bloqueo
         ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma revocada según el SAT: no se usa en ningún trámite · clic para ver o subir otra" aria-label="e.firma revocada según el SAT. Abrir para subir otra">e.firma revocada</button>`
               : `<span class="cli-ind cli-ind--mal" title="e.firma revocada según el SAT: no se usa en ningún trámite" aria-label="e.firma revocada según el SAT">e.firma revocada</span>`)
+        // 18-dic-2026: detenida (el SAT volvió a rechazar el acceso): lo automático no la usa hasta la nueva o «Intentar de nuevo»
+        // (revisión) con solo un trámite detenido (el SAT la acepta en lo demás) se dice eso, no «e.firma detenida»
+        : c.efirma_detenida && serviciosDetenidos(c).length
+        ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="El SAT rechaza la e.firma en ${esc(serviciosDetenidos(c).join(", "))}: solo ese trámite automático está detenido · clic para intentar de nuevo" aria-label="Trámite detenido: ${esc(serviciosDetenidos(c).join(", "))}. Abrir para intentar de nuevo">Trámite detenido</button>`
+              : `<span class="cli-ind cli-ind--mal" title="El SAT rechaza la e.firma en ${esc(serviciosDetenidos(c).join(", "))}: solo ese trámite automático está detenido" aria-label="Trámite detenido: ${esc(serviciosDetenidos(c).join(", "))}">Trámite detenido</span>`)
+        : c.efirma_detenida
+        ? (ir ? `<button type="button" class="cli-ind cli-ind--btn cli-ind--mal" data-ir-acceso="efirma" data-rfc="${esc(c.rfc)}" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa · clic para intentar de nuevo o subir otra" aria-label="e.firma detenida. Abrir para intentar de nuevo o subir otra">e.firma detenida</button>`
+              : `<span class="cli-ind cli-ind--mal" title="e.firma detenida: el SAT volvió a rechazar el acceso; lo automático no la usa" aria-label="e.firma detenida">e.firma detenida</span>`)
         : ind(c.efirma_guardada, "e.firma", "guardada", "falta", puedeGuardarEfirma ? "efirma" : "");
     // En la Demo la caja de la CIEC no se enseña (pintarCiec): ahí sigue como texto, igual que la e.firma
     return efirma + ind(c.ciec_guardada, "CIEC", "guardada", "sin guardar", puedeGuardarEfirma ? "ciec" : "") +
@@ -729,7 +737,7 @@ document.addEventListener("DOMContentLoaded", () => {
 function filaLista(c) {
     const ob = obligacionesTexto(c);
     return `<tr data-ficha="${esc(c.rfc)}" tabindex="0">
-        <td class="cli-celda-nombre">${estrella(c)}${avatar(c)}<span class="cli-nombre"><b title="${esc(c.alias)}">${esc(c.alias)}</b><small class="cli-rfc">${esc(c.rfc)}${c.tipo_sociedad ? " · " + esc(c.tipo_sociedad) : ""}</small></span></td>
+        <td><span class="cli-celda-nombre">${estrella(c)}${avatar(c)}<span class="cli-nombre"><b title="${esc(c.alias)}">${esc(c.alias)}</b><small class="cli-rfc">${esc(c.rfc)}${c.tipo_sociedad ? " · " + esc(c.tipo_sociedad) : ""}</small></span></span></td>
         <td><span class="cli-inds">${indicadores(c)}</span></td>
         <td class="cli-obl">${esc(ob)}</td>
         <td class="cli-celda-mas">${!c.efirma_guardada && puedeGuardarEfirma && !soloLectura ? `<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-rfc="${esc(c.rfc)}" data-fc-clic="abrirAccesosDeFila" data-fc-solo>Subir e.firma</button>` : ""}${menuAcciones(c)}</td></tr>`;
@@ -916,7 +924,7 @@ async function pintarManifiestoAlta() {
     let exige = false;
     try { exige = (await cargarFactCfg()).exigir_manifiesto !== false; } catch (e) { exige = false; }     // sin la configuración: plegada
     pintarCajaManifiesto(document.getElementById("alta-man-caja"), exige, document.getElementById("alta-man-texto"), document.getElementById("alta-man-como"),
-        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en la página de Luna Soft; al terminar descargas un PDF y lo subes aquí.", true);
+        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en Facturar › Configuración › Manifiesto («Firmar con ICA», el PAC de MultiFacturas). Si ya tienes el acuse en PDF, súbelo aquí.", true);
 }
 
 function datosFacturarAlta() {
@@ -952,7 +960,7 @@ async function guardarFacturarAlta(rfc, d) {
         catch (e) { fallas.push("sello digital: " + e.message); }
     }
     if (d.pdf) {
-        const c = new FormData(); c.append("pac", "lunasoft"); c.append("pdf", d.pdf);
+        const c = new FormData(); c.append("pac", "ica"); c.append("pdf", d.pdf);
         try { await pedir(`/api/facturacion/manifiesto/${encodeURIComponent(rfc)}`, { method: "POST", body: c }); hecho.push("manifiesto"); }
         catch (e) { fallas.push("manifiesto: " + e.message); }
     }
@@ -981,13 +989,14 @@ async function pintarManifiestoFicha(cliente, plegar = true) {
     if (rfcEnEdicion !== cliente.rfc) return;
     const g = (m.pacs[0] || {}).guardado, exige = m.exigir_manifiesto !== false;
     pintarCajaManifiesto(caja, exige, document.getElementById("man-ficha-texto"), document.getElementById("man-ficha-como"),
-        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en la página de Luna Soft y se sube el PDF.", plegar);
+        "Sin él no se puede timbrar. Se firma una vez con la e.firma de la empresa en Facturar › Configuración › Manifiesto («Firmar con ICA»). Si ya tienes el acuse en PDF, súbelo aquí.", plegar);
     badge.textContent = g ? "Firmado" : exige ? "Falta" : "Opcional";
     badge.className = "text-xs font-bold px-2 py-1 rounded-full flex-none " + (g ? "bg-violet-100 text-violet-700" : exige ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-600");
     const t = document.getElementById("man-guardado-texto");
     t.classList.toggle("hidden", !g);
-    t.textContent = g ? "✓ " + [g.folio, g.firmado_en ? "firmado el " + fechaCorta(g.firmado_en) : "", g.revision && g.revision.nombre ? "por " + g.revision.nombre : ""].filter(Boolean).join(" · ") : "";
-    document.getElementById("man-etiqueta").textContent = g ? "Reemplazar con otro PDF" : "PDF del manifiesto";
+    t.textContent = g ? "✓ " + [g.folio, g.firmado_en ? "firmado el " + fechaCorta(g.firmado_en) : "", g.revision && g.revision.nombre ? "por " + g.revision.nombre : "",
+        !g.hay_pdf && g.revision && g.revision.acuse_pendiente ? "acuse pendiente (pídelo en Facturar › Configuración › Manifiesto)" : ""].filter(Boolean).join(" · ") : "";
+    document.getElementById("man-etiqueta").textContent = g ? "Reemplazar con otro PDF" : "Acuse del manifiesto de ICA (PDF)";
 }
 
 function mensajeMan(ok, texto) {
@@ -998,11 +1007,11 @@ function mensajeMan(ok, texto) {
 async function subirManifiestoFicha() {
     const rfc = rfcEnEdicion, pdf = document.getElementById("man-pdf").files[0];
     if (!rfc) return;
-    if (!pdf) { mensajeMan(false, "Elige el PDF que descargaste de Luna Soft al firmar."); return; }
+    if (!pdf) { mensajeMan(false, "Elige el PDF del acuse del manifiesto de ICA."); return; }
     const b = document.getElementById("btn-subir-man");
     b.disabled = true; b.textContent = "Revisando…";
     try {
-        const c = new FormData(); c.append("pac", "lunasoft"); c.append("pdf", pdf);
+        const c = new FormData(); c.append("pac", "ica"); c.append("pdf", pdf);
         const r = await fetch(`${API_URL}/api/facturacion/manifiesto/${encodeURIComponent(rfc)}`, { method: "POST", credentials: "include", body: c });
         if (!r.ok) throw new Error(await Fiscontable.leerError(r));
         const d = await r.json();
@@ -1181,18 +1190,39 @@ function pintarEfirmaFicha(cliente, conservarMensaje) {
 
 /* e.firma revocada según el SAT (core/efirma_bloqueo.py en el servidor): no se usa en ningún trámite hasta que suban otra
    o «Volver a comprobar» (una vez por hora, con confirmación) encuentre que el SAT sí la acepta. */
+function serviciosDetenidos(cliente) {
+    const d = cliente && cliente.efirma_detenida;
+    return (d && Array.isArray(d.servicios) ? d.servicios : []).filter(Boolean);
+}
+
 function pintarBloqueoEfirma(cliente) {
-    const caja = document.getElementById("efirma-bloqueo"), b = cliente.efirma_bloqueo;
-    caja.hidden = !b || !cliente.efirma_guardada;
+    const caja = document.getElementById("efirma-bloqueo"), b = cliente.efirma_bloqueo, d = !b && cliente.efirma_detenida;
+    caja.hidden = !(b || d) || !cliente.efirma_guardada;
     document.getElementById("efirma-bloqueo-msg").hidden = true;
     if (caja.hidden) return;
     document.getElementById("efirma-bloqueo-listo").hidden = true;
     const badge = document.getElementById("editar-estado-efirma");
-    badge.textContent = "Revocada según el SAT";
     badge.className = "text-xs font-bold px-2 py-1 rounded-full flex-none efirma-bloqueo__badge";
+    const btn = document.getElementById("btn-comprobar-efirma"), intentar = document.getElementById("btn-intentar-efirma");
+    if (d) {
+        /* 18-dic-2026: el SAT volvió a rechazar el acceso después de la pausa de 24 h (core/efirma_bloqueo en el servidor): lo
+           automático no la usa hasta que suban la nueva o «Intentar de nuevo» (un solo intento, con confirmación) entre. */
+        const soloServicio = serviciosDetenidos(cliente).length > 0;
+        badge.textContent = soloServicio ? "Un trámite detenido" : "Detenida";
+        document.getElementById("efirma-guardada-texto").textContent = soloServicio
+            ? "Solo ese trámite automático está detenido; lo demás sigue."
+            : "Lo automático no la usa hasta que subas la nueva o el SAT la acepte.";
+        document.getElementById("efirma-bloqueo-texto").textContent = d.mensaje;
+        btn.hidden = true;
+        intentar.hidden = soloLectura;
+        intentar.disabled = false;
+        document.getElementById("efirma-bloqueo-cuando").textContent = "";
+        return;
+    }
+    intentar.hidden = true;
+    badge.textContent = "Revocada según el SAT";
     document.getElementById("efirma-guardada-texto").textContent = "No se usa en ningún trámite hasta que subas la nueva.";
     document.getElementById("efirma-bloqueo-texto").textContent = b.mensaje;
-    const btn = document.getElementById("btn-comprobar-efirma");
     btn.hidden = soloLectura;
     btn.disabled = !b.puede_comprobar;
     btn.title = b.puede_comprobar ? "Pregunta otra vez al SAT por esta e.firma" : b.cuando;
@@ -1232,16 +1262,47 @@ async function comprobarEfirma() {
     }
 }
 
+async function intentarEfirma() {
+    const rfc = rfcEnEdicion, btn = document.getElementById("btn-intentar-efirma");
+    const soloServicio = serviciosDetenidos(clientesCache.find(x => x.rfc === rfc)).length > 0;
+    const si = await Fiscontable.confirmar({
+        titulo: "¿Intentar de nuevo con esta e.firma?",
+        texto: soloServicio
+            ? "Esta madrugada se hace un solo intento de ese trámite. Si el SAT lo vuelve a rechazar, sigue detenido y se prueba otra vez en una semana."
+            : "Se hace un solo intento al SAT ahora. Si entra, todo lo automático de esta empresa se reanuda. Si el SAT la vuelve a rechazar, sigue detenida (y hay que esperar 30 minutos para otro intento).",
+        si: "Sí, intentar de nuevo" });
+    if (!si) return;
+    btn.disabled = true;
+    const texto = btn.textContent;
+    btn.textContent = "Preguntando al SAT…";
+    try {
+        const resp = await fetch(`${API_URL}/api/clientes/${encodeURIComponent(rfc)}/efirma/intentar`, { method: "POST", credentials: "include" });
+        // (409 = el SAT la volvió a rechazar: aquí no es «ya tienes ese RFC»; el servidor dice qué pasó)
+        if (!resp.ok) throw new Error(await Fiscontable.leerError(resp));
+        const r = await resp.json();
+        await cargarClientes();
+        const c = clientesCache.find(x => x.rfc === rfc);
+        if (c && rfcEnEdicion === rfc) { pintarEfirmaFicha(c, true); pintarResumenFicha(c); }
+        mensajeBloqueo("ok", r.mensaje);
+    } catch (e) {
+        mensajeBloqueo("error", e.message);
+        btn.disabled = false;
+    } finally {
+        btn.textContent = texto;
+    }
+}
+
 function pintarResumenFicha(cliente) {
     const r = encodeURIComponent(cliente.rfc);
     const chip = (ok, si, no, accion) => `<button type="button" class="ficha-chip ${ok ? "ficha-chip--ok" : "ficha-chip--falta"}" ${accion}>${ok ? "✓ " + si : no}</button>`;
     document.getElementById("editar-resumen").innerHTML =
         (cliente.efirma_bloqueo ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">e.firma revocada</button>`
+            : cliente.efirma_detenida ? `<button type="button" class="ficha-chip ficha-chip--mal" data-ir-ficha="accesos">${serviciosDetenidos(cliente).length ? "Trámite detenido" : "e.firma detenida"}</button>`
             : chip(cliente.efirma_guardada, "e.firma", "Falta su e.firma", 'data-ir-ficha="accesos" data-enfocar="efirma"')) +
         chip(cliente.ciec_guardada, "Contraseña SAT", "Sin contraseña SAT", 'data-ir-ficha="accesos" data-enfocar="ciec"') +
         chip(!!(cliente.domicilio && cliente.domicilio.calle), "Domicilio fiscal", "Falta domicilio fiscal", 'data-ir-ficha="general"') +
-        chip(tieneDoc(cliente, "csf"), "Constancia del mes", "Sin constancia del mes", `onclick="location.href='/herramientas/constancias/?rfc=${r}'"`) +
-        chip(tieneDoc(cliente, "opinion"), "Opinión del mes", "Sin opinión del mes", `onclick="location.href='/herramientas/opinion/?rfc=${r}'"`);
+        chip(tieneDoc(cliente, "csf"), "Constancia del mes", "Sin constancia del mes", `data-ir-pagina="/herramientas/constancias/?rfc=${r}"`) +
+        chip(tieneDoc(cliente, "opinion"), "Opinión del mes", "Sin opinión del mes", `data-ir-pagina="/herramientas/opinion/?rfc=${r}"`);
     document.getElementById("ficha-aviso-accesos").hidden = !!cliente.efirma_guardada || !puedeGuardarEfirma;
 }
 
@@ -1497,6 +1558,10 @@ document.addEventListener("click", (e) => {
     // Solo las pestañas de la ficha (las filas y tarjetas de clientes también llevan data-ficha, con su RFC)
     const t = e.target.closest(".ficha-tabs [data-ficha]");
     if (t) { ponerFicha(t.dataset.ficha); return; }
+    // 14-dic-2026 (auditoría de seguridad): estos dos botones llevaban el código en el propio botón (onclick); así la web no
+    // puede prohibir el código en línea en su política de contenido. Ahora llevan a dónde van y aquí se atiende el clic.
+    const pagina = e.target.closest("[data-ir-pagina]");
+    if (pagina) { location.href = pagina.dataset.irPagina; return; }
     const ir = e.target.closest("[data-ir-ficha]");
     if (ir) { ponerFicha(ir.dataset.irFicha); if (ir.dataset.enfocar) enfocarAcceso(ir.dataset.enfocar); return; }
     if (e.target.closest("#btn-reemplazar-efirma")) {
@@ -1704,8 +1769,7 @@ async function guardarObligaciones() {
     const antes = obligaciones[rfcEnEdicion];
     const antesEst = obligacionesEst[rfcEnEdicion] || {};
     const cambiosEst = Array.from(document.querySelectorAll("[data-obl-est]")).filter(c => c.checked !== !!antesEst[c.dataset.oblEst]);
-    const cambiaIsn = activa || !!antes;
-    if (!cambiaIsn && !cambiosEst.length) { cerrarModalEditar(); return; }
+    const cambiaIsn = true;          // 31-dic-2026: «no le toca» también se guarda (si no, Inicio lo seguía preguntando a quien timbra nómina)
     boton.disabled = true;
     try {
         if (cambiaIsn) {
@@ -2445,6 +2509,15 @@ async function entregarEmpresa(rfc) {
     if (hecho) { mostrarAlerta("success", `Listo: ${c.alias || rfc} se entrega cuando la otra persona la acepte.`); pintarTraspasos(); }
 }
 
+// «¿Dónde las recibes?» de la ventana de recibir empresas: al cambiar de cuenta, el renglón de abajo dice dónde quedarán
+// (14-dic-2026, auditoría de seguridad: antes iba como código en el propio selector, onchange)
+document.addEventListener("change", (e) => {
+    const sel = e.target;
+    if (!sel || sel.id !== "ent-cuenta" || sel.tagName !== "SELECT") return;
+    const dlg = sel.closest("dialog"), quedan = dlg && dlg.querySelector("#ent-quedan"), op = sel.selectedOptions[0];
+    if (quedan && op) quedan.innerHTML = op.dataset.quedan || "";
+});
+
 async function aceptarEntrega(id) {
     const d = (document.getElementById("cli-traspasos")._entregas) || await apiJson("/api/empresas/entregas");
     const x = (d.recibidas || []).find(e => e.id === id);
@@ -2459,8 +2532,7 @@ async function aceptarEntrega(id) {
     }, { titulo: "Recibir " + x.empresas.length + " empresa(s) de " + x.quien, boton: "Recibir",
          resumen: Fiscontable.resumenPresentacion({ aviso: "Pasan con todo su historial:", filas: x.nombres.map(n => ({ nombre: n.nombre, detalle: n.rfc })),
                                                     pie: "Nada se mueve hasta que escribas tu PIN. Puede tardar unos minutos: pasa todo su historial." }) +
-            (cuentas.length > 1 ? '<label class="ui-campo"><span class="ui-etiqueta">¿Dónde las recibes?</span><select class="ui-input" id="ent-cuenta" ' +
-                'onchange="this.closest(\'dialog\').querySelector(\'#ent-quedan\').innerHTML=this.selectedOptions[0].dataset.quedan">' +
+            (cuentas.length > 1 ? '<label class="ui-campo"><span class="ui-etiqueta">¿Dónde las recibes?</span><select class="ui-input" id="ent-cuenta">' +
                 cuentas.map((c, i) => `<option value="${esc(c.cuenta)}"${i ? "" : " selected"} data-quedan="${esc(quedan(c))}">${esc(c.nombre)}</option>`).join("") + "</select></label>"
                 : `<input type="hidden" id="ent-cuenta" value="${esc(cuentas[0].cuenta)}">`) +
             `<p class="fc-identidad__aviso cli-ent-quedan" id="ent-quedan">${quedan(cuentas[0])}</p>` });

@@ -12,7 +12,7 @@
     "use strict";
     var API = Fiscontable.API, esc = Fiscontable.escapar;
     var $ = function (id) { return document.getElementById(id); };
-    var E = { vista: null, datos: null, filtro: null, tabla: null, empresa: null };
+    var E = { vista: null, datos: null, tabla: null, empresa: null };
     var dinero = function (v) { return "$" + Number(v || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var fecha = function (iso) { return iso ? new Date(String(iso).length <= 10 ? iso + "T12:00:00" : iso + (String(iso).length <= 19 ? "Z" : "")).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : ""; };
 
@@ -61,6 +61,176 @@
         return c.del_mes ? sello("ok", "Del mes") + ' <small class="xml-tenue">' + esc(fecha(c.fecha)) + "</small>"
             : sello("aviso", "Falta la de " + c.mes_actual) + ' <small class="xml-tenue">la última es de ' + esc(c.mes) + "</small>";
     }
+    /* ---------------------------------------------------------------- el semáforo de la tabla (30-dic-2026)
+       El dueño: «opinión por colores, igual la constancia; rojo si es negativo y al pasar el mouse me da más detalle, para acortar esa
+       columna; arriba una simbología con esos colores», y luego: «en lugar de DIOT, declaraciones estatales y federales». Van en un cuadro de color con su figura (también se
+       distingue sin ver el color) y el detalle sale al pasar el cursor; en el celular, al tocarlo. Mismos colores que Avance por cliente. */
+    var ICONO = {
+        ok: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3l2.3 2.3 4.7-5"/></svg>', aviso: "!",
+        mal: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>', duda: "?", na: "–"
+    };
+    var TONOS = ["mal", "aviso", "duda", "ok", "na"];               // del más urgente al que no: así se ordena la columna
+    var SEMAFORO = {
+        opinion: { titulo: "Opinión 32-D", pagina: "/herramientas/opinion/",
+                   texto: { ok: "Positiva", aviso: "Falta la del mes o revisar", mal: "Negativa", duda: "Sin consultar" } },
+        constancia: { titulo: "Constancia", pagina: "/herramientas/constancias/",
+                      texto: { ok: "Del mes", aviso: "Falta la del mes", duda: "Sin constancia" } },
+        federales: { titulo: "Federales", pagina: "/herramientas/declaraciones/",
+                     texto: { ok: "Presentadas", aviso: "Por presentar o revisar", mal: "Falta alguna", duda: "Sin revisar", na: "No le toca" } },
+        estatales: { titulo: "Estatales", pagina: "/herramientas/isn/",
+                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "Por definir", na: "Sin activar" } },
+        diot: { titulo: "DIOT", pagina: "/herramientas/declaraciones/?traer=diot",
+                texto: { ok: "Presentada", aviso: "En proceso o revisar", mal: "Falta", duda: "Sin revisar", na: "No le toca" } }
+    };
+    function conDiot() { return !Fiscontable.permitido || Fiscontable.permitido({ permiso: "declaraciones" }); }
+    // Cada uno regresa { e: tono, corto, detalle: [renglones] }
+    function luzOpinion(o) {
+        if (!o) return { e: "duda", corto: "Sin consultar", detalle: ["Todavía no hay ninguna opinión de esta empresa."] };
+        var r = o.resultado || "Consultada", rev = deRevision(o), mala = /Negativa|No inscrito/.test(r), motivos = (o.motivos || []);
+        var porQue = motivos.slice(0, 4).concat(motivos.length > 4 ? ["y " + (motivos.length - 4) + " más"] : []);
+        if (o.del_mes === false) return { e: mala ? "mal" : "aviso", corto: mala ? r : "Falta la de " + o.mes_actual,
+            detalle: [(mala ? "Falta la de " + o.mes_actual + "; la última" : "La última") + " es de " + o.mes + " (" + fecha(o.fecha) + "): " + r.toLowerCase() + "."].concat(mala ? porQue : []) };
+        var d = [rev ? "Revisión semanal en el SAT del " + fecha(o.revisada_en) + "." : "Del " + fecha(o.fecha) + "."];
+        if (rev && o.pdf && o.pdf.resultado && o.pdf.resultado !== r)
+            d.push("El PDF guardado del " + fecha(o.pdf.fecha) + " dice " + o.pdf.resultado.toLowerCase() + ": pide una nueva antes de mandarla.");
+        if (rev && sinPdfDelMes(o)) d.push("Aún no está el PDF del mes.");
+        if (r === "Consultada") d.push("No se pudo leer si salió positiva o negativa: ábrela.");
+        var t = tonoOpinion(r);
+        return { e: t === "error" ? "mal" : t, corto: r, detalle: d.concat(porQue) };
+    }
+    function luzConstancia(c) {
+        if (!c) return { e: "duda", corto: "Sin constancia", detalle: ["Todavía no hay ninguna constancia de esta empresa."] };
+        return c.del_mes ? { e: "ok", corto: "Del mes", detalle: ["Del " + fecha(c.fecha) + "."] }
+            : { e: "aviso", corto: "Falta la de " + c.mes_actual, detalle: ["La última es de " + c.mes + " (" + fecha(c.fecha) + ")."] };
+    }
+    var LUZ_DIOT = { lista: ["ok", "Presentada"], falta: ["mal", "Falta"], revisar: ["aviso", "Revisar en el SAT"], va: ["aviso", "En la fila"], no_se_sabe: ["duda", "Sin revisar"],
+                     sin_constancia: ["duda", "No se sabe si le toca"], sin_leer: ["duda", "No se pudo leer"], no_termina: ["na", "El mes no termina"], no_le_toca: ["na", "No le toca"] };
+    function luzDiot(d) {
+        var x = LUZ_DIOT[(d || {}).estado] || ["duda", "Sin dato"];
+        if (x[0] === "mal" && !d.vencida) x = ["aviso", "Por presentar"];          // rojo hasta que vence, como las demás
+        return { e: x[0], corto: x[0] === "mal" ? "Falta y ya venció" : x[1], detalle: d && d.nota ? [d.nota + (/[.!?]$/.test(d.nota) ? "" : ".")] : [] };
+    }
+    /* Un grupo de declaraciones: manda la que va peor; el detalle las dice una por una */
+    function luzDeclaraciones(lista, vacia, porque) {
+        if (!lista) return { e: "duda", corto: "Sin dato", detalle: [] };
+        if (!lista.length) return { e: "na", corto: vacia, detalle: [porque] };
+        var e = TONOS.filter(function (t) { return lista.some(function (x) { return x.e === t; }); })[0];
+        var peores = lista.filter(function (x) { return x.e === e; });
+        return { e: e, corto: e === "ok" ? (lista.length === 1 ? "Presentada" : "Presentadas") : peores.map(function (x) { return x.que.replace(/ \(.*/, "") + ": " + x.corto.toLowerCase(); }).join(" · "),
+                 detalle: lista.map(function (x) { return x.que + ": " + x.corto.toLowerCase() + (x.nota ? " (" + x.nota + ")" : "") + "."; }),
+                 pasos: lista, pagina: peores[0].pagina };
+    }
+    function conEstatales() { return !Fiscontable.permitido || Fiscontable.permitido({ permiso: "isn" }); }
+    // Las columnas del semáforo que tiene esta cuenta (la DIOT sola queda en «Columnas» y en «Filtros»)
+    function grupos() { return ["opinion", "constancia"].concat(conDiot() ? ["federales"] : [], conEstatales() ? ["estatales"] : []); }
+    function sinModulo(clave) { return (!conDiot() && /federales|diot/.test(clave)) || (!conEstatales() && /estatales/.test(clave)); }
+    function mesCierre() { return (E.datos && E.datos.mes_cierre) || ""; }
+    function tituloLuz(k) { return SEMAFORO[k].titulo + (/diot|federales|estatales/.test(k) && mesCierre() ? " de " + mesCierre() : ""); }
+    function cuadro(k, r) {
+        var l = r._luz[k];
+        return '<a class="tb-luz tb-luz--' + l.e + '" href="' + esc(l.pagina || SEMAFORO[k].pagina) + '" data-luz="' + k + '" data-rfc="' + esc(r.rfc) + '" aria-label="' +
+            esc(tituloLuz(k) + ": " + l.corto + ". " + l.detalle.join(" ")) + '">' + ICONO[l.e] + "</a>";
+    }
+    /* Las tres columnas con sus cuentas (picar una filtra; se combinan entre sí y con «Filtros») y, abajo, qué quiere decir cada color */
+    function pintarSemaforo() {
+        var caja = $("tb-semaforo"); if (!caja || !E.tabla) return;
+        if (!E.tabla.datos().length) { caja.hidden = true; return; }
+        var puestos = E.tabla.estadoFiltros().filtros;
+        caja.innerHTML = '<div class="tb-sem__grupos">' + grupos().map(function (k) {
+            var clave = "f_" + k, hay = {}, n = E.tabla.cuentas(clave);
+            E.tabla.datos().forEach(function (f) { hay[f[clave]] = true; });
+            return '<div class="tb-sem__grupo" role="group" aria-label="' + esc(tituloLuz(k)) + '"><b title="' + esc(tituloLuz(k)) + '">' + esc(SEMAFORO[k].titulo) + "</b><span>" +
+                ["ok", "aviso", "mal", "duda", "na"].filter(function (e) { return hay[e]; }).map(function (e) {
+                    var si = puestos[clave] === e, t = SEMAFORO[k].texto[e], c = n[e] || 0;
+                    return '<button type="button" class="tb-sem__b' + (si ? " tb-sem__b--si" : "") + (c || si ? "" : " tb-sem__b--cero") + '" data-sem="' + clave + '" data-valor="' + e + '" aria-pressed="' + si +
+                        '" title="' + esc(si ? "Quitar este filtro" : "Ver solo: " + t) + '" aria-label="' + esc(tituloLuz(k) + ": " + t + ", " + c) + '"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i>" + c + "</button>";
+                }).join("") + "</span></div>";
+        }).join("") + "</div>" +
+        '<div class="tb-sem__leyenda">' + [["ok", "En orden"], ["aviso", "Falta la del mes o hay que revisar"], ["mal", "Negativa, falta o venció"], ["duda", "Todavía no se sabe"]].concat(grupos().length > 2 ? [["na", "No aplica"]] : []).map(function (x) {
+            return '<span><i class="tb-luz tb-luz--' + x[0] + '">' + ICONO[x[0]] + "</i>" + x[1] + "</span>";
+        }).join("") + (grupos().length > 2 && mesCierre() ? '<span class="tb-sem__mes">Declaraciones de ' + esc(mesCierre()) + "</span>" : "") + "</div>";
+        caja.hidden = false;
+    }
+    /* El detalle: una sola tarjeta para toda la tabla. Con ratón o teclado sale sola y el clic abre el módulo con esa empresa; con el
+       dedo, el primer toque la enseña y su botón abre el módulo. */
+    var det = null, detDe = null, relojDet = null;
+    function cerrarDetalle() { clearTimeout(relojDet); detDe = null; if (det) det.hidden = true; }
+    function abrirDetalle(el, conBoton) {
+        var fila = E.tabla && E.tabla.datos().find(function (x) { return x.rfc === el.dataset.rfc; }); if (!fila) return;
+        var k = el.dataset.luz, e, titulo, corto, renglones, abrir = "";
+        if (k === "cierre") {
+            var c = fila._f.cierre, faltan = c.pasos.filter(function (p) { return !p.hecho; });
+            titulo = "Cierre de " + c.mes; e = faltan.length ? "aviso" : "ok"; corto = c.hechos + " de " + c.total + " pasos";
+            renglones = c.pasos.map(function (p) { return '<li class="tb-det__paso tb-det__paso--' + (p.hecho ? "ok" : p.duda ? "duda" : "aviso") + '">' + esc(p.texto) + (p.nota && !p.hecho ? " <small>" + esc(p.nota) + "</small>" : "") + "</li>"; });
+        } else {
+            var l = fila._luz[k];
+            var decl = k === "federales" || k === "estatales";
+            titulo = decl ? "Declaraciones " + tituloLuz(k).toLowerCase() : tituloLuz(k); e = l.e; corto = l.corto;
+            renglones = l.pasos ? l.pasos.map(function (x) { return '<li class="tb-det__paso tb-det__paso--' + x.e + '">' + esc(x.que) + " <small>" + esc(x.corto.toLowerCase() + (x.nota ? " · " + x.nota : "")) + "</small></li>"; })
+                : l.detalle.map(function (x) { return "<li>" + esc(x) + "</li>"; });
+            abrir = k === "federales" ? "Declaraciones" : k === "estatales" ? "Impuestos estatales" : SEMAFORO[k].titulo;
+        }
+        if (k === "cierre") abrir = "Avance por cliente";
+        var pagina = el.getAttribute("href");
+        if (/^\/clientes\//.test(pagina)) abrir = "sus obligaciones";
+        if (!det) {
+            det = document.createElement("div"); det.className = "tb-det"; det.setAttribute("role", "tooltip"); document.body.appendChild(det);
+            det.addEventListener("click", function (ev) { var b = ev.target.closest("[data-abrir]"); if (b) irCon(b.dataset.rfc, b.dataset.abrir); });
+        }
+        det.innerHTML = '<p class="tb-det__empresa">' + esc(fila.empresa) + '</p><p class="tb-det__titulo"><i class="tb-luz tb-luz--' + e + '">' + ICONO[e] + "</i><span>" + esc(titulo) + "<b>" + esc(corto) + "</b></span></p>" +
+            (renglones.length ? "<ul>" + renglones.join("") + "</ul>" : "") +
+            (!abrir ? "" : conBoton ? '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-abrir="' + esc(pagina) + '" data-rfc="' + esc(fila.rfc) + '">Abrir ' + esc(abrir) + "</button>"
+                : '<p class="tb-det__pie">Clic: abre ' + esc(abrir) + (k === "cierre" || abrir === "sus obligaciones" ? "" : " con esta empresa") + "</p>");
+        det.classList.toggle("tb-det--toque", !!conBoton);
+        det.hidden = false; detDe = el;
+        var a = el.getBoundingClientRect(), w = det.offsetWidth, h = det.offsetHeight;
+        det.style.left = Math.round(Math.max(12, Math.min(a.left + a.width / 2 - w / 2, window.innerWidth - w - 12))) + "px";
+        det.style.top = Math.round(a.bottom + 8 + h > window.innerHeight - 8 && a.top - 8 - h > 8 ? a.top - 8 - h : a.bottom + 8) + "px";
+    }
+    async function irCon(rfc, pagina, aparte) {
+        // en otra pestaña (Ctrl, la rueda): se abre ya, por el clic (si no, el navegador la bloquea), y se va al módulo cuando la empresa quedó
+        var otra = aparte ? window.open("about:blank", "_blank") : null;
+        try { await Fiscontable.elegirEmpresa(rfc); } catch (e) { if (otra) otra.close(); Fiscontable.toast(e.message); return; }
+        if (otra) otra.location.href = new URL(pagina, location.href).href; else location.href = pagina;
+    }
+    function prepararSemaforo() {
+        var tabla = $("tb-tabla"), dedo = false;
+        tabla.addEventListener("pointerdown", function (e) { dedo = e.pointerType === "touch"; }, true);
+        tabla.addEventListener("pointerover", function (e) {
+            if (e.pointerType === "touch") return;
+            var el = e.target.closest("[data-luz]");
+            if (el === detDe) return;
+            cerrarDetalle();
+            if (el) relojDet = setTimeout(function () { if (el.isConnected && el.matches(":hover")) abrirDetalle(el); }, 120);
+        });
+        tabla.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") cerrarDetalle(); });
+        tabla.addEventListener("focusin", function (e) { var el = e.target.closest("a[data-luz]"); if (el && el.matches(":focus-visible")) abrirDetalle(el); });
+        tabla.addEventListener("focusout", function (e) { if (e.target.closest("a[data-luz]") && !dedo) cerrarDetalle(); });
+        tabla.addEventListener("click", function (e) {
+            var a = e.target.closest("a[data-luz]"); if (!a) return;
+            e.preventDefault(); e.stopPropagation();
+            if (e.ctrlKey || e.metaKey || e.shiftKey) { irCon(a.dataset.rfc, a.getAttribute("href"), true); return; }
+            if (dedo) { if (detDe === a) cerrarDetalle(); else abrirDetalle(a, true); return; }
+            irCon(a.dataset.rfc, a.getAttribute("href"));
+        }, true);
+        tabla.addEventListener("auxclick", function (e) {
+            var a = e.target.closest("a[data-luz]"); if (!a || e.button !== 1) return;
+            e.preventDefault(); e.stopPropagation(); irCon(a.dataset.rfc, a.getAttribute("href"), true);
+        }, true);
+        document.addEventListener("pointerdown", function (e) { if (detDe && !e.target.closest(".tb-det, [data-luz]")) cerrarDetalle(); }, true);
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarDetalle(); });
+        window.addEventListener("scroll", function (e) { if (detDe && !(det && det.contains(e.target))) cerrarDetalle(); }, true);
+        window.addEventListener("resize", cerrarDetalle);
+        $("tb-semaforo").addEventListener("click", function (e) {
+            var b = e.target.closest("[data-sem]"); if (!b) return;
+            var x = {}, puesto = E.tabla.estadoFiltros().filtros[b.dataset.sem] === b.dataset.valor;
+            x[b.dataset.sem] = puesto ? null : b.dataset.valor;
+            E.tabla.filtrarVarios(x);
+            var otra = $("tb-semaforo").querySelector('[data-sem="' + b.dataset.sem + '"][data-valor="' + b.dataset.valor + '"]');
+            if (otra) otra.focus();                                    // se repintó: que el teclado no pierda su lugar
+        });
+    }
+
     function opinionVieja(f) { return f.opinion && f.opinion.del_mes === false; }
     function opinionMala(f) { return !!(f.opinion && /Negativa|No inscrito/.test(f.opinion.resultado || "")); }
     function importantes(f) { return (f.buzon && f.buzon.importantes) || 0; }
@@ -94,8 +264,11 @@
         { clave: "empresa", etiqueta: "Empresa", tipo: "texto" },
         { clave: "estado", etiqueta: "Estado", tipo: "texto" },
         { clave: "atender", etiqueta: "Qué atender", tipo: "texto" },
-        { clave: "opinion_txt", etiqueta: "Opinión 32-D", tipo: "texto" },
-        { clave: "constancia_txt", etiqueta: "Constancia", tipo: "texto" },
+        { clave: "opinion_txt", etiqueta: "Opinión 32-D", tipo: "texto", ordenPor: "o_opinion" },
+        { clave: "constancia_txt", etiqueta: "Constancia", tipo: "texto", ordenPor: "o_constancia" },
+        { clave: "federales_txt", etiqueta: "Federales", tipo: "texto", ordenPor: "o_federales" },
+        { clave: "estatales_txt", etiqueta: "Estatales", tipo: "texto", ordenPor: "o_estatales" },
+        { clave: "diot_txt", etiqueta: "DIOT", tipo: "texto", ordenPor: "o_diot" },
         { clave: "cierre_txt", etiqueta: "Cierre del mes", tipo: "texto" },
         { clave: "buzon_nuevos", etiqueta: "Buzón por atender", tipo: "numero" },
         { clave: "cancelaciones", etiqueta: "Cancelaciones por responder", tipo: "numero" },
@@ -106,18 +279,22 @@
         { clave: "efirma_txt", etiqueta: "e.firma", tipo: "texto" },
         { clave: "rfc", etiqueta: "RFC", tipo: "texto" }
     ];
-    // Filtros que se ponen desde los indicadores de arriba (también salen en «Filtros»)
-    var FILTROS = [{ clave: "estado", etiqueta: "Estado" }, { clave: "f_opinion", etiqueta: "Opinión" }, { clave: "f_buzon", etiqueta: "Buzón" }, { clave: "f_cancel", etiqueta: "Cancelaciones" },
-                   { clave: "f_listas", etiqueta: "Listas del SAT" }, { clave: "f_cierre", etiqueta: "Cierre del mes" }];
+    // Un solo juego de filtros: los indicadores de arriba, el semáforo y el botón «Filtros» ponen y quitan los mismos
+    function filtroLuz(k) { return { clave: "f_" + k, etiqueta: SEMAFORO[k].titulo, orden: TONOS, texto: function (v) { return SEMAFORO[k].texto[v] || v; } }; }
+    var FILTROS = [{ clave: "estado", etiqueta: "Estado", orden: ["Atender", "Revisar", "Al día"] }, filtroLuz("opinion"), filtroLuz("constancia"), filtroLuz("federales"), filtroLuz("diot"), filtroLuz("estatales"),
+                   { clave: "f_cierre", etiqueta: "Cierre del mes" }, { clave: "f_buzon", etiqueta: "Buzón" }, { clave: "f_cancel", etiqueta: "Cancelaciones" }, { clave: "f_listas", etiqueta: "Listas del SAT" }];
+    var VALOR = { f_buzon: "Con algo importante en el Buzón", f_cancel: "Por responder", f_listas: "Con proveedores o clientes en listas", f_cierre: "Le falta algo" };
 
     /* Cierre del mes que se declara (el anterior): XML bajados, validados, constancia, opinión y declaración */
-    function celdaCierre(c) {
+    function celdaCierre(c, rfc) {
         if (!c) return "";
         var falta = c.pasos.filter(function (p) { return !p.hecho; }).map(function (p) { return p.texto + (p.nota ? " (" + p.nota + ")" : ""); });
         var tono = c.hechos === c.total ? "ok" : c.hechos >= c.total - 2 ? "aviso" : "error";
-        return '<span class="tb-cierre-celda" title="' + esc(falta.length ? "Falta: " + falta.join(" · ") : "Todo listo") + '">' +
+        var dicho = falta.length ? "Falta: " + falta.join(" · ") : "Todo listo";
+        return (rfc ? '<a class="tb-cierre-celda" href="/herramientas/cierre/" data-luz="cierre" data-rfc="' + esc(rfc) + '" aria-label="' + esc("Cierre: " + c.hechos + " de " + c.total + ". " + dicho) + '">'
+                    : '<span class="tb-cierre-celda" title="' + esc(dicho) + '">') +
             '<span class="tb-barrita tb-barrita--' + tono + '"><i style="width:' + Math.round(100 * c.hechos / c.total) + '%"></i></span>' +
-            "<b>" + c.hechos + "/" + c.total + "</b></span>";
+            "<b>" + c.hechos + "/" + c.total + "</b>" + (rfc ? "</a>" : "</span>");
     }
     function pintarCierre(lista) {
         var caja = $("tb-cierre"); if (!caja) return;
@@ -146,19 +323,27 @@
     function filas() {
         return E.datos.empresas.map(function (f) {
             var m = motivos(f), em = f.xml_mes.emitido || 0, re = f.xml_mes.recibido || 0;
-            return { rfc: f.rfc, empresa: f.alias || f.rfc, favorito: f.favorito, _f: f, _m: m, estado: estadoFila(f),
+            var luz = { opinion: luzOpinion(f.opinion), constancia: luzConstancia(f.constancia), diot: luzDiot(f.diot),
+                        federales: luzDeclaraciones((f.declaraciones || {}).federales, "No le toca", "Su constancia no trae declaraciones mensuales ni la DIOT."),
+                        estatales: luzDeclaraciones((f.declaraciones || {}).estatales, "Sin activar", "No tiene ningún impuesto estatal activado. Si le toca alguno, márcalo en Clientes, en su ficha, pestaña Obligaciones.") };
+            return { rfc: f.rfc, empresa: f.alias || f.rfc, favorito: f.favorito, _f: f, _m: m, _luz: luz, estado: estadoFila(f),
+                     f_opinion: luz.opinion.e, f_constancia: luz.constancia.e, f_diot: conDiot() ? luz.diot.e : "",
+                     f_federales: conDiot() ? luz.federales.e : "", f_estatales: conEstatales() ? luz.estatales.e : "",
+                     o_federales: TONOS.indexOf(luz.federales.e), o_estatales: TONOS.indexOf(luz.estatales.e),
+                     federales_txt: luz.federales.pasos ? luz.federales.detalle.join(" ") : luz.federales.corto, estatales_txt: luz.estatales.pasos ? luz.estatales.detalle.join(" ") : luz.estatales.corto,
+                     o_opinion: TONOS.indexOf(luz.opinion.e), o_constancia: TONOS.indexOf(luz.constancia.e), o_diot: TONOS.indexOf(luz.diot.e),
+                     diot_txt: luz.diot.corto + (f.diot && f.diot.nota && luz.diot.e !== "ok" && luz.diot.e !== "na" ? " (" + f.diot.nota + ")" : ""),
                      atender: m.map(function (x) { return x[1]; }).join(" · ") || "Nada pendiente",
                      opinion_txt: textoOpinion(f.opinion),
                      constancia_txt: f.constancia ? (f.constancia.del_mes ? "Del mes" : "Falta la del mes (última: " + f.constancia.mes + ")") : "Sin constancia",
                      buzon_nuevos: f.buzon ? importantes(f) : "", cancelaciones: f.cancelaciones || 0,
                      listas: f.listas_urgentes || 0, emitidos_mes: em, recibidos_mes: re, xml_mes: em + " emitidos · " + re + " recibidos",
                      efirma_txt: f.efirma ? "Guardada" : "Falta",
-                     f_opinion: !f.opinion || opinionVieja(f) || /Negativa|No inscrito/.test(f.opinion.resultado || "") ? "Negativa o sin consultar" : "",
-                     f_buzon: importantes(f) ? "Con algo importante en el Buzón" : "",
-                     f_cancel: f.cancelaciones ? "Por responder" : "",
-                     f_listas: f.listas_urgentes ? "Con proveedores o clientes en listas" : "",
+                     f_buzon: importantes(f) ? VALOR.f_buzon : "",
+                     f_cancel: f.cancelaciones ? VALOR.f_cancel : "",
+                     f_listas: f.listas_urgentes ? VALOR.f_listas : "",
                      cierre_txt: f.cierre ? f.cierre.hechos + " de " + f.cierre.total : "",
-                     f_cierre: f.cierre && f.cierre.hechos < f.cierre.total ? "Le falta algo al cierre" : "" };
+                     f_cierre: !f.cierre ? "" : f.cierre.hechos < f.cierre.total ? VALOR.f_cierre : "Completo" };
         });
     }
 
@@ -169,7 +354,8 @@
         // de cancelación); los comunicados normales van aparte, en gris
         var buzonMsj = suma(function (f) { return importantes(f._f); }), cancel = suma(function (f) { return f._f.cancelaciones; });
         var comun = suma(function (f) { return comunicados(f._f); });
-        var neg = n(function (f) { return f._f.opinion && /Negativa|No inscrito/.test(f._f.opinion.resultado || ""); }), sinOp = n(function (f) { return !f._f.opinion || opinionVieja(f._f); });
+        var ef = E.tabla.estadoFiltros(), puestos = ef.filtros, hayPuestos = Object.keys(puestos).length > 0 || !!ef.buscar;
+        var activo = function (id) { return !id ? !hayPuestos : id.indexOf("e:") === 0 ? puestos.estado === id.slice(2) : puestos[id.slice(2)] === VALOR[id.slice(2)]; };
         // [id, título, número, nota, tono]  — id: «e:<estado>» filtra por estado, «f:<clave>» por filtro
         var datos = [
             ["", "Empresas", lista.length, "en tu directorio", ""],
@@ -178,13 +364,12 @@
             ["e:Al día", "Al día", n(function (f) { return f.estado === "Al día"; }), "sin pendientes", "ok"],
             ["f:f_cancel", "Cancelaciones", cancel, cancel ? "por responder en " + n(function (f) { return f.f_cancel; }) + " empresa(s)" : "nada por responder", cancel ? "error" : ""],
             ["f:f_listas", "En listas del SAT", n(function (f) { return f.f_listas; }), "empresas con proveedores o clientes", n(function (f) { return f.f_listas; }) ? "error" : ""],
-            ["f:f_opinion", "Opinión 32-D", neg + sinOp, neg ? neg + " negativa(s) · " + sinOp + " sin revisar este mes" : sinOp + " sin revisar este mes", neg ? "error" : sinOp ? "aviso" : ""],
             ["f:f_buzon", "Buzón por atender", buzonMsj, (buzonMsj ? "en " + n(function (f) { return f.f_buzon; }) + " empresa(s)" : "nada importante") +
                 (comun ? " · " + comun + " comunicado" + (comun === 1 ? "" : "s") + " sin leer" : ""), buzonMsj ? "error" : ""]
         ];
         $("tb-resumen").innerHTML = datos.map(function (d) {
-            return '<button type="button" class="tb-kpi' + (d[4] ? " tb-kpi--" + d[4] : "") + (!d[2] && d[0] ? " tb-kpi--cero" : "") + ((E.filtro || "") === d[0] ? " tb-kpi--activo" : "") +
-                '" data-filtro="' + esc(d[0]) + '"><small>' + esc(d[1]) + "</small><b>" + d[2] + "</b><span>" + esc(d[3]) + "</span></button>";
+            return '<button type="button" class="tb-kpi' + (d[4] ? " tb-kpi--" + d[4] : "") + (!d[2] && d[0] ? " tb-kpi--cero" : "") + (activo(d[0]) ? " tb-kpi--activo" : "") +
+                '" data-filtro="' + esc(d[0]) + '" aria-pressed="' + activo(d[0]) + '"><small>' + esc(d[1]) + "</small><b>" + d[2] + "</b><span>" + esc(d[3]) + "</span></button>";
         }).join("");
     }
 
@@ -258,14 +443,15 @@
 
     async function cargarDespacho() {
         if (!E.tabla) {
+            columnasAlDia();
             E.tabla = FCTabla.estandar({
                 // De fábrica, solo lo que cabe a 100 % en una laptop; lo demás (XML del mes, e.firma, buzón…) en «Columnas».
-                // id nuevo para que nadie se quede con el acomodo anterior de 7 columnas guardado en su navegador.
-                contenedor: $("tb-tabla"), id: "tablero_v3", claveFila: "rfc", catalogo: CATALOGO,
-                predeterminadas: ["empresa", "estado", "atender", "opinion_txt", "constancia_txt", "cierre_txt"],
-                anchoClave: { empresa: 250, estado: 92, atender: 290, opinion_txt: 200, constancia_txt: 125, cierre_txt: 110, xml_mes: 170, efirma_txt: 90 },
+                contenedor: $("tb-tabla"), id: "tablero_v3", claveFila: "rfc", catalogo: CATALOGO.filter(function (c) { return !sinModulo(c.clave); }),
+                predeterminadas: ["empresa", "estado", "atender", "opinion_txt", "constancia_txt", "federales_txt", "estatales_txt", "cierre_txt"],
+                anchoClave: { empresa: 250, estado: 88, atender: 300, opinion_txt: 106, constancia_txt: 98, federales_txt: 90, estatales_txt: 88, diot_txt: 70, cierre_txt: 108, xml_mes: 170, efirma_txt: 90 },
                 buscar: { texto: "Buscar empresa o RFC…", campos: ["empresa", "rfc"] },
-                filtros: FILTROS,
+                filtros: FILTROS.filter(function (x) { return !sinModulo(x.clave); }),
+                alFiltrar: function () { if (!E.tabla) return; cerrarDetalle(); pintarResumen(E.tabla.datos()); pintarSemaforo(); marcarCierre(); },
                 exportar: { nombre: "Tablero_empresas.xlsx", hoja: "Empresas" },
                 vacio: { titulo: "Todavía no tienes empresas", texto: "Regístralas en Clientes: su nombre y su e.firma." },
                 celda: function (c, r) {
@@ -282,9 +468,12 @@
                             return '<button type="button" class="tb-motivo tb-motivo--' + x[0] + '" data-avisos="' + esc(f.rfc) + '">' + esc(x[1]) + "</button>";
                         }).join("") + (r._m.length > 2 ? '<button type="button" class="tb-motivo tb-motivo--mas" data-avisos="' + esc(f.rfc) + '">+' + (r._m.length - 2) + "</button>" : "") + "</span>";
                     }
-                    if (c.clave === "opinion_txt") return celdaOpinion(f.opinion);
-                    if (c.clave === "constancia_txt") return celdaConstancia(f.constancia);
-                    if (c.clave === "cierre_txt") return celdaCierre(f.cierre);
+                    if (c.clave === "opinion_txt") return cuadro("opinion", r);
+                    if (c.clave === "constancia_txt") return cuadro("constancia", r);
+                    if (c.clave === "federales_txt") return cuadro("federales", r);
+                    if (c.clave === "estatales_txt") return cuadro("estatales", r);
+                    if (c.clave === "diot_txt") return cuadro("diot", r);
+                    if (c.clave === "cierre_txt") return celdaCierre(f.cierre, f.rfc);
                     if (c.clave === "xml_mes") return (r.emitidos_mes + r.recibidos_mes) ? esc(r.emitidos_mes) + ' <small class="xml-tenue">emitidos</small> · ' + esc(r.recibidos_mes) + ' <small class="xml-tenue">recibidos</small>' : '<span class="xml-tenue">—</span>';
                     if (c.clave === "buzon_nuevos") return f.buzon ? (importantes(f) ? sello("error", importantes(f) + " por atender") : sello("nada", "—")) +
                         (comunicados(f) ? ' <small class="xml-tenue">' + comunicados(f) + " comunicado" + (comunicados(f) === 1 ? "" : "s") + "</small>" : "") : "";
@@ -297,6 +486,7 @@
                 // «Qué atender»
                 alClic: function (r) { trabajarCon(r.rfc); }
             });
+            prepararSemaforo();
             $("tb-tabla").addEventListener("click", function (e) {
                 var b = e.target.closest("[data-estrella]");
                 if (b) { e.stopPropagation(); marcarFavorita(b.dataset.estrella); return; }
@@ -319,15 +509,39 @@
     }
     function pintarDespacho() {
         var lista = filas();
-        pintarResumen(lista);
         pintarCierre(lista);
-        E.tabla.ponerDatos(lista);
-        // El indicador elegido: «e:…» filtra por estado, «f:…» por uno de los filtros
-        var VALOR = { f_opinion: "Negativa o sin consultar", f_buzon: "Con mensajes sin leer", f_cancel: "Por responder", f_listas: "Con proveedores o clientes en listas", f_cierre: "Le falta algo al cierre" };
-        var fil = E.filtro || "";
-        FILTROS.forEach(function (x) { E.tabla.filtrar(x.clave, null); });
-        if (fil.indexOf("f:") === 0) E.tabla.filtrar(fil.slice(2), VALOR[fil.slice(2)]);
-        else if (fil.indexOf("e:") === 0) E.tabla.filtrar("estado", fil.slice(2));
+        E.tabla.ponerDatos(lista);             // al terminar llama a alFiltrar: ahí se pintan los indicadores y el semáforo
+    }
+    function marcarCierre() {
+        var b = $("tb-cierre").querySelector("[data-filtro]"), si = E.tabla.estadoFiltros().filtros.f_cierre === VALOR.f_cierre;
+        if (b) { b.setAttribute("aria-pressed", si); $("tb-cierre").classList.toggle("tb-cierre--activo", si); }
+    }
+    /* Un indicador: pone su filtro o, si ya está, lo quita (30-dic-2026: se suman entre sí y con los demás; antes, al volver a pedirse
+       los datos, se perdía lo elegido en «Filtros»). «Empresas» los quita todos. */
+    function filtrarIndicador(id) {
+        var x = {}, puestos = E.tabla.estadoFiltros().filtros;
+        if (!id) { E.tabla.limpiar(); }
+        else if (id.indexOf("e:") === 0) x.estado = puestos.estado === id.slice(2) ? null : id.slice(2);
+        else x[id.slice(2)] = puestos[id.slice(2)] === VALOR[id.slice(2)] ? null : VALOR[id.slice(2)];
+        E.tabla.filtrarVarios(x);
+    }
+    /* Quien ya había acomodado sus columnas en este navegador conserva su orden: solo se le agregan Federales y Estatales junto a la constancia y se le
+       quitan los anchos viejos de las dos que ahora son un cuadro. Una sola vez: si después la quita, no regresa. */
+    function columnasAlDia() {
+        try {
+            if (localStorage.getItem("tabla:tablero_v3:semaforo2")) return;
+            localStorage.setItem("tabla:tablero_v3:semaforo2", "1");
+            var cols = JSON.parse(localStorage.getItem("tabla:tablero_v3:cols"));
+            if (!Array.isArray(cols) || !cols.length) return;
+            cols.forEach(function (c) { if (c.clave === "opinion_txt" || c.clave === "constancia_txt") c.ancho = 0; });
+            cols = cols.filter(function (c) { return c.clave !== "diot_txt"; });
+            var nuevas = ["federales_txt", "estatales_txt"].filter(function (k) { return !sinModulo(k) && !cols.some(function (c) { return c.clave === k; }); });
+            if (nuevas.length) {
+                var i = cols.map(function (c) { return c.clave; }), j = Math.max(i.indexOf("constancia_txt"), i.indexOf("opinion_txt"));
+                cols.splice.apply(cols, [j < 0 ? cols.length : j + 1, 0].concat(nuevas.map(function (k) { return { clave: k, ancho: 0 }; })));
+            }
+            localStorage.setItem("tabla:tablero_v3:cols", JSON.stringify(cols));
+        } catch (e) { /* sin memoria del navegador: las de fábrica */ }
     }
     /* 26-nov-2026 (el dueño, k4: «lo cerré en la compu, fui en el celular y no se había cerrado, actualicé con F5 y ya apareció»):
        al volver a la pestaña y cada 2 min mientras se ve (Fiscontable.alVolver), la tabla de «Mis empresas» se vuelve a pedir. Sin
@@ -367,7 +581,9 @@
     /* ---------------------------------------------------------------- vista de la empresa activa */
     async function cargarEmpresa() {
         var caja = $("tb-empresa");
+        var turno = E.turnoEmpresa = (E.turnoEmpresa || 0) + 1;          // 25-dic-2026: si cambian la empresa o el mes a media carga, cuenta la última
         var empresa = await Fiscontable.empresaActiva();
+        if (turno !== E.turnoEmpresa) return;
         E.empresa = empresa;
         if (!empresa) {
             caja.innerHTML = '<div class="ui-vacio">' + Fiscontable.icono("edificio") + "<b>Elige una empresa</b><span>Arriba, en el selector de empresa, o haz clic en una fila de «Mis empresas».</span></div>";
@@ -377,7 +593,8 @@
         var periodo = await Fiscontable.periodoActivo();
         var d;
         try { d = await api("/api/tablero/empresa?rfc=" + encodeURIComponent(empresa.rfc) + (periodo ? "&periodo=" + periodo : "")); }
-        catch (e) { caja.innerHTML = '<div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>No se pudo cargar</b><span>" + esc(e.message) + "</span></div>"; return; }
+        catch (e) { if (turno === E.turnoEmpresa) caja.innerHTML = '<div class="ui-falla">' + Fiscontable.icono("alerta") + "<b>No se pudo cargar</b><span>" + esc(e.message) + "</span></div>"; return; }
+        if (turno !== E.turnoEmpresa) return;
         var mes = d.mes_nombre.charAt(0).toUpperCase() + d.mes_nombre.slice(1);
         var cifra = function (titulo, valor, nota) { return '<div class="tb-cifra"><small>' + esc(titulo) + "</small><b>" + esc(valor) + "</b><span>" + esc(nota || "") + "</span></div>"; };
         var iva = d.iva_estimado;
@@ -397,7 +614,7 @@
                 "</div></div>" +
                 (d.cierre ? '<div class="ui-tarjeta"><p class="tb-titulo">Cierre de ' + esc(d.cierre.mes) + " " + celdaCierre(d.cierre) + '</p><div class="tb-lista">' +
                     d.cierre.pasos.map(function (p) {
-                        return '<a href="' + esc(p.pagina) + '"><span>' + esc(p.texto) + "</span>" + (p.hecho ? sello("ok", "Listo") : sello("aviso", p.nota || "Falta")) + "</a>";
+                        return '<a href="' + esc(p.pagina) + '"' + (p.nota ? ' title="' + esc(p.nota) + '"' : "") + "><span>" + esc(p.texto) + "</span>" + (p.hecho ? sello("ok", "Listo") : sello("aviso", p.duda ? "? " + p.sello : p.sello || p.nota || "Falta")) + "</a>";
                     }).join("") + "</div></div>" : "") +
                 '<div class="ui-tarjeta" id="tb-efirmas-emp"><p class="tb-titulo">e.firma y sellos</p><span class="ui-skel" style="width:70%"></span></div>' +
                 '<div class="ui-tarjeta"><p class="tb-titulo">Próximos vencimientos</p><div class="tb-lista">' +
@@ -445,7 +662,7 @@
     ["tb-resumen", "tb-cierre"].forEach(function (id) {
         if ($(id)) $(id).addEventListener("click", function (e) {
             var b = e.target.closest("[data-filtro]"); if (!b) return;
-            E.filtro = E.filtro === b.dataset.filtro ? null : (b.dataset.filtro || null); pintarDespacho();
+            filtrarIndicador(b.dataset.filtro);
         });
     });
 

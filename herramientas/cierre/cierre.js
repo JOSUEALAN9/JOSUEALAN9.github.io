@@ -1,6 +1,6 @@
 /**
  * cierre.js — Cierre del mes de toda la cartera: una fila por empresa y un cuadro por paso (XML, validados, constancia,
- * opinión, buzón, estatales, voucheo, declaración). Arriba se elige el mes; en un despacho, cada empresa tiene su
+ * opinión, buzón, estatales, voucheo, declaración, DIOT). Arriba se elige el mes; en un despacho, cada empresa tiene su
  * responsable y «Solo los míos» deja las tuyas. Los datos salen de GET /api/cierre (modulos/tablero/router.py).
  */
 (function () {
@@ -11,13 +11,14 @@
     var PASOS = {
         xml: ["XML", "XML del mes descargados"], validados: ["Validados", "Validados ante el SAT"], constancia: ["Constancia", "Constancia del mes"],
         opinion: ["32-D", "Opinión de cumplimiento del mes"], buzon: ["Buzón", "Buzón Tributario (hoy)"], estatales: ["Estatales", "Impuestos estatales presentados"],
-        voucheo: ["Voucheo", "Voucheo del mes"], declaracion: ["Declaración", "Acuse de la declaración mensual guardado"]
+        voucheo: ["Voucheo", "Voucheo del mes"], declaracion: ["Declaración", "Acuse de la declaración mensual guardado"],
+        diot: ["DIOT", "DIOT del mes (vence el último día del mes siguiente)"]
     };
-    var TEXTO = { ok: "Listo", pend: "Pendiente", mal: "Revisar", falta: "Falta", na: "No aplica" };
+    var TEXTO = { ok: "Listo", pend: "Pendiente", mal: "Revisar", falta: "Falta", duda: "Sin revisar", na: "No aplica" };
     var ICONO = {
         ok: '<svg viewBox="0 0 12 12"><path d="M2.5 6.3l2.3 2.3 4.7-5"/></svg>',
         pend: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6"/><path d="M6 4.2V6l1.2.8"/></svg>',
-        mal: "!", falta: '<svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>'
+        mal: "!", duda: "?", falta: '<svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>'
     };
     var fecha = function (iso) { return new Date(iso + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" }).replace(".", ""); };
     var mayus = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -73,7 +74,7 @@
             .concat(d.equipo ? [{ clave: "responsable_txt", etiqueta: "Responsable", tipo: "texto" }] : [])
             .concat([{ clave: "rfc", etiqueta: "RFC", tipo: "texto" }]);
         // En el celular el nombre ocupa menos para que se vean dos o tres pasos sin deslizar
-        var anchos = { empresa: window.innerWidth < 560 ? 150 : 250, avance: 104, situacion: 120, responsable_txt: 160, rfc: 130 };
+        var anchos = { empresa: window.innerWidth < 560 ? 150 : 230, avance: 124, situacion: 120, responsable_txt: 160, rfc: 130 };
         d.columnas.forEach(function (k) { anchos[k] = k === "declaracion" ? 100 : k === "constancia" || k === "validados" || k === "estatales" || k === "voucheo" ? 90 : 70; });
         $("ci-tabla").innerHTML = "";
         E.tabla = FCTabla.estandar({
@@ -138,6 +139,9 @@
         var vence = d.dias < 0 ? '<span class="ci-vencida">venció el ' + esc(fecha(d.vence)) + "</span>"
             : "vence el <b>" + esc(fecha(d.vence)) + "</b>" + (d.dias === 0 ? " (hoy)" : d.dias === 1 ? " (mañana)" : " (en " + d.dias + " días)");
         $("ci-sub").innerHTML = "<b>" + esc(mayus(d.mes)) + " " + d.anio + "</b> · la declaración mensual " + vence + ". Fecha general: revisa la de cada régimen.";
+        // 30-dic-2026 (pase 53, el dueño: «para saber cuáles faltan» y no bajarlas una por una)
+        var faltan = d.filas.some(function (f) { return ["declaracion", "diot"].some(function (k) { return f.pasos[k] && f.pasos[k].e !== "ok"; }); });
+        if (faltan && d.columnas.indexOf("diot") + d.columnas.indexOf("declaracion") > -2) $("ci-sub").innerHTML += ' <a class="ci-traer" href="/herramientas/declaraciones/?varias=' + esc(d.periodo) + '">Traer las que faltan</a>';
         // Avance de la cartera
         var completas = d.filas.filter(function (f) { return f.hechos === f.total; }).length;
         var hechos = d.filas.reduce(function (s, f) { return s + f.hechos; }, 0), total = d.filas.reduce(function (s, f) { return s + f.total; }, 0);
@@ -155,13 +159,17 @@
     async function cargar() {
         if (E.tabla) E.tabla.cargando("Revisando el cierre de tus empresas…");
         else $("ci-tabla").innerHTML = '<div class="ui-vacio"><span>Revisando el cierre de tus empresas…</span></div>';
-        try { E.datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
+        var turno = E.turno = (E.turno || 0) + 1, datos;            // dos meses seguidos: gana el último elegido
+        try { datos = await api("/api/cierre" + (E.periodo ? "?periodo=" + encodeURIComponent(E.periodo) : "")); }
         catch (e) {
+            if (turno !== E.turno) return;
             if (E.tabla) E.tabla.error(e.message, cargar);
             else $("ci-tabla").innerHTML = '<div class="ui-vacio"><b>No se pudo cargar</b><span>' + esc(e.message) + '</span><button type="button" class="ui-btn ui-btn--secundario" id="ci-reintentar">Reintentar</button></div>';
             var b = $("ci-reintentar"); if (b) b.addEventListener("click", cargar);
             return;
         }
+        if (turno !== E.turno) return;
+        E.datos = datos;
         pintar();
     }
 

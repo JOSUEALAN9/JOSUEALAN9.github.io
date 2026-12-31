@@ -43,7 +43,7 @@
     }
 
     function aviso(texto, tipo) {
-        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, tipo === "ok" ? true : tipo ? false : undefined)) return; 
+        if (window.Fiscontable && Fiscontable.avisoBien && Fiscontable.avisoBien($("aviso"), texto, tipo === "ok" ? true : tipo ? false : undefined, true)) return; 
         var a = $("aviso");
         a.textContent = texto || "";
         a.className = "fa-aviso" + (tipo ? " fa-aviso--" + tipo : "");
@@ -96,11 +96,18 @@
         if (r) t += (t ? " " : "") + (r < 30 ? UNI[r] : DEC[Math.floor(r / 10)] + (r % 10 ? " Y " + UNI[r % 10] : ""));
         return t;
     }
+    /* Arriba de esto no se factura: es un dedazo (y ni el número ni la letra caben) */
+    var TOPE = 999999999999.99;
+    function hastaMil(n) {          // 0 a 999,999 con letra (los millones pueden ser miles: 1,200 millones)
+        var m = Math.floor(n / 1000), r = n % 1000;
+        return [m ? (m === 1 ? "MIL" : cientos(m) + " MIL") : "", r ? cientos(r) : ""].filter(Boolean).join(" ");
+    }
     function enLetra(total, moneda) {
+        if (!(total <= TOPE * 2)) return "";
         var entero = Math.floor(total + 1e-9), cent = Math.round((total - entero) * 100);
         if (cent === 100) { entero += 1; cent = 0; }
         var partes = [], mill = Math.floor(entero / 1e6), miles = Math.floor((entero % 1e6) / 1000), resto = entero % 1000;
-        if (mill) partes.push(mill === 1 ? "UN MILLON" : cientos(mill) + " MILLONES");
+        if (mill) partes.push(mill === 1 ? "UN MILLON" : hastaMil(mill) + " MILLONES");
         if (miles) partes.push(miles === 1 ? "MIL" : cientos(miles) + " MIL");
         if (resto) partes.push(cientos(resto));
         var texto = partes.join(" ") || "CERO";
@@ -121,6 +128,19 @@
         if (caja) caja.hidden = !en;
     }
     window.addEventListener("fiscontable:respaldo", pintarRespaldo);
+    /* 21-dic-2026 (dos servidores, etapa 6, B4.2b): después de un corte de golpe del servidor, durante un día, el aviso corto. El texto lo
+       arma el servidor (config.aviso_corte; sin nombrar máquinas) y va como texto, nunca como HTML. Sin corte, no se ve. */
+    function pintarCorte() {
+        var caja = $("aviso-corte"), t = F.cfg && F.cfg.aviso_corte;
+        if (!caja) return;
+        caja.textContent = t ? String(t) : "";
+        caja.hidden = !t;
+    }
+    /* 21-dic-2026 (etapa 6, B4.2b): «Puede haber una factura de las 16:02 que todavía no se ve aquí…» (409, detail.estado
+       «confirmar_corte»): la primera factura y el primer recibo de pago de una empresa que tenía una a medias al momento del corte. Si la
+       persona no confirma, no se timbra nada. */
+    var NO_CONFIRMO_CORTE = "No se timbró. Revisa Emitidas (y el portal del SAT) antes de repetirla.";
+    function pideCorte(e) { return !!e && e.status === 409 && e.estado === "confirmar_corte"; }
 
     async function iniciar() {
         pintarRespaldo();
@@ -129,6 +149,7 @@
         if (!(await Fiscontable.exigirModulo("facturacion"))) return;
         try { F.cfg = await json("/api/facturacion/config"); }
         catch (e) { aviso(e.message, "error"); return; }
+        pintarCorte();
         var c = F.cfg.catalogos;
         $("r-regimen").innerHTML = opciones(c.regimenes, "", true, "Elige…");
         $("r-uso").innerHTML = opciones(c.usos, "G03", true);
@@ -149,11 +170,12 @@
         $("chip-modo").hidden = F.cfg.produccion;
         eventos();
         F.empresa = await Fiscontable.empresaActiva();
+        await prepararRecuerdo();
         window.addEventListener("fiscontable:empresa", function (ev) { cambiarDeEmpresa(ev.detail); });
         F.vista = F.incrustado ? "config" : (Fiscontable.url("vista") || "nueva");     // con F5 se queda en la misma vista
         leerRep();
         window.addEventListener("fiscontable:config", recargarConfig);
-        nuevaFactura();
+        nuevaFactura();                                            // sin F.emisor todavía: no toca lo recordado (olvidarCaptura)
         irPaso(1);
         elegirEmpresa();
         vista(F.vista);
@@ -235,12 +257,16 @@
         if (!F.emisor || !nueva || F.emisor.rfc !== nueva.rfc) F.cambiosEmpresa = (F.cambiosEmpresa || 0) + 1;
         turnoEmpresa = turnoEmpresa.then(function () { return cambiarDeEmpresaYa(nueva); }).catch(function (e) {
             if (window.console) console.error(e);
-            nuevaFactura(); F.empresa = nueva; elegirEmpresa();
+            nuevaFactura(true); F.empresa = nueva; elegirEmpresa();
         });
     }
+    // 25-dic-2026 (lección 330): lo que contesta el servidor de una empresa solo vale si sigue siendo la elegida. Las facturas de A salían (y se
+    // podían cancelar) con B arriba, si la respuesta de A llegaba al final
+    function sigueEn(rfc) { return !!F.empresa && F.empresa.rfc === rfc; }
     function hayCaptura() {
         if (F.borradorId || F.recurrenteId || F.facturandoCot || F.cotizacionId || F.sustituye) return true;
         if ($("r-rfc").value.trim() || $("r-nombre").value.trim()) return true;
+        if ($("p-notas").value.trim() || $("p-pedido").value.trim() || $("p-condiciones").value.trim() || F.relaciones.length) return true;
         return F.conceptos.some(function (c) { return !conceptoEnBlanco(c); });
     }
     async function cambiarDeEmpresaYa(nueva) {
@@ -250,37 +276,49 @@
         for (var i = 0; i < 200 && $("dlg-confirmar").open && $("btn-confirmar").disabled; i++) await new Promise(function (r) { setTimeout(r, 300); });
         if ($("dlg-confirmar").open) $("dlg-confirmar").close();
         F.pendiente = null; F.confirmando = null;
+        if (F.recuperando) await F.recuperando;
+        var espera = false;
         if (antes && hayCaptura()) {
             var guardar = await preguntarCaptura(antes, nueva);
-            if (guardar) await guardarCapturaDe(antes);
+            if (guardar && !(await guardarCapturaDe(antes))) {
+                espera = recordarCaptura();          // 25-dic-2026: no se pudo guardar; se queda en esta pestaña, con su empresa
+                Fiscontable.toast(F.noGuardo + (espera ? " Te espera aquí al regresar a " + nombreEmisor(antes) + "." : " La factura se descartó para no timbrarla con otra empresa."));
+            }
         }
-        nuevaFactura();
+        nuevaFactura(espera);
         F.empresa = nueva;
         elegirEmpresa();
     }
     function nombreEmisor(e) { return (e && (e.alias || e.nombre)) || (e && e.rfc) || "la empresa anterior"; }
     // ¿Guardar como prefactura de A o descartar? Cerrar la ventana (Esc) guarda: así nada se pierde sin querer.
     function preguntarCaptura(antes, nueva) {
+        var de = nombreEmisor(antes), a = nombreEmisor(nueva);
+        var liga = F.recurrenteId ? " Es una recurrente: sigue pendiente en «Hoy toca facturar» de " + de + "."
+            : F.facturandoCot || F.cotizacionId ? " Viene de una cotización de " + de + ": la cotización sigue como estaba." : "";
+        if (enDuda()) liga += " Se mandó a timbrar y no sabemos si salió: revisa sus Emitidas antes de volver a hacerla.";
+        return preguntarPorCaptura({ titulo: "¿Qué hacemos con la factura que llevabas de " + de + "?",
+            texto: "Cambiaste a " + a + ". Esa factura es de " + de + " y no se puede timbrar con otra empresa: la guardamos como prefactura de " + de + " o la descartamos." + liga,
+            si: "Guardar como prefactura de " + de }).then(function (r) { return r !== "descartar"; });
+    }
+    /* La ventana de «¿qué hacemos con ella?»: "guardar", "descartar" y, con o.seguir, "seguir"; null al cerrarla (Esc). */
+    function preguntarPorCaptura(o) {
         return new Promise(function (listo) {
-            var dlg = document.createElement("dialog");
-            dlg.className = "ui-modal fc-confirmar"; dlg.id = "dlg-cambio-empresa";
+            var dlg = document.createElement("dialog"), boton = function (r, tono) { return '<button type="button" class="ui-btn ui-btn--' + tono + ' ui-btn--32" data-r="' + r + '"></button>'; };
+            dlg.className = "ui-modal fc-confirmar"; dlg.id = o.seguir ? "dlg-captura-abierta" : "dlg-cambio-empresa";
             dlg.innerHTML = '<div class="ui-modal__cuerpo"><h3></h3><p class="fc-confirmar__texto"></p></div>' +
-                '<div class="ui-modal__pie"><button type="button" class="ui-btn ui-btn--secundario ui-btn--32" data-r="no">Descartar</button>' +
-                '<button type="button" class="ui-btn ui-btn--primario ui-btn--32" data-r="si"></button></div>';
-            var de = nombreEmisor(antes), a = nombreEmisor(nueva);
-            dlg.querySelector("h3").textContent = "¿Qué hacemos con la factura que llevabas de " + de + "?";
-            var liga = F.recurrenteId ? " Es una recurrente: sigue pendiente en «Hoy toca facturar» de " + de + "."
-                : F.facturandoCot || F.cotizacionId ? " Viene de una cotización de " + de + ": la cotización sigue como estaba." : "";
-            dlg.querySelector(".fc-confirmar__texto").textContent = "Cambiaste a " + a + ". Esa factura es de " + de +
-                " y no se puede timbrar con otra empresa: la guardamos como prefactura de " + de + " o la descartamos." + liga;
-            dlg.querySelector('[data-r="si"]').textContent = "Guardar como prefactura de " + de;
+                '<div class="ui-modal__pie fa-pie-captura">' + boton("no", "secundario") + (o.seguir ? boton("si", "secundario") + boton("seguir", "primario") : boton("si", "primario")) + "</div>";
+            dlg.querySelector("h3").textContent = o.titulo;
+            dlg.querySelector(".fc-confirmar__texto").textContent = o.texto;
+            dlg.querySelector('[data-r="no"]').textContent = "Descartar";
+            dlg.querySelector('[data-r="si"]').textContent = o.si;
+            if (o.seguir) dlg.querySelector('[data-r="seguir"]').textContent = o.seguir;
             var hecho = false;
             function fin(r) { if (hecho) return; hecho = true; try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); listo(r); }
-            dlg.addEventListener("click", function (e) { var b = e.target.closest("[data-r]"); if (b) fin(b.dataset.r === "si"); });
-            dlg.addEventListener("cancel", function (e) { e.preventDefault(); fin(true); });
+            dlg.addEventListener("click", function (e) { var b = e.target.closest("[data-r]"); if (b) fin({ no: "descartar", si: "guardar", seguir: "seguir" }[b.dataset.r]); });
+            dlg.addEventListener("cancel", function (e) { e.preventDefault(); fin(null); });
             document.body.appendChild(dlg);
             dlg.showModal();
-            dlg.querySelector('[data-r="si"]').focus();
+            dlg.querySelector(".ui-btn--primario").focus();
         });
     }
     /* La captura se guarda como prefactura de la empresa ANTERIOR (su RFC), sin ligas: ni recurrente ni cotización ni la
@@ -295,8 +333,10 @@
         try {
             await enviar("/api/facturacion/borradores", "POST", { id: suelta ? suelta.id : null, rfc: antes.rfc, nombre: nombre, captura: cap, total: total });
             Fiscontable.toast("Se guardó como prefactura de " + nombreEmisor(antes) + ": «" + nombre + "».");
+            return true;
         } catch (e) {
-            Fiscontable.toast("No se pudo guardar la prefactura de " + nombreEmisor(antes) + ": " + e.message + " La factura se descartó para no timbrarla con otra empresa.");
+            F.noGuardo = "No se pudo guardar la prefactura de " + nombreEmisor(antes) + ": " + e.message;
+            return false;
         }
     }
 
@@ -305,10 +345,23 @@
         $("sin-empresa").hidden = hay;
         document.querySelectorAll("[data-panel]").forEach(function (p) { if (!hay) p.hidden = true; });
         if (!hay) { $("chip-timbres").hidden = true; return; }
+        if (F.listasDe !== F.empresa.rfc) {               // mientras llega lo suyo, nada de la anterior (ni «Cancelar» sus facturas)
+            if (F.listasDe) {
+                F.emitidas = []; F.intentos = []; F.receptores = []; F.productos = []; F.borradores = []; F.recurrentes = []; F.cot = []; F.cotCfg = null; F.pendientes = [];
+                $("filas-emitidas").innerHTML = '<tr><td colspan="6">Cargando…</td></tr>';
+                $("lista-cotizaciones").innerHTML = $("lista-borradores").innerHTML = $("pg-lista").innerHTML = ""; $("recurrentes-hoy").hidden = true;
+            }
+            F.listasDe = F.empresa.rfc;
+        }
         F.emisor = F.cfg.empresas.filter(function (e) { return e.rfc === F.empresa.rfc; })[0] || null;
-        if (!F.emisor) { aviso("Esa empresa no está en tu directorio.", "error"); return; }
+        if (!F.emisor) { F.recuperada = null; aviso("Esa empresa no está en tu directorio.", "error"); return; }
         aviso("");
         pintarEmisor();
+        // 25-dic-2026: lo que llevaba de ESTA empresa en esta pestaña, una vez por empresa (elegirEmpresa también corre al cerrar Configuración)
+        if (F.recuperada !== F.emisor.rfc) { F.recuperada = F.emisor.rfc; F.recuperando = recuperarCaptura().catch(function (e) {
+            if (window.console) console.error(e);          // algo guardado que ya no se entiende: se empieza en limpio
+            nuevaFactura();
+        }).then(function () { F.recuperando = null; }); }
         prepararAutoriza();
         vista(F.vista || "nueva");
         cargarEmitidas();
@@ -324,8 +377,10 @@
     }
 
     async function cargarRecurrentes() {
-        var caja = $("recurrentes-hoy");
-        try { F.recurrentes = await json("/api/facturacion/recurrentes?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.recurrentes = []; }
+        var caja = $("recurrentes-hoy"), rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/recurrentes?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.recurrentes = lista;
         caja.hidden = !F.recurrentes.length;
         /* 21-nov-2026 (revisión de Fable): un renglón por recurrente, con la fecha que le tocaba. Una atrasada o una que falló
            ya no sale sola: se timbra aquí o se omite ese periodo («Omitir este periodo», con confirmación). */
@@ -337,6 +392,8 @@
             /* 19-nov: si la de hoy quedó sin confirmar con el PAC, no se ofrece timbrarla a mano (sería otra factura) */
             if (r.revisando) nota = '<small class="fa-nota">Revisando con el PAC si se timbró; no la vuelvas a timbrar.</small>';
             else if (r.error) nota = '<small class="fa-mal">' + (r.espera_motivo === "duplicada" ? "No se timbró sola: " : "No se pudo timbrar sola: ") + esc(r.error) + "</small>";
+            else if (r.espera_motivo === "cauteloso" || r.espera_motivo === "corte")      /* (etapa 6) después de un corte */
+                nota = '<small class="fa-nota">No se timbró sola: hubo un corte. Revisa Emitidas y, si no está, tímbrala tú u omite el periodo.</small>';
             else if (x.atrasada && r.modo === "timbrar") nota = '<small class="fa-nota">Una factura atrasada no se timbra sola: tímbrala tú o, si ese periodo ya se facturó o no va, omítelo.</small>';
             return '<li class="fa-hoy__fila"><div class="fa-hoy__que">' +
                 (r.revisando ? "<span>" + nombre + "</span>" : '<button type="button" class="fa-link" data-recurrente="' + esc(x.id) + '">' + nombre + "</button>") +
@@ -384,8 +441,10 @@
         $("punto-config").hidden = e.listo;
         var falta = $("falta-config");
         if (!prod) {
-            falta.innerHTML = "<b>Modo de pruebas:</b> se timbra con el RFC de prueba del SAT (" + esc(F.cfg.prueba.rfc) +
-                "). No gasta timbres ni tiene validez fiscal; sirve para conocer el módulo. Tus series y folios sí avanzan.";
+            // 25-dic-2026: a un integrante con «Solo estas» el servidor le quita el RFC de prueba (no es de los suyos): la página entera
+            // se quedaba en blanco
+            falta.innerHTML = "<b>Modo de pruebas:</b> se timbra con el RFC de prueba del SAT" + (F.cfg.prueba ? " (" + esc(F.cfg.prueba.rfc) + ")" : "") +
+                ". No gasta timbres ni tiene validez fiscal; sirve para conocer el módulo. Tus series y folios sí avanzan.";
             falta.className = "fa-aviso";
             falta.hidden = false;
         } else {
@@ -426,6 +485,7 @@
         $("btn-reemplazar-csd").hidden = !e.csd;
         $("btn-quitar-csd").hidden = !e.csd;
         pintarLogo();
+        pintarNombresCorreo();
         $("c-loc-usa").checked = !!e.usa_locales; $("c-loc-lista").hidden = !e.usa_locales;      // Configuración › Impuestos locales
         $("c-timbres-empresa").textContent = e.timbres || 0;
         $("c-timbres-cuenta").textContent = F.cfg.timbres_cuenta === null ? "Sin tope" : (F.cfg.timbres_cuenta || 0);
@@ -444,82 +504,227 @@
         pintarFolio();
     }
 
-    /* ---------------------------------------------------- manifiesto del PAC (uno por empresa y PAC) */
-    async function cargarManifiesto() {
-        if (!F.emisor) return;
-        if (F.man && F.man.rfc === F.emisor.rfc) { pintarManifiesto(); return; }
-        $("c-man-pacs").innerHTML = '<p class="fa-nota">Cargando…</p>';
-        try { F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc)); }
-        catch (e) { $("c-man-pacs").innerHTML = '<p class="fa-nota">' + esc(e.message) + "</p>"; return; }
-        pintarManifiesto();
+    /* ---------------------------------------------------- manifiesto del PAC (uno por empresa y PAC)
+       21-dic-2026: el PAC es ICA (el de MultiFacturas) y se firma desde aquí con la API de SW («Firmar con ICA», solo si el
+       servidor dice firma_en_linea). La firma la hace el servidor con la e.firma guardada de la empresa (la llave no sale de
+       ahí). Sin firma en línea, o si ya se tiene el acuse en PDF, se sube a mano. Luna Soft ya no. */
+    function rutaMan(rfc) { return "/api/facturacion/manifiesto/" + encodeURIComponent(rfc); }
+    /* Por qué aquí no se puede firmar, subir ni quitar (o null): solo consulta / «Ver como», o el ambiente de pruebas, donde el
+       servidor contesta 403 a todo lo que escribe en el manifiesto (core/ambiente) y lo dice en tramite_bloqueado. */
+    function sinCambiosMan() {
+        return (window.Fiscontable && Fiscontable.soloConsulta ? Fiscontable.soloConsulta() : null) ||
+            (F.man && F.emisor && F.man.rfc === F.emisor.rfc && F.man.tramite_bloqueado) || null;
     }
 
+    /* El manifiesto de la empresa abierta: uno solo en camino por empresa, y la respuesta solo se queda si sigue siendo la
+       elegida (lección 90: la de otra empresa no se pinta encima). */
+    function asegurarMan() {
+        var rfc = F.emisor && F.emisor.rfc;
+        if (!rfc) return Promise.resolve(null);
+        if (F.man && F.man.rfc === rfc) return Promise.resolve(F.man);
+        if (F.manPidiendo && F.manPidiendo.rfc === rfc) return F.manPidiendo.p;
+        var p = json(rutaMan(rfc)).then(function (m) {
+            if (F.emisor && F.emisor.rfc === rfc) F.man = m;
+            return F.emisor && F.emisor.rfc === rfc ? m : null;
+        });
+        F.manPidiendo = { rfc: rfc, p: p };
+        var soltar = function () { if (F.manPidiendo && F.manPidiendo.p === p) F.manPidiendo = null; };
+        p.then(soltar, soltar);
+        return p;
+    }
+
+    async function cargarManifiesto() {
+        if (!F.emisor) return;
+        // tras una firma que terminó en error, al volver a abrir la pestaña se pregunta otra vez al servidor cómo quedó
+        if (F.manDudoso && F.manDudoso === F.emisor.rfc) { F.manDudoso = null; if (F.man && F.man.rfc === F.emisor.rfc) F.man = null; }
+        if (F.man && F.man.rfc === F.emisor.rfc) { pintarManifiesto(); return; }
+        var rfc = F.emisor.rfc;
+        $("c-man-pacs").innerHTML = '<p class="fa-nota">Cargando…</p>';
+        try { await asegurarMan(); }
+        catch (e) { if (F.emisor && F.emisor.rfc === rfc) $("c-man-pacs").innerHTML = '<p class="fa-nota">' + esc(e.message) + "</p>"; return; }
+        if (F.man && F.emisor && F.man.rfc === F.emisor.rfc) pintarManifiesto();
+    }
+
+    function acusePendiente(g) { return !!(g && !g.hay_pdf && g.revision && g.revision.acuse_pendiente); }
+
     function pintarManifiesto() {
-        var m = F.man, exige = exigeManifiesto();
-        $("c-man-estado").textContent = m.firmado ? "Guardado" : exige ? "Falta" : "Opcional";
-        $("c-man-estado").className = "fa-chip " + (m.firmado ? "fa-chip--ok" : "fa-chip--gris");
+        var m = F.man, exige = exigeManifiesto(), linea = !!m.firma_en_linea;
+        var g0 = (m.pacs[0] || {}).guardado;
+        $("c-man-estado").textContent = m.firmado ? (acusePendiente(g0) ? "Acuse pendiente" : "Guardado") : exige ? "Falta" : "Opcional";
+        $("c-man-estado").className = "fa-chip " + (m.firmado ? (acusePendiente(g0) ? "fa-chip--aviso" : "fa-chip--ok") : "fa-chip--gris");
         $("c-man-obligatorio").hidden = !exige;           // 24-nov-2026: sin exigirlo, la caja dice que es opcional
         $("c-man-opcional").hidden = exige;
+        $("c-man-pasos").innerHTML = m.tramite_bloqueado ? "<li>" + esc(m.tramite_bloqueado) + "</li>" : linea
+            ? "<li>La empresa necesita su <b>e.firma guardada</b> en Fiscontable (Clientes › su ficha). No es el sello digital.</li>" +
+              "<li>Da <b>«Firmar con ICA»</b>. Fiscontable firma con esa e.firma (la llave no sale del servidor) y guarda el acuse en PDF.</li>"
+            : "<li>La firma en línea con ICA todavía no está activa en el servidor; el administrador la activa.</li>" +
+              "<li>Si ya tienes el <b>acuse del manifiesto de ICA</b> en PDF, súbelo aquí: Fiscontable revisa que sea de esta empresa y lo guarda.</li>";
+        var motivo = sinCambiosMan();
         $("c-man-pacs").innerHTML = m.pacs.map(function (p) {
-            var g = p.guardado, rv = (g && g.revision) || {};
-            var abrir = '<a class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">Abrir página de ' + esc(p.nombre) + " para firmar ↗</a>";
+            var g = p.guardado, rv = (g && g.revision) || {}, pendiente = acusePendiente(g);
+            var enLinea = linea && p.metodo === "api";
             var datos = g ? [
                 g.folio ? "Folio <b>" + esc(g.folio) + "</b>" : "",
+                rv.origen === "PDF subido a mano" ? "acuse subido a mano" : rv.solicitud ? "firmado desde Fiscontable" : "",
+                rv.ambiente === "pruebas" ? "ambiente de pruebas de ICA" : "",
                 rv.nombre ? "Firmó <b>" + esc(rv.nombre) + "</b>" : "",
-                rv.serie ? "e.firma núm. " + esc(rv.serie) : "",
                 rv.sello_verificado ? "✓ Sello comprobado con la e.firma guardada" : ""
             ].filter(Boolean).join(" · ") : "";
-            return '<div class="fa-man-pac' + (g ? " fa-man-pac--ok" : "") + '" data-pac="' + p.id + '">' +
+            var abrir = p.url && p.metodo !== "api"           // un PAC que se firma en su propia página (hoy ninguno)
+                ? '<a class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">Abrir página de ' + esc(p.nombre) + " para firmar ↗</a>" : "";
+            // Revisión del 21-dic-2026: lo ya firmado desde aquí no se firma otra vez (sería un segundo manifiesto en el PAC; el
+            // servidor tampoco lo hace). Con un acuse subido a mano sí: ese no pasó por ICA desde Fiscontable.
+            var firmar = enLinea && !motivo && !(g && rv.solicitud)
+                ? '<button type="button" class="fa-btn ' + (g ? "fa-btn--suave" : "fa-btn--principal") + '" data-man-firmar data-fc-cambia>Firmar con ICA</button>' : "";
+            var chip = g ? (pendiente ? "✓ Firmado · acuse pendiente" : "✓ Firmado" + (g.firmado_en ? " el " + fechaCorta(g.firmado_en + "T12:00:00") : "")) : "Sin manifiesto";
+            return '<div class="fa-man-pac' + (g ? " fa-man-pac--ok" : "") + '" data-pac="' + esc(p.id) + '">' +
                 '<div class="fa-man-pac__cabeza"><div><small>' + esc(p.etiqueta) + "</small><b>" + esc(p.nombre) + "</b></div>" +
-                '<span class="fa-chip ' + (g ? "fa-chip--ok" : "fa-chip--gris") + '">' + (g ? "✓ Firmado" + (g.firmado_en ? " el " + fechaCorta(g.firmado_en + "T12:00:00") : "") : "Sin manifiesto") + "</span></div>" +
+                '<span class="fa-chip ' + (g ? (pendiente ? "fa-chip--aviso" : "fa-chip--ok") : "fa-chip--gris") + '">' + esc(chip) + "</span></div>" +
                 (g ? '<p class="fa-nota">' + datos + (g.hay_pdf ? ' · <button type="button" class="fa-link" data-man-bajar="pdf">Ver PDF</button>' : "") + "</p>" : "") +
-                '<div class="fa-man-acciones">' + abrir +
-                (g ? '<button type="button" class="fa-link" data-man-reemplazar>Reemplazar PDF</button><button type="button" class="fa-link fa-link--rojo" data-man-quitar>Quitar</button>' : "") + "</div>" +
-                '<div class="fa-rejilla fa-man-subir"' + (g ? " hidden" : "") + ">" +
-                '<label class="fa-campo fa-c4"><span>Manifiesto en PDF (el que descargaste al firmar)</span><input type="file" accept=".pdf,application/pdf" class="fa-archivo" data-man-pdf></label>' +
-                '<div class="fa-campo fa-c2 fa-al-fondo"><button type="button" class="fa-btn fa-btn--principal fa-ancho" data-man-guardar>Subir y revisar</button></div></div></div>';
+                (pendiente ? '<p class="fa-aviso fa-aviso--alerta fa-man-pendiente"><b>Acuse pendiente.</b> El manifiesto quedó firmado con ICA, pero SW todavía no entrega el PDF del acuse. ' +
+                    (linea ? "Pídelo otra vez en unos minutos." : "") + "</p>" : "") +
+                '<div class="fa-man-acciones">' + firmar + abrir +
+                (pendiente && linea ? '<button type="button" class="fa-btn fa-btn--suave" data-man-acuse>Pedir el acuse</button>' : "") +
+                (motivo ? "" : '<button type="button" class="fa-link" data-man-reemplazar aria-expanded="false">' + (g ? "Reemplazar con otro PDF" : enLinea ? "¿Ya tienes el acuse en PDF? Súbelo" : "Subir el acuse en PDF") + "</button>") +
+                (g && !motivo ? '<button type="button" class="fa-link fa-link--rojo" data-man-quitar data-fc-cambia>Quitar</button>' : "") + "</div>" +
+                '<div class="fa-rejilla fa-man-subir"' + (g || enLinea || motivo ? " hidden" : "") + ">" +
+                '<label class="fa-campo fa-c4"><span>Acuse del manifiesto de ICA en PDF</span><input type="file" accept=".pdf,application/pdf" class="fa-archivo" data-man-pdf></label>' +
+                '<div class="fa-campo fa-c2 fa-al-fondo"><button type="button" class="fa-btn ' + (enLinea ? "fa-btn--suave" : "fa-btn--principal") + ' fa-ancho" data-man-guardar data-fc-cambia>Subir y revisar</button></div></div></div>';
         }).join("");
+        // si la fila para subir ya está a la vista, el enlace que la abre sobra (en solo consulta no se pinta: lección 8)
+        var sub = $("c-man-pacs").querySelector(".fa-man-subir");
+        var rem = $("c-man-pacs").querySelector("[data-man-reemplazar]");
+        if (sub && rem) rem.hidden = !sub.hidden;
+    }
+
+    function msjMan(texto, tipo, el) {
+        var m = el || $("msj-man");
+        m.textContent = texto || "";
+        m.className = "fa-nota fa-man-msj" + (tipo === "error" ? " fa-man-msj--error" : tipo === "ok" ? " fa-man-msj--ok" : tipo === "aviso" ? " fa-man-msj--aviso" : "");
+    }
+
+    /* El error de firmar en palabras de quien factura: lo que solo el administrador arregla (la cuenta de SW) se dice así;
+       lo demás (e.firma que falta, vencida, SW sin contestar) es el texto del servidor, que ya lo dice claro. */
+    function errorFirma(e) {
+        var t = String((e && e.message) || "");
+        if (/Falta configurar la cuenta de SW/i.test(t)) return "La firma en línea con ICA no está configurada en el servidor. Avísale al administrador; mientras, puedes subir el acuse en PDF.";
+        if (/token/i.test(t)) return "ICA (SW) no aceptó la cuenta de Fiscontable para firmar manifiestos. Avísale al administrador. No se firmó nada.";
+        if (!e || !e.status) return "No hubo respuesta del servidor. Revisa tu conexión y vuelve a abrir esta pestaña para ver si quedó firmado antes de intentar otra vez.";
+        return t || "No se pudo firmar el manifiesto.";
+    }
+
+    /* «Firmar con ICA»: confirma (es un trámite con el PAC), firma y deja dicho cómo quedó. decir(texto, tipo) pone el mensaje
+       donde va (la caja, la ventana o «Activar facturación»); hecho(r, texto, tipo) recibe la respuesta. */
+    async function firmarManifiesto(boton, decir, hecho) {
+        decir = decir || msjMan;
+        if (!F.emisor || !F.man || F.man.rfc !== F.emisor.rfc || !F.man.firma_en_linea || F.firmandoMan || sinCambiosMan()) return;
+        var rfc = F.emisor.rfc, nombre = F.emisor.razon_social || F.emisor.alias || rfc;
+        F.firmandoMan = true;                              // también mientras se pregunta: dos clics no abren dos preguntas
+        var si = await Fiscontable.confirmar({
+            titulo: "¿Firmar el manifiesto con ICA?",
+            texto: "Es un trámite con el PAC: Fiscontable firma con la e.firma guardada de " + nombre + " (" + rfc + ") la autorización para que ICA, " +
+                "el PAC de MultiFacturas, timbre sus facturas y entregue copia al SAT. Queda registrado en ICA; se hace una sola vez.",
+            si: "Firmar con ICA" });
+        if (!si || !F.emisor || F.emisor.rfc !== rfc) { F.firmandoMan = false; return; }
+        var texto = boton.textContent;
+        boton.disabled = true; boton.textContent = "Firmando con ICA…"; boton.setAttribute("aria-busy", "true");
+        decir("Firmando con ICA… puede tardar unos segundos.", "");
+        var r = null, err = null;
+        try { r = await json(rutaMan(rfc) + "/firmar", { method: "POST" }); } catch (e) { err = e; }
+        F.firmandoMan = false;
+        boton.disabled = false; boton.textContent = texto; boton.removeAttribute("aria-busy");
+        if (!F.emisor || F.emisor.rfc !== rfc) {           // cambió de empresa mientras tanto: se dice sin pintar encima de la otra
+            if (F.man && F.man.rfc === rfc) F.man = null;
+            Fiscontable.toast(err ? "No se firmó el manifiesto de " + rfc + ": " + errorFirma(err) : "Manifiesto de " + rfc + " firmado con ICA.");
+            return;
+        }
+        if (err) { F.manDudoso = rfc; decir(errorFirma(err), "error"); alDiaMan(rfc, decir, hecho); return; }
+        F.man = r;
+        var a = r.firmado_ahora || {}, folio = a.folio ? " (folio " + a.folio + ")" : "";
+        var t = a.ya_estaba
+            ? "Esta empresa ya tenía su manifiesto firmado con ICA" + folio + ": no se firmó otra vez." + (a.acuse_pendiente ? " El acuse en PDF sigue pendiente." : "")
+            : a.acuse_pendiente
+            ? "Quedó firmado con ICA" + folio + ", pero el acuse en PDF quedó pendiente: SW todavía no lo entrega. Da «Pedir el acuse» en unos minutos."
+            : "✓ Manifiesto firmado con ICA" + folio + " y acuse guardado." + (exigeManifiesto() ? " Ya puedes timbrar con esta empresa." : "");
+        if (hecho) hecho(r, t, a.acuse_pendiente ? "aviso" : "ok");
+    }
+
+    /* Tras un error al firmar se vuelve a leer cómo quedó en el servidor: si resulta que sí está firmado (lo firmó otra persona,
+       o la respuesta no llegó), se dice y se pinta; si no cambió nada, no se repinta (el botón y el foco se quedan donde están). */
+    function alDiaMan(rfc, decir, hecho) {
+        json(rutaMan(rfc)).then(function (m) {
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
+            var antes = !!(F.man && F.man.rfc === rfc && F.man.firmado);
+            F.man = m;
+            if (!m.firmado || antes) return;
+            var g = (m.pacs[0] || {}).guardado || {};
+            var t = "Sí quedó firmado con ICA" + (g.folio ? " (folio " + g.folio + ")" : "") + "." + (acusePendiente(g) ? " El acuse en PDF quedó pendiente: da «Pedir el acuse» en unos minutos." : "");
+            if (hecho) hecho(m, t, acusePendiente(g) ? "aviso" : "ok"); else decir(t, "ok");
+        }, function () { /* sin respuesta: queda el error que ya se dijo */ });
+    }
+
+    async function pedirAcuse(boton) {
+        if (!F.emisor) return;
+        var rfc = F.emisor.rfc;
+        boton.disabled = true; msjMan("Pidiendo el acuse a SW…");
+        try {
+            var r = await json(rutaMan(rfc) + "/sw");
+            var m = await json(rutaMan(rfc));
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
+            F.man = m;
+            despuesManifiesto(r.acuse_completado ? "✓ Ya llegó el acuse del manifiesto; quedó guardado." :
+                !r.disponible ? "La firma en línea con ICA no está configurada en el servidor. Avísale al administrador." :
+                "SW todavía no entrega el acuse. Vuelve a pedirlo más tarde; el manifiesto ya cuenta como firmado.", r.acuse_completado ? "ok" : "aviso");
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) { msjMan(errorFirma(e), "error"); boton.disabled = false; } }
     }
 
     async function manifiestoClic(ev) {
         var caja = ev.target.closest("[data-pac]"); if (!caja || !F.emisor) return;
-        var pac = caja.dataset.pac, base = "/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc);
-        if (ev.target.closest("[data-man-reemplazar]")) { caja.querySelector(".fa-man-subir").hidden = false; return; }
+        var pac = caja.dataset.pac, base = rutaMan(F.emisor.rfc);
+        var rem = ev.target.closest("[data-man-reemplazar]");
+        if (rem) { var sb = caja.querySelector(".fa-man-subir"); sb.hidden = !sb.hidden; rem.setAttribute("aria-expanded", String(!sb.hidden)); if (!sb.hidden) sb.querySelector("input").focus(); return; }
+        var f = ev.target.closest("[data-man-firmar]");
+        if (f) { firmarManifiesto(f, null, function (r, t, tipo) { despuesManifiesto(t, tipo); }); return; }
+        var ac = ev.target.closest("[data-man-acuse]");
+        if (ac) { pedirAcuse(ac); return; }
         var b = ev.target.closest("[data-man-bajar]");
         if (b) {
             try {
                 var r = await api(base + "/" + pac + "/" + b.dataset.manBajar);
                 var url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-                a.href = url; a.download = "Manifiesto_" + pac + "_" + F.emisor.rfc + "." + b.dataset.manBajar;
+                a.href = url; a.download = "Manifiesto_" + pac.toUpperCase() + "_" + F.emisor.rfc + "." + b.dataset.manBajar;
                 document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-            } catch (e) { $("msj-man").textContent = e.message; }
+            } catch (e) { msjMan(e.message, "error"); }
             return;
         }
+        var rfc = F.emisor.rfc, sigue = function () { return !!(F.emisor && F.emisor.rfc === rfc); };   // la respuesta es de ESTA empresa
         if (ev.target.closest("[data-man-quitar]")) {
-            if (!(await Fiscontable.preguntar("¿Quitar el acuse guardado de este PAC? (no cambia nada en el PAC ni en el SAT)"))) return;
-            try { F.man = await json(base + "/" + pac, { method: "DELETE" }); despuesManifiesto("Acuse quitado."); }
-            catch (e) { $("msj-man").textContent = e.message; }
+            if (!(await Fiscontable.preguntar("¿Quitar el acuse guardado de este PAC? (no cambia nada en el PAC ni en el SAT)")) || !sigue()) return;
+            try { var mq = await json(base + "/" + pac, { method: "DELETE" }); if (sigue()) { F.man = mq; despuesManifiesto("Acuse quitado."); } }
+            catch (e) { if (sigue()) msjMan(e.message, "error"); }
             return;
         }
         var g = ev.target.closest("[data-man-guardar]");
         if (g) {
             var pdf = caja.querySelector("[data-man-pdf]").files[0];
-            if (!pdf) { $("msj-man").textContent = "Elige el PDF del manifiesto que descargaste de Luna Soft."; return; }
+            if (!pdf) { msjMan("Elige el PDF del acuse del manifiesto de ICA.", "error"); return; }
             var cuerpo = new FormData();
             cuerpo.append("pac", pac);
             cuerpo.append("pdf", pdf);
-            g.disabled = true; g.textContent = "Revisando…"; $("msj-man").textContent = "";
+            g.disabled = true; g.textContent = "Revisando…"; msjMan("");
             try {
-                F.man = await json(base, { method: "POST", body: cuerpo });
+                var ms = await json(base, { method: "POST", body: cuerpo });
+                if (!sigue()) return;
+                F.man = ms;
                 var rv = F.man.revision || {};
-                despuesManifiesto("✓ Manifiesto revisado y guardado" + (rv.folio ? " (" + rv.folio + ")" : "") + (exigeManifiesto() ? ". Ya puedes timbrar con esta empresa." : "."));
-            } catch (e) { $("msj-man").textContent = e.message; g.disabled = false; g.textContent = "Subir y revisar"; }
+                despuesManifiesto("✓ Manifiesto revisado y guardado" + (rv.folio ? " (" + rv.folio + ")" : "") + (exigeManifiesto() ? ". Ya puedes timbrar con esta empresa." : "."), "ok");
+            } catch (e) { if (sigue()) { msjMan(e.message, "error"); g.disabled = false; g.textContent = "Subir y revisar"; } }
         }
     }
 
-    function despuesManifiesto(texto) {
-        $("msj-man").textContent = texto;
+    function despuesManifiesto(texto, tipo) {
         actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+        msjMan(texto, tipo);
     }
 
     function pintarFolio() {
@@ -533,6 +738,7 @@
 
     function actualizarEmisor(nuevo) {
         F.cfg.empresas = F.cfg.empresas.map(function (e) { return e.rfc === nuevo.rfc ? nuevo : e; });
+        if (F.emisor && F.emisor.rfc !== nuevo.rfc) return;          // 25-dic-2026: se guardó algo de A y ya se está en B: el emisor sigue siendo B
         F.emisor = nuevo;
         pintarEmisor();
     }
@@ -597,10 +803,11 @@
     }
 
     async function quitarCsd() {
+        var de = F.emisor;                   // lo que se guarda es de ESTA empresa aunque al contestar ya se esté en otra (lección 332)
         if (!(await Fiscontable.preguntar("¿Quitar el CSD guardado de esta empresa? Ya no podrá timbrar hasta que subas otro."))) return;
         try {
-            await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/csd", { method: "DELETE" });
-            actualizarEmisor(Object.assign({}, F.emisor, { csd: null, listo: false, faltan: F.emisor.faltan.concat(["CSD (sello digital)"]) }));
+            await api("/api/facturacion/emisores/" + encodeURIComponent(de.rfc) + "/csd", { method: "DELETE" });
+            actualizarEmisor(Object.assign({}, de, { csd: null, listo: false, faltan: de.faltan.concat(["CSD (sello digital)"]) }));
         } catch (e) { $("msj-csd").textContent = e.message; }
     }
 
@@ -608,22 +815,25 @@
         var n = parseInt($("c-timbres-n").value, 10);
         if (!n || n < 1) { $("msj-timbres").textContent = "Escribe cuántos."; return; }
         try {
-            var r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(F.emisor.rfc), "PUT", { cantidad: signo * n });
+            var de = F.emisor, r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(de.rfc), "PUT", { cantidad: signo * n });
             F.cfg.timbres_cuenta = r.timbres_cuenta;
-            actualizarEmisor(Object.assign({}, F.emisor, { timbres: r.timbres_empresa, alta_pac: F.emisor.alta_pac || !!r.en_pac }));
+            actualizarEmisor(Object.assign({}, de, { timbres: r.timbres_empresa, alta_pac: de.alta_pac || !!r.en_pac }));
             $("msj-timbres").textContent = r.en_pac ? "✓ Listo. En MultiFacturas puede tardar hasta 5 minutos en aplicarse." : "✓ Listo.";
         } catch (e) { $("msj-timbres").textContent = e.message; }
     }
 
     /* ---------------------------------------------------- nueva factura */
-    function estadoCaptura(texto) { $("estado-borrador").textContent = texto; $("estado-borrador").hidden = !texto; }
+    function estadoCaptura(texto) { $("estado-borrador").classList.toggle("fa-estado--ojo", /^Ojo:/.test(texto || "")); $("estado-borrador").textContent = texto; $("estado-borrador").hidden = !texto; }
 
     function conceptoVacio() {
         return { cantidad: 1, clave_unidad: "E48", clave_prod: "01010101", descripcion: "", valor_unitario: "", descuento: "", iva: "16", objeto_imp: "02",
                  ret_isr: "", ret_iva: "", no_identificacion: "", cuenta_predial: "", modo: "unitario", final: "", producto_id: null, seis: false, error: null };
     }
 
-    function nuevaFactura() {
+    function nuevaFactura(conservar) {          // conservar = lo recordado de esta empresa se queda (no se pudo guardar)
+        if (!conservar) olvidarCaptura();
+        F.desde = Date.now(); F.firmaBase = null; F.firmaGuardada = null; F.cotNueva = false; $("sigue").hidden = true;
+        F.porComprobar = F.lugarQuiere = F.prefEn = null;
         F.conceptos = [conceptoVacio()]; F.abierto = 0;
         F.borradorId = null; F.tcManual = false; F.tcAntes = ""; F.relaciones = []; F.claveEnvio = nuevaClave(); F.sustituye = null; F.notaFecha = "";
         $("rel-activar").checked = false; $("p-nota").textContent = "";
@@ -651,9 +861,16 @@
         if (F.paso) irPaso(1);
     }
 
-    /* Llena el formulario con una captura (prefactura o factura copiada) */
-    function ponerCaptura(cap, avisos) {
+    /* Llena el formulario con una captura (prefactura o factura copiada). regreso = la que se llevaba en esta pestaña
+       (recuperarCaptura): sin cambiar de vista ni de paso. */
+    function ponerCaptura(cap, avisos, regreso) {
         cap = cap || {};
+        F.desde = Date.now(); F.firmaGuardada = null; F.cotNueva = false; $("sigue").hidden = true;
+        F.porComprobar = F.lugarQuiere = F.prefEn = null;
+        /* 25-dic-2026: sin las ligas de lo que hubiera antes (quien la abre pone las suyas después): copiar una factura mientras se
+           facturaba una cotización dejaba esa cotización como facturada con la copia */
+        F.borradorId = F.recurrenteId = F.cotizacionId = F.facturandoCot = F.sustituye = null;
+        $("btn-cotizacion").textContent = "Guardar como cotización";
         ponerTipo(cap.tipo === "E" ? "E" : "I");
         var r = cap.receptor || {};
         $("r-rfc").value = r.rfc || ""; $("r-nombre").value = r.nombre || ""; $("r-cp").value = r.cp || "";
@@ -672,8 +889,8 @@
         F.notaFecha = "";
         if (cap.fecha && !cap.fecha_original) {
             var fp = new Date(cap.fecha.slice(0, 19)), minp = new Date(Date.now() - 71 * 3600000 + 10 * 60000);
-            if (!isNaN(fp) && fp >= minp && fp <= new Date()) { $("p-fecha").value = cap.fecha.slice(0, 16); F.notaFecha = "Fecha de la prefactura: se timbra con ella (el SAT la acepta hasta " + fechaCorta(new Date(fp.getTime() + 71 * 3600000 + 50 * 60000).toISOString()) + ")."; }
-            else if (!isNaN(fp)) { $("p-fecha").value = fechaLocal(minp); F.notaFecha = "La prefactura tenía fecha del " + fechaCorta(cap.fecha) + ", que el SAT ya no acepta: quedó la más antigua posible (72 horas). Bórrala para usar la de hoy."; }
+            if (!isNaN(fp) && fp >= minp && fp <= new Date()) { $("p-fecha").value = cap.fecha.slice(0, 16); F.notaFecha = (regreso ? "La fecha que elegiste" : "Fecha de la prefactura") + ": se timbra con ella (el SAT la acepta hasta " + fechaCorta(new Date(fp.getTime() + 71 * 3600000 + 50 * 60000).toISOString()) + ")."; }
+            else if (!isNaN(fp)) { $("p-fecha").value = fechaLocal(minp); F.notaFecha = (regreso ? "Habías elegido el " : "La prefactura tenía fecha del ") + fechaCorta(cap.fecha) + ", que el SAT ya no acepta: quedó la más antigua posible (72 horas). Bórrala para usar la de hoy."; }
         }
         if (cap.fecha_original) {
             // La original dentro de las 72 horas: se queda su fecha; si es más vieja, la más antigua que el SAT acepta
@@ -713,9 +930,209 @@
         var a = $("r-aviso");
         a.hidden = !(avisos && avisos.length);
         a.innerHTML = avisos && avisos.length ? "<b>Revisa:</b> " + avisos.map(esc).join(" · ") : "";
+        F.firmaBase = firmaCaptura();              // así como se abrió: mientras siga igual, no hay nada que perder
+        if (regreso) return;
         vista("nueva");
         irPaso(1);
         window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    /* ---------------------------------------------------- que no se pierda lo capturado (25-dic-2026)
+       El dueño: «si me cambio de pestaña de factura a otro y regreso, empiezo de nuevo; no está padre eso». La captura vivía solo en
+       la memoria de la página. Ahora se recuerda en ESTA pestaña del navegador (sessionStorage: dos pestañas no se pisan, y al cerrar
+       sesión se borra con todo lo de la pestaña, olvidarCuenta en barra.js) y al regresar sigue como estaba.
+         · La llave lleva la persona, su espacio (y «Ver como») y la empresa: nunca se devuelve lo de otra.
+         · Va con su MISMA clave de envío: aunque se hubiera timbrado sin que llegara la respuesta, el servidor no timbra otra. Antes de
+           devolverla se le pregunta (captura-estado): si ya salió, se olvida y se dice; si se está revisando con el PAC, también.
+         · Se olvida al timbrar, guardar (prefactura o cotización), empezar de nuevo o descartar.
+         · De otro día: el tipo de cambio y la fecha pasan por lo mismo que una prefactura (ponerCaptura) y el aviso lo dice.
+         · Lo que llega a ocupar el formulario (abrir una prefactura, también por enlace; una cotización, copiar otra…) pasa antes por
+           soltarCaptura: si hay algo sin guardar, se pregunta. */
+    var LLAVE_CAPTURA = "fa-captura:";
+    async function prepararRecuerdo() {
+        if (F.incrustado) return;                   // Configuración dentro de su ventana: misma pestaña, pero ahí no se captura
+        var p = null;
+        try { p = await Fiscontable.perfil(); } catch (e) { /* sin perfil no se recuerda nada */ }
+        if (!p || p._error || !(p.persona || p.correo)) return;
+        var quien = (p.viendo_como && p.viendo_como.admin) || p.persona || p.correo;          // en «Ver como» la persona es el administrador
+        F.deQuien = [quien, p.correo || "", (p.viendo_como && p.viendo_como.correo) || "", (p.espacio && p.espacio.tipo) || ""].join("|");
+        try {                                       // lo de otra persona que haya entrado antes en esta pestaña no se queda
+            Object.keys(sessionStorage).forEach(function (k) {
+                if (k.indexOf(LLAVE_CAPTURA) === 0 && k.indexOf(LLAVE_CAPTURA + quien + "|") !== 0) sessionStorage.removeItem(k);
+            });
+        } catch (e) { /* sin almacenamiento */ }
+        var pronto = null;
+        ["input", "change", "click"].forEach(function (t) {
+            document.addEventListener(t, function () { clearTimeout(pronto); pronto = setTimeout(recordarCaptura, 400); });
+        });
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") recordarCaptura(); });
+        window.addEventListener("pagehide", function () { recordarCaptura(); if (F.canal) F.canal.close(); F.canal = null; });
+        window.addEventListener("fiscontable:olvidar", function () { F.deQuien = null; });
+        // «Atrás» puede devolver esta página tal como quedó: si otra de esta pestaña ya cambió lo recordado (lo timbró, lo descartó), se recarga
+        window.addEventListener("pageshow", function (e) {
+            if (!e.persisted) return;
+            abrirCanalCaptura();
+            if (!F.deQuien || !F.emisor) return;
+            var hay = null; try { hay = sessionStorage.getItem(llaveCaptura()); } catch (x) { /* sin almacenamiento */ }
+            if (hay !== (F.recordado || null)) { F.deQuien = null; location.reload(); }
+        });
+        abrirCanalCaptura();
+    }
+    // Al duplicar la pestaña el navegador copia lo recordado: la que ya la tiene abierta contesta y en la copia se empieza de cero
+    function abrirCanalCaptura() {
+        try {
+            F.canal = new BroadcastChannel("fa-captura");
+            F.canal.onmessage = function (e) {
+                if (F.canal && e.data && e.data.clave && e.data.clave === F.claveEnvio && hayCaptura()) F.canal.postMessage({ laTengo: e.data.clave });
+            };
+        } catch (e) { F.canal = null; }
+    }
+    function llaveCaptura() { return LLAVE_CAPTURA + F.deQuien + "|" + F.emisor.rfc; }
+    function olvidarCaptura() {
+        F.recordado = null;
+        if (!F.deQuien || !F.emisor) return;
+        try { sessionStorage.removeItem(llaveCaptura()); } catch (e) { /* sin almacenamiento */ }
+    }
+    // Lo capturado, para saber si cambió: sin la clave ni lo que se mueve solo (cliente guardado o no, sucursal, tipo de cambio del día)
+    function firmaCaptura() {
+        var c = captura();
+        ["clave_envio", "cotizacion_id", "recurrente_id", "guardar_cliente", "lugar_expedicion"].forEach(function (k) { delete c[k]; });
+        if (!F.tcManual) delete c.tipo_cambio;
+        return JSON.stringify(c);
+    }
+    function sinGuardar() { if (!hayCaptura()) return false; var f = firmaCaptura(); return f !== F.firmaBase && f !== F.firmaGuardada; }
+    // ¿Se mandó a timbrar y no se sabe si salió?
+    function enDuda() { return F.enCamino ? MSJ_SIN_RESPUESTA : !$("t-error").hidden && $("t-error").classList.contains("fa-error--revisando") ? $("t-error").textContent : ""; }
+    function recordarCaptura() {
+        if (!F.deQuien || !F.emisor || F.recuperando || F.recuperada !== F.emisor.rfc) return false;
+        if (!hayCaptura() || firmaCaptura() === F.firmaGuardada) { olvidarCaptura(); return false; }
+        var cap = captura(), enviados = F.conceptos.filter(function (c) { return !conceptoEnBlanco(c) || F.conceptos.length === 1; });
+        var texto = JSON.stringify({ v: 1, de: F.deQuien, rfc: F.emisor.rfc, en: Date.now(), desde: F.desde, captura: cap, paso: F.paso || 1,
+            abierto: enviados.indexOf(F.conceptos[F.abierto]), borradorId: F.borradorId, recurrenteId: F.recurrenteId, cotizacionId: F.cotizacionId,
+            facturandoCot: F.facturandoCot, cotNueva: F.cotNueva, sustituye: F.sustituye, estado: $("estado-borrador").textContent, firmaBase: F.firmaBase,
+            duda: enDuda(), prefEn: F.prefEn,
+            // el C.P. elegido, también si es el fiscal (la captura lo manda vacío y al regresar quedaba la sucursal predeterminada)
+            lugar: !$("cinta-lugar").hidden ? $("c-lugar").value : F.lugarQuiere && F.lugarQuiere.rfc === F.emisor.rfc ? F.lugarQuiere.cp : null,
+            clienteGuardado: F.clienteGuardado, clienteNuevo: F.clienteNuevo, tcManual: F.tcManual, avisos: $("r-aviso").hidden ? "" : $("r-aviso").textContent });
+        try { sessionStorage.setItem(llaveCaptura(), texto); F.recordado = texto; return true; }
+        catch (e) { olvidarCaptura(); return false; }          // sin lugar: mejor nada que una vieja
+    }
+    function laTieneOtraPestana(clave) {
+        if (!F.canal) return Promise.resolve(false);
+        return new Promise(function (listo) {
+            var canal = F.canal, fin = function (si) { canal.removeEventListener("message", oir); listo(si); };
+            var oir = function (e) { if (e.data && e.data.laTengo === clave) fin(true); };
+            canal.addEventListener("message", oir);
+            canal.postMessage({ clave: clave });
+            setTimeout(function () { fin(false); }, 250);
+        });
+    }
+    /* ¿Lo de g (lo recordado) ya se timbró? Lo contesta el servidor (captura-estado); null = no se pudo preguntar */
+    async function preguntarEstado(g) {
+        var cap = g.captura, tope = new AbortController(), reloj = setTimeout(function () { tope.abort(); }, 8000);
+        var p = { rfc: g.rfc, clave: cap.clave_envio, hace: Math.max(0, Math.ceil((Date.now() - (g.desde || g.en)) / 1000)), receptor: (cap.receptor || {}).rfc || "",
+            prefactura: g.borradorId || g.recurrenteId || "", cotizacion: g.facturandoCot || g.cotizacionId || "", sustituye: sustituidos(cap).join(",") };
+        try { return await json("/api/facturacion/captura-estado?" + new URLSearchParams(p), { signal: tope.signal }); }
+        catch (e) { return null; }
+        finally { clearTimeout(reloj); }
+    }
+    function sustituidos(cap) {
+        return (cap.relacionados || []).filter(function (r) { return r && r.tipo_relacion === "04"; }).reduce(function (l, r) { return l.concat(r.uuids || []); }, []).slice(0, 20);
+    }
+    function avisarTimbrada(est, g) {
+        aviso("Lo que llevabas ya se timbró: " + est.folio + ". Está en Emitidas." + (g.sustituye && !est.original_cancelada ? " Falta cancelar la que sustituye, con motivo 01." : ""), "alerta");
+    }
+    // Lo que cambió mientras tanto en la prefactura, la cotización o la factura que sustituye; "" si nada
+    function cambioDeLigas(est, g) {
+        if (g.facturandoCot && est.cotizacion_factura) return "Ojo: la cotización de la que venía ya se facturó (" + est.cotizacion_factura + "). Si timbras esta, salen dos.";
+        if (est.original_cancelada) return "Ojo: la factura que ibas a sustituir ya está cancelada. Revisa en Emitidas si ya hay otra antes de timbrar esta.";
+        if ((g.borradorId || g.recurrenteId) && !est.prefactura) return "La prefactura de la que venía ya no está: si la guardas, queda como nueva.";
+        if ((g.cotizacionId || g.facturandoCot) && !est.cotizacion) return "La cotización de la que venía ya no se puede cambiar: si la guardas, lleva folio nuevo.";
+        if (g.prefEn && est.prefactura_en && est.prefactura_en !== g.prefEn) return "La prefactura de la que venía cambió después de que la abriste: esta es tu versión. Si la guardas, reemplaza a la otra.";
+        return "";
+    }
+    /* Al regresar no se pudo preguntar y viene de algo que otra pestaña, otra persona o la automática pudo timbrar (con otra clave): se
+       pregunta antes de timbrar. true = adelante. */
+    async function comprobarAntes() {
+        var g = F.porComprobar, est = await preguntarEstado(g);
+        if (F.porComprobar !== g) return false;          // entretanto se cambió de empresa o de factura
+        var err = $("t-error"), dice = function (t) { err.textContent = t; err.hidden = false; };
+        if (!est) { dice("No pudimos comprobar si ya se timbró en otro lado. No se mandó nada: intenta de nuevo en un momento."); return false; }
+        if (est.estado === "timbrada") { nuevaFactura(); avisarTimbrada(est, g); return false; }
+        if (est.estado === "revisando") { err.classList.add("fa-error--revisando"); dice(est.mensaje); return false; }
+        F.porComprobar = null;
+        var cambio = cambioDeLigas(est, g);
+        soltarLigas(est, g);
+        if (cambio) dice(cambio);
+        return !cambio;
+    }
+    function soltarLigas(est, g) {
+        if (!est.prefactura) F.borradorId = F.recurrenteId = null;
+        if (!est.cotizacion) F.cotizacionId = null;
+        if (!est.cotizacion && !est.cotizacion_factura) F.facturandoCot = null;       // ya facturada: sigue ligada y el servidor pregunta antes de otra
+        if (est.original_cancelada) F.sustituye = null;
+        $("btn-cotizacion").textContent = F.cotizacionId ? "Guardar cambios de la cotización" : "Guardar como cotización";
+    }
+    async function recuperarCaptura() {
+        if (!F.deQuien) return;
+        var rfc = F.emisor.rfc, g = null, crudo = null;
+        try { crudo = sessionStorage.getItem(llaveCaptura()); g = JSON.parse(crudo || "null"); } catch (e) { g = null; }
+        if (!crudo) return;
+        if (!g || g.v !== 1 || g.de !== F.deQuien || g.rfc !== rfc || !g.captura || !g.captura.clave_envio) { olvidarCaptura(); return; }
+        var panel = document.querySelector('[data-panel="nueva"]'), est = null, otra = false, cap = g.captura;
+        panel.inert = true;                         // un momento: que nadie escriba en el formulario que se va a llenar
+        $("sigue-txt").textContent = "Recuperando lo que llevabas…"; $("btn-sigue-nueva").hidden = true; $("sigue").hidden = false;
+        try {
+            var r = await Promise.all([laTieneOtraPestana(cap.clave_envio), preguntarEstado(g)]);
+            otra = r[0]; est = r[1];
+        } finally { panel.inert = false; $("sigue").hidden = true; $("btn-sigue-nueva").hidden = false; }
+        if (!F.emisor || F.emisor.rfc !== rfc || !F.deQuien) return;
+        try { if (sessionStorage.getItem(llaveCaptura()) !== crudo) return; } catch (e) { return; }      // se borró mientras se preguntaba (cerrar sesión, Alt+N)
+        if (est && est.estado === "timbrada") { olvidarCaptura(); avisarTimbrada(est, g); return; }
+        if (otra) { olvidarCaptura(); aviso("Lo que llevabas sigue abierto en tu otra pestaña.", "alerta"); return; }
+        ponerCaptura(cap, null, true);
+        F.claveEnvio = cap.clave_envio;             // la misma: si ya hubiera salido, el servidor regresa esa y no timbra otra
+        F.desde = g.desde || g.en; F.firmaBase = g.firmaBase; F.sustituye = g.sustituye || null; F.cotNueva = !!g.cotNueva;
+        F.borradorId = g.borradorId || null; F.recurrenteId = g.recurrenteId || null; F.cotizacionId = g.cotizacionId || null; F.facturandoCot = g.facturandoCot || null;
+        F.prefEn = g.prefEn || null;
+        soltarLigas(est || { prefactura: true, cotizacion: true }, g);
+        F.porComprobar = !est && (g.borradorId || g.recurrenteId || g.cotizacionId || g.facturandoCot || sustituidos(cap).length) ? g : null;
+        estadoCaptura((est && cambioDeLigas(est, g)) || g.estado || "");
+        F.clienteGuardado = g.clienteGuardado || null; F.clienteNuevo = !!g.clienteNuevo;
+        if (F.clienteGuardado) { $("r-actualizar").checked = cap.guardar_cliente === true; $("r-guardar").checked = true; }
+        if (g.avisos) { $("r-aviso").textContent = g.avisos; $("r-aviso").hidden = false; }
+        var hoy = new Date().toDateString() === new Date(g.en).toDateString();
+        if (hoy && g.tcManual && cap.moneda === "USD") { F.tcManual = true; F.tcAntes = ""; $("p-tc").value = cap.tipo_cambio || ""; }      // de otro día se trae el de hoy
+        if (g.lugar || cap.lugar_expedicion) { F.lugarQuiere = { rfc: rfc, cp: g.lugar || cap.lugar_expedicion }; ponerLugar(); }
+        if (g.abierto >= 0) { F.abierto = g.abierto; pintarConceptos(); }
+        pintarCliente(); verRelaciones(); calcular();
+        irPaso(Math.min(4, Math.max(1, +g.paso || 1)));
+        $("sigue-txt").textContent = "Seguimos con lo que llevabas" + (hoy ? "." : " (del " + fechaDia(fechaLocal(new Date(g.en))) + "): revisa la fecha y los impuestos.");
+        $("sigue").hidden = false;
+        // sin respuesta del servidor: lo que decía al salir. «Libre» recién mandada: puede ir todavía en camino (la fila de la empresa)
+        var duda = !est ? g.duda : est.estado === "revisando" ? est.mensaje : g.duda === MSJ_SIN_RESPUESTA && Date.now() - g.en < 180000 ? g.duda : "";
+        if (duda) { $("t-error").classList.add("fa-error--revisando"); $("t-error").textContent = duda; $("t-error").hidden = false; }
+        setTimeout(recordarCaptura, 0);             // ya con lo que quedó (cuando F.recuperando se suelte)
+    }
+
+    /* Antes de ocupar el formulario con otra cosa. true = adelante. Sin cambios por guardar no pregunta. Cerrar la ventana (Esc) o
+       «Seguir con ella» dejan todo como estaba. */
+    async function soltarCaptura() {
+        if (F.recuperando) await F.recuperando;
+        var duda = enDuda();
+        if (!F.emisor || (!sinGuardar() && !duda)) return true;
+        var que = F.cotNueva || F.cotizacionId ? "cotización" : F.tipo === "E" ? "nota de crédito" : "factura";
+        var r = await preguntarPorCaptura({ titulo: "Tienes una " + que + " sin terminar",
+            texto: [$("r-nombre").value.trim() || $("r-rfc").value.trim() || "Sin receptor", dineroM(calcular().total, $("p-moneda").value)].join(" · ") + ". " +
+                (duda ? "Se mandó a timbrar y no sabemos si salió: revisa Emitidas antes de volver a hacerla. " : "") + "¿Qué hacemos con ella?",
+            si: "Guardar como prefactura", seguir: "Seguir con ella" });
+        if (r === "descartar") return true;
+        if (r === "guardar") {
+            if (await guardarCapturaDe(F.emisor)) { await cargarBorradores(); return true; }
+            Fiscontable.toast(F.noGuardo + " Sigue aquí, como estaba.");
+        }
+        if (F.vista !== "nueva" && r !== null) vista("nueva");
+        return false;
     }
 
     function ponerTipo(tipo) {
@@ -871,6 +1288,7 @@
         if (!(c.descripcion || "").trim()) return "Falta la descripción.";
         if (!(num(c.cantidad) > 0)) return "La cantidad debe ser mayor a cero.";
         if (c.modo === "final" ? !(num(c.final) > 0) : !(num(c.valor_unitario) > 0)) return c.modo === "final" ? "Falta el precio con impuestos." : "Falta el precio.";
+        if (totalConcepto(c).importe > TOPE || totalConcepto(c).total > TOPE) return "El importe es demasiado grande: revisa el precio y la cantidad.";
         if (!(c.clave_prod || "").trim()) return "Falta la clave del SAT del producto.";
         if (!c.clave_unidad) return "Falta la unidad del SAT.";
         if (num(c.descuento) < 0 || num(c.descuento) > r2(num(c.cantidad) * num(c.valor_unitario))) return "El descuento no puede ser mayor que el importe.";
@@ -886,6 +1304,17 @@
         pintarConceptos();
     }
 
+    /* Lo que da el renglón; se pone al día mientras se escribe (calcular) */
+    function cuentasRenglon(t) {
+        return "Base " + dinero(t.base) + " · IVA " + dinero(t.iva) + (t.ret ? " · retenciones " + dinero(t.ret) : "") + " · <b>total del renglón " + dinero(t.total) + "</b>";
+    }
+    /* 29-dic-2026 (el dueño: «que el concepto no se quede cortito»): la casilla del concepto crece con lo que se escribe. Donde el
+       navegador lo hace solo (field-sizing, en el CSS) no se toca. */
+    var CRECE_SOLO = !!(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"));
+    function ajustarAlto(el) {
+        if (CRECE_SOLO || !el || !el.scrollHeight) return;
+        el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px";
+    }
     function filaConcepto(c, i) {
         var imp = c._otro ? "otro" : impuestoDe(c), t = totalConcepto(c), abierto = i === F.abierto, varios = F.conceptos.length > 1;
         var importe = '<td class="fa-num fa-conc__importe" data-importe>' + (c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe)) + "</td>";
@@ -899,7 +1328,7 @@
                 : (num(c.valor_unitario) ? (c.seis ? dineroExacto(num(c.valor_unitario)) : dinero(num(c.valor_unitario))) : "—");
             return '<tr class="fa-conc__fila fa-conc--guardado' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '" tabindex="0" title="Toca para editar">' +
                 '<td class="fa-num" data-campo="cantidad">' + esc(c.cantidad || "") + "</td>" +
-                '<td class="fa-conc__prod" data-campo="descripcion"><span class="fa-conc__texto">' + (c.descripcion ? esc(c.descripcion) : '<i class="fa-conc__vacio">Sin descripción</i>') + "</span>" +
+                '<td class="fa-conc__prod" data-campo="descripcion"><span class="fa-conc__texto" title="' + esc(c.descripcion) + '">' + (c.descripcion ? esc(c.descripcion) : '<i class="fa-conc__vacio">Sin descripción</i>') + "</span>" +
                 '<small class="fa-conc__sub">' + esc(textoClave(c)) + "</small>" + error + "</td>" +
                 '<td class="fa-num" data-campo="' + (c.modo === "final" ? "final" : "valor_unitario") + '">' + precio + "</td>" +
                 '<td class="fa-num" data-campo="descuento">' + (num(c.descuento) ? dinero(num(c.descuento)) : "—") + "</td>" +
@@ -908,20 +1337,24 @@
                 (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</td></tr>";
         }
         var celdaPrecio = (c.modo === "final"
-                ? '<input data-c="final" inputmode="decimal" class="fa-num fa-conc__final" value="' + esc(conComas(c.final)) + '" placeholder="0.00" aria-label="Precio con impuestos">' +
+                ? '<input data-c="final" inputmode="decimal" maxlength="19" class="fa-num fa-conc__final" value="' + esc(conComas(c.final)) + '" placeholder="0.00" aria-label="Precio con impuestos">' +
                   '<small class="fa-conc__sub">' + subPrecio(c) + "</small>"
-                : '<input data-c="valor_unitario" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.valor_unitario)) + '" placeholder="0.00" aria-label="Precio unitario">') +
+                : '<input data-c="valor_unitario" inputmode="decimal" maxlength="19" class="fa-num" value="' + esc(conComas(c.valor_unitario)) + '" placeholder="0.00" aria-label="Precio unitario">') +
             '<label class="ui-check fa-conc__incl" title="Escribe lo que paga el receptor por este renglón y se calcula el precio sin impuestos, exacto al centavo"><input type="checkbox" data-c="modo"' + (c.modo === "final" ? " checked" : "") + "> Incluye impuestos</label>";
-        var fila = '<tr class="fa-conc__fila fa-conc--abierto' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '">' +
-            '<td><input data-c="cantidad" inputmode="decimal" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad"></td>' +
-            '<td class="fa-conc__prod"><div class="fa-prod"><input data-c="descripcion" maxlength="1000" value="' + esc(c.descripcion) + '" placeholder="Escribe el concepto o búscalo en tu catálogo…" autocomplete="off" aria-label="Concepto">' +
-            '<div class="fa-prod__sug" hidden></div></div><small class="fa-conc__sub">' + esc(textoClave(c)) + "</small></td>" +
-            "<td>" + celdaPrecio + "</td>" +
-            '<td><input data-c="descuento" inputmode="decimal" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento"></td>' +
-            '<td><select data-c="impuesto" aria-label="Impuesto" title="' + esc(DETALLE_IMP[imp] || IMPUESTOS[imp][0]) + '">' + Object.keys(IMPUESTOS).map(function (k) { return '<option value="' + k + '"' + (k === imp ? " selected" : "") + ">" + esc(IMPUESTOS[k][0]) + "</option>"; }).join("") + "</select></td>" +
-            importe +
-            '<td class="fa-conc__acc">' + botonIcono("palomita", "data-guardar-fila", "Guardar renglón (Enter)", "ui-icono-btn--ok") + botonIcono("copiar", "data-duplicar", "Duplicar") +
-            (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</td></tr>";
+        /* 29-dic-2026 (el dueño: «se va recorriendo el cuadrito», «que el concepto no se quede cortito»): el renglón que se edita va en una sola
+           celda con sus propias columnas de ancho fijo. El concepto lleva una línea completa y crece hacia abajo; escribir un precio largo ya no
+           mueve nada, ni aquí ni en los renglones guardados. */
+        var campo = function (clase, titulo, dentro) { return '<div class="fa-cr__' + clase + '"><span class="fa-cr__t">' + titulo + "</span>" + dentro + "</div>"; };
+        var fila = '<tr class="fa-conc__fila fa-conc--abierto' + (c.error ? " fa-conc--error" : "") + '" data-i="' + i + '"><td colspan="7"><div class="fa-cr">' +
+            '<div class="fa-cr__prod fa-conc__prod"><span class="fa-cr__t">Concepto</span><div class="fa-prod"><textarea data-c="descripcion" rows="1" maxlength="1000" placeholder="Escribe el concepto o búscalo en tu catálogo…" autocomplete="off" aria-label="Concepto">' + esc(c.descripcion) + "</textarea>" +
+            '<div class="fa-prod__sug" hidden></div></div><small class="fa-conc__sub">' + esc(textoClave(c)) + "</small></div>" +
+            campo("cant", "Cantidad", '<input data-c="cantidad" inputmode="decimal" maxlength="14" class="fa-num" value="' + esc(c.cantidad) + '" aria-label="Cantidad">') +
+            campo("precio", "Precio", celdaPrecio) +
+            campo("desc", "Descuento", '<input data-c="descuento" inputmode="decimal" maxlength="19" class="fa-num" value="' + esc(conComas(c.descuento)) + '" placeholder="0.00" aria-label="Descuento">') +
+            campo("imp", "Impuesto", '<select data-c="impuesto" aria-label="Impuesto" title="' + esc(DETALLE_IMP[imp] || IMPUESTOS[imp][0]) + '">' + Object.keys(IMPUESTOS).map(function (k) { return '<option value="' + k + '"' + (k === imp ? " selected" : "") + ">" + esc(IMPUESTOS[k][0]) + "</option>"; }).join("") + "</select>") +
+            campo("importe", "Importe", '<b class="fa-cr__total" data-importe>' + (c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe)) + "</b>") +
+            '<div class="fa-cr__acc fa-conc__acc">' + botonIcono("palomita", "data-guardar-fila", "Guardar renglón (Enter)", "ui-icono-btn--ok") + botonIcono("copiar", "data-duplicar", "Duplicar") +
+            (varios ? botonIcono("basura", "data-quitar", "Quitar", "ui-icono-btn--peligro") : "") + "</div></div></td></tr>";
         var retIsr = { "": "Sin retención", "10": "10 %", "1.25": "1.25 % (RESICO)" };
         var retIva = { "": "Sin retención", "10.6667": "2/3 del IVA", "4": "4 % (fletes)", "6": "6 % (subcontratación)", "16": "16 %" };
         var ivas = { "16": "16 %", "8": "8 %", "0": "0 %", "exento": "Exento" };
@@ -934,8 +1367,7 @@
             (imp === "otro" ? '<label class="fa-campo fa-c2"><span>IVA</span><select data-c="iva">' + opciones(ivas, c.iva, false) + "</select></label>" +
                 '<label class="fa-campo fa-c2"><span>Retención de ISR</span><select data-c="ret_isr">' + opciones(retIsr, c.ret_isr || "", false) + "</select></label>" +
                 '<label class="fa-campo fa-c2"><span>Retención de IVA</span><select data-c="ret_iva">' + opciones(retIva, c.ret_iva || "", false) + "</select></label>" : "") +
-            '<div class="fa-campo fa-c6 fa-conc__nota"><p class="fa-nota">Base ' + dinero(t.base) + " · IVA " + dinero(t.iva) + (t.ret ? " · retenciones " + dinero(t.ret) : "") +
-            " · <b>total del renglón " + dinero(t.total) + '</b> · <button type="button" class="fa-link" data-guardar-prod>' + (c.producto_id ? "Actualizar en el catálogo" : "Guardar en el catálogo") + "</button></p>" +
+            '<div class="fa-campo fa-c6 fa-conc__nota"><p class="fa-nota"><span data-cuentas>' + cuentasRenglon(t) + '</span> · <button type="button" class="fa-link" data-guardar-prod>' + (c.producto_id ? "Actualizar en el catálogo" : "Guardar en el catálogo") + "</button></p>" +
             '<p class="fa-nota fa-conc__teclas">Enter guarda y abre otro renglón · Tab pasa al siguiente campo · Esc cierra</p></div>' +
             "</div></td></tr>";
     }
@@ -943,6 +1375,7 @@
     function pintarConceptos() {
         if (F.abierto == null || F.abierto >= F.conceptos.length) F.abierto = -1;
         $("conceptos").innerHTML = F.conceptos.map(filaConcepto).join("");
+        $("conceptos").closest("table").classList.toggle("fa-conc--solo-abierto", F.abierto >= 0 && F.conceptos.length === 1);          // sin renglones guardados, los títulos de la tabla sobran
         document.querySelectorAll("#conceptos .fa-clave").forEach(function (caja) {
             var c = F.conceptos[+caja.dataset.i];
             widgetClave(caja, caja.dataset.clave, caja.dataset.clave === "prod" ? c.clave_prod : c.clave_unidad, function (clave, texto) {
@@ -950,6 +1383,7 @@
                 refrescarSub(+caja.dataset.i);
             });
         });
+        ajustarAlto(document.querySelector('#conceptos [data-c="descripcion"]'));
         calcular();
     }
 
@@ -970,7 +1404,11 @@
     function enfocarConcepto(i, campo) {
         var fila = document.querySelector('.fa-conc__fila[data-i="' + i + '"]');
         var el = fila && (fila.querySelector('[data-c="' + (campo || "descripcion") + '"]') || fila.querySelector('[data-c="descripcion"]'));
-        if (el) { el.focus(); if (el.select && el.tagName === "INPUT" && el.type !== "checkbox") el.select(); }
+        if (el) {
+            el.focus();
+            if (el.tagName === "TEXTAREA") el.setSelectionRange(el.value.length, el.value.length);          // un texto largo se sigue, no se reemplaza
+            else if (el.select && el.tagName === "INPUT" && el.type !== "checkbox") el.select();
+        }
     }
     /* Guardar el renglón abierto: si le falta algo, se queda abierto y dice qué; nuevo=true abre uno en blanco debajo */
     function guardarConcepto(nuevo) {
@@ -1003,6 +1441,8 @@
         F.conceptos.forEach(function (c, i) {
             var el = document.querySelector('.fa-conc__fila[data-i="' + i + '"] [data-importe]');
             if (el) { var t = totalConcepto(c); el.textContent = c.seis ? dineroExacto(t.importeExacto) : dinero(t.importe); }
+            var cu = i === F.abierto && document.querySelector('.fa-conc__detalle[data-i="' + i + '"] [data-cuentas]');
+            if (cu) cu.innerHTML = cuentasRenglon(t || totalConcepto(c));
         });
         var tt = totalesDe(F.conceptos), sub = tt.importe, desc = tt.descuento, iva = tt.iva, ret = tt.ret, total = tt.total;
         var loc = cuentasLocales();             // impuestos locales: + traslados − retenciones (pase «loc»)
@@ -1437,7 +1877,10 @@
     /* ---------- catálogo de productos (por empresa) ---------- */
     async function cargarProductos() {
         if (!F.empresa) return;
-        try { F.productos = await json("/api/facturacion/productos?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.productos = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/productos?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.productos = lista;
         pintarProductos();
     }
 
@@ -1618,7 +2061,14 @@
                 otras.map(function (x) { return '<option value="' + esc(x.cp) + '">' + esc(x.cp) + " · " + esc(x.nombre || "Sucursal") + "</option>"; }).join("");
             sel.value = d.predeterminado && sel.querySelector('option[value="' + d.predeterminado + '"]') ? d.predeterminado : (fiscal || otras[0].cp);
             caja.hidden = false;
+            ponerLugar();
         } catch (x) { /* sin permiso de Clientes o sin conexión: se factura con el C.P. fiscal */ }
+    }
+    function ponerLugar() {          // el lugar que traía lo recuperado, cuando ya están las sucursales
+        var q = F.lugarQuiere, sel = $("c-lugar");
+        if (!q || $("cinta-lugar").hidden || !F.emisor || q.rfc !== F.emisor.rfc) return;
+        F.lugarQuiere = null;
+        if ([].some.call(sel.options, function (o) { return o.value === q.cp; })) sel.value = q.cp;
     }
     function lugarElegido() {
         var sel = $("c-lugar");
@@ -1673,26 +2123,46 @@
     }
 
     function abrirManifiesto(alTimbrar) {
-        var d = $("dlg-manifiesto");
-        $("mdlg-rfc").textContent = F.emisor.rfc;
+        var d = $("dlg-manifiesto"), rfc = F.emisor.rfc;
+        $("mdlg-rfc").textContent = rfc;
         $("mdlg-pdf").value = ""; $("mdlg-subir").disabled = true;
-        $("mdlg-msj").textContent = ""; $("mdlg-msj").className = "fa-nota";
+        msjMan("", "", $("mdlg-msj"));
         $("mdlg-despues").textContent = alTimbrar ? "Ahora no" : "Recordármelo después";
+        pintarDlgManifiesto();
         if (!d.open) d.showModal();
+        // 21-dic-2026: «Firmar con ICA» solo si el servidor firma en línea; se sabe al leer el manifiesto de la empresa
+        asegurarMan().then(function () { if (d.open && F.emisor && F.emisor.rfc === rfc) pintarDlgManifiesto(); }, function () { /* sin dato: solo subir */ });
+    }
+
+    function pintarDlgManifiesto() {
+        var linea = !!(F.man && F.emisor && F.man.rfc === F.emisor.rfc && F.man.firma_en_linea), motivo = sinCambiosMan();
+        $("mdlg-firmar").hidden = !linea || !!motivo;
+        $("mdlg-pdf").disabled = !!motivo;
+        $("mdlg-subir").className = "fa-btn " + (linea ? "fa-btn--suave" : "fa-btn--principal");
+        $("mdlg-como").innerHTML = linea
+            ? "Con la <b>e.firma</b> de la empresa guardada en Fiscontable, da <b>«Firmar con ICA»</b>: se firma aquí mismo y el acuse queda guardado. Si ya tienes el acuse del manifiesto de ICA en PDF, también puedes subirlo."
+            : "La firma en línea con ICA todavía no está activa en el servidor (el administrador la activa). Si ya tienes el <b>acuse del manifiesto de ICA</b> en PDF, súbelo aquí.";
+    }
+
+    function manifiestoListo(texto, tipo) {
+        actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+        $("dlg-manifiesto").close();
+        aviso(texto, tipo === "aviso" ? "" : "ok");          // acuse pendiente: aviso neutro (sí quedó firmado)
     }
 
     async function subirManifiestoDlg() {
         var pdf = $("mdlg-pdf").files[0], b = $("mdlg-subir");
-        if (!pdf) return;
-        var cuerpo = new FormData();
-        cuerpo.append("pac", "lunasoft"); cuerpo.append("pdf", pdf);
-        b.disabled = true; b.textContent = "Revisando…"; $("mdlg-msj").textContent = "";
+        if (!pdf || sinCambiosMan()) return;
+        var cuerpo = new FormData(), rfc = F.emisor.rfc;
+        cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
+        b.disabled = true; b.textContent = "Revisando…"; msjMan("", "", $("mdlg-msj"));
         try {
-            F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc), { method: "POST", body: cuerpo });
-            actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
-            $("dlg-manifiesto").close();
-            aviso("✓ Manifiesto revisado y guardado" + (F.man.revision && F.man.revision.folio ? " (" + F.man.revision.folio + ")" : "") + ". Ya puedes timbrar con " + (F.emisor.alias || F.emisor.rfc) + ".", "ok");
-        } catch (e) { $("mdlg-msj").textContent = e.message; $("mdlg-msj").className = "fa-error"; }
+            var m = await json(rutaMan(rfc), { method: "POST", body: cuerpo });
+            if (F.emisor && F.emisor.rfc === rfc) {
+                F.man = m;
+                manifiestoListo("✓ Manifiesto revisado y guardado" + (m.revision && m.revision.folio ? " (" + m.revision.folio + ")" : "") + ". Ya puedes timbrar con " + (F.emisor.alias || F.emisor.rfc) + ".", "ok");
+            }
+        } catch (e) { msjMan(e.message, "error", $("mdlg-msj")); }
         b.disabled = !$("mdlg-pdf").files[0]; b.textContent = "Subir y revisar";
     }
 
@@ -1714,6 +2184,7 @@
         b.disabled = true; b.textContent = "Revisando…";
         var cambios = F.cambiosEmpresa;           // para saber si se cambió de empresa mientras se revisa (revisión 23-nov)
         try {
+            if (F.porComprobar && !(await comprobarAntes())) { b.disabled = false; pintarFolio(); return; }
             var cap = captura();
             var r = await enviar("/api/facturacion/revisar", "POST", { rfc: F.emisor.rfc, captura: cap });
             if (F.cambiosEmpresa !== cambios) { b.disabled = false; pintarFolio(); return; }     // cambió de empresa mientras se revisaba
@@ -1777,16 +2248,36 @@
         if (b.disabled) return;
         b.disabled = true; b.textContent = "Timbrando…";
         var lento = setTimeout(function () { b.textContent = "Timbrando… el SAT está tardando"; }, 15000);
+        // 25-dic-2026 (revisión): desde que se manda se recuerda con su clave, aunque fuera una prefactura ya guardada: con F5 a media
+        // respuesta se pregunta por ella en vez de empezar en blanco (y volver a hacerla con otra clave)
+        F.firmaGuardada = null; F.enCamino = true; recordarCaptura();
+        var cap = F.pendiente, rfc = F.emisor.rfc, otraEmpresa = function () { return !F.emisor || F.emisor.rfc !== rfc; };
         try {
             var r;
-            if (F.borradorId) F.pendiente.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
-            try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente }); }
-            catch (e) {
-                if (pidioManifiesto(e)) return;
-                if (sinConfirmar(e) || e.status !== 409 || !(await Fiscontable.preguntar(e.message + "\n\nAcepta solo si de verdad es otra factura."))) throw e;
-                F.pendiente.confirmar_duplicado = true;
-                r = await enviar("/api/facturacion/timbrar", "POST", { rfc: F.emisor.rfc, captura: F.pendiente });
+            // 25-dic-2026 (revisión): la captura y su empresa, las de este envío. Si tarda más de un minuto se puede cambiar de empresa antes
+            // de la respuesta: lo que llegue ya no toca (ni borra) lo de la otra
+            if (F.borradorId) cap.prefactura = { id: F.borradorId, conservar: $("conf-pref").hidden ? null : $("conf-pref-chk").checked };
+            /* Hasta dos preguntas, cada una una vez: la del corte (etapa 6) y «¿de verdad es otra factura?» */
+            for (var vuelta = 0; ; vuelta++) {
+                try { r = await enviar("/api/facturacion/timbrar", "POST", { rfc: rfc, captura: cap }); break; }
+                catch (e) {
+                    if (otraEmpresa()) throw e;
+                    if (pidioManifiesto(e)) return;
+                    if (vuelta < 2 && pideCorte(e) && !cap.confirmo_corte) {
+                        if (!(await Fiscontable.preguntar(e.message))) throw new Error(NO_CONFIRMO_CORTE);
+                        cap.confirmo_corte = true;
+                        continue;
+                    }
+                    if (vuelta < 2 && !cap.confirmar_duplicado && !pideCorte(e) && !sinConfirmar(e) && e.status === 409 &&
+                        await Fiscontable.preguntar(e.message + "\n\nAcepta solo si de verdad es otra factura.")) {
+                        cap.confirmar_duplicado = true;
+                        continue;
+                    }
+                    throw e;
+                }
             }
+            F.enCamino = false;
+            if (otraEmpresa()) { aviso("Quedó timbrada la " + (r.serie ? r.serie + "-" : "") + r.folio + " de " + rfc + ", la empresa de antes. Está en sus Emitidas.", "alerta"); return; }
             $("dlg-confirmar").close();
             F.ultimo = r;
             if (!$("conf-loc").hidden && $("conf-loc-chk").checked && (F.locNuevos || []).length) guardarLocalesNuevos(F.locNuevos, F.emisor.rfc);
@@ -1815,6 +2306,7 @@
                 $("can-error").hidden = false;
             }
         } catch (e) {
+            if (otraEmpresa()) { aviso("Lo que mandaste a timbrar con " + rfc + ", la empresa de antes: " + (sinRespuesta(e) ? "no llegó la respuesta; revisa sus Emitidas en un minuto." : e.message), "alerta"); return; }
             if (pidioManifiesto(e)) return;          // también tras aceptar «¿de verdad es otra factura?»
             $("dlg-confirmar").close();
             /* Sin confirmar (19-nov): la respuesta del PAC se perdió. El formulario se queda igual (misma clave): volver a
@@ -1827,6 +2319,7 @@
             /* Revisión 24-nov: en finally, también si sale antes (falta el manifiesto, 428): el botón quedaba apagado en
                «Timbrando…» y el aviso de «el SAT está tardando» aparecía después en la siguiente confirmación */
             clearTimeout(lento);
+            F.enCamino = false; recordarCaptura();
             b.disabled = false; b.textContent = "Timbrar";
         }
     }
@@ -1834,8 +2327,11 @@
     /* Sus clientes (guardados en Mis clientes o al timbrar): al elegirlo o escribir su RFC se llenan sus datos */
     async function cargarReceptores() {
         if (!F.empresa) return;
-        try { F.receptores = await json("/api/facturacion/receptores?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.receptores = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/receptores?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.receptores = lista;
         var vistos = {};
         var opciones = F.receptores.map(function (r) { vistos[r.rfc] = 1; return '<option value="' + esc((r.clave || r.rfc) + " · " + r.nombre) + '"></option>'; });
         F.emitidas.forEach(function (x) {
@@ -2004,10 +2500,13 @@
     /* ---------------------------------------------------- emitidas */
     async function cargarEmitidas() {
         if (!F.empresa) return;
-        try { F.emitidas = await json("/api/facturacion/comprobantes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.emitidas = []; $("filas-emitidas").innerHTML = '<tr><td colspan="6">' + esc(e.message) + "</td></tr>"; return; }
+        var rfc = F.empresa.rfc, lista, enDuda = [];
+        try { lista = await json("/api/facturacion/comprobantes?rfc=" + encodeURIComponent(rfc)); if (!sigueEn(rfc)) return; F.emitidas = lista; }
+        catch (e) { if (!sigueEn(rfc)) return; F.emitidas = []; $("filas-emitidas").innerHTML = '<tr><td colspan="6">' + esc(e.message) + "</td></tr>"; return; }
         /* Timbrados que todavía no se confirman con el PAC (19-nov): van aparte, arriba de la lista */
-        try { F.intentos = await json("/api/facturacion/intentos?rfc=" + encodeURIComponent(F.empresa.rfc)); } catch (e) { F.intentos = []; }
+        try { enDuda = await json("/api/facturacion/intentos?rfc=" + encodeURIComponent(rfc)); } catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.intentos = enDuda;
         clearTimeout(F.esperaIntentos);
         if (F.intentos.some(function (x) { return x.estado !== "revisar"; })) F.esperaIntentos = setTimeout(cargarEmitidas, 30000);
         cargarReceptores();
@@ -2317,8 +2816,11 @@
     /* ---------------------------------------------------- complemento de pago (Pagos) */
     async function cargarPendientes() {
         if (!F.empresa) return;
-        try { F.pendientes = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.pendientes = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/pagos/pendientes?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.pendientes = lista;
         /* pase 50: las de otro sistema ya confirmadas siguen en la lista (arriba) hasta timbrar su recibo o quitarlas */
         F.pendientes = Object.keys(F.externas).map(function (u) { return F.externas[u]; }).concat(F.pendientes);
         $("n-pendientes").textContent = F.pendientes.length;
@@ -2347,6 +2849,7 @@
     }
 
     function pintarPendientes() {
+        $("pg-monto-nota").hidden = true;               // era del abono de antes
         var q = $("pg-buscar").value.trim().toLowerCase(), rsel = receptorSel();
         var filas = F.pendientes.filter(function (x) {
             return !q || [x.receptor.nombre, x.receptor.rfc, x.serie_folio].join(" ").toLowerCase().indexOf(q) !== -1;
@@ -2362,7 +2865,7 @@
                     (x.pagado ? " · pagado " + dinero(x.pagado) : "") + " · parcialidad " + x.parcialidad) + "</small>" +
                 ((x.avisos || []).concat(x.aviso ? [x.aviso] : []).map(function (a) { return '<small class="fa-ext__aviso-linea">' + esc(a) + "</small>"; }).join("")) +
                 "</div>" +
-                '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + '</small><input data-pg-monto inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
+                '<div class="fa-pg__abono"><small>Saldo ' + dinero(x.saldo) + ' · te pagan</small><input data-pg-monto aria-label="Cuánto te pagan de la ' + esc(x.serie_folio) + '" inputmode="decimal" value="' + esc(sel ? F.pgSel[x.uuid] : "") + '" placeholder="' + esc(x.saldo.toFixed(2)) + '"' + (sel ? "" : " disabled") + "></div></div>";
         }).join("") : '<p class="fa-vacio-chico">' + (F.pendientes.length ? "Nada coincide." : "No hay facturas PPD pendientes de pago. Las facturas a crédito se timbran con método PPD y forma 99.") + "</p>";
         resumenPago();
     }
@@ -2376,10 +2879,46 @@
             if (!eq) faltaEq = true; else total += abono / eq;
             n++; lineas.push(esc(x.serie_folio) + ": " + dinero(abono) + (x.moneda !== mp ? " " + x.moneda : ""));
         });
-        $("pg-resumen").innerHTML = n ? lineas.join("<br>") + '<br><b style="font-size:17px;color:rgb(var(--g-900))">Pago: ' + dinero(r2(total)) + " " + mp + "</b>" +
+        // el recibo sale por el depósito si se escribió: que se vea antes de timbrar (y si no alcanza, también)
+        var dep = num($("pg-monto").value), sobra = r2(dep - r2(total)), va = dep > 0 && !faltaEq ? dep : r2(total);
+        $("pg-resumen").innerHTML = n ? lineas.join("<br>") + '<br><b style="font-size:17px;color:rgb(var(--g-900))">Pago: ' + dinero(va) + " " + mp + "</b>" +
+            (dep > 0 && !faltaEq && sobra > 0 ? "<br>" + dinero(sobra) + " " + mp + " quedan sin aplicar a facturas." : "") +
+            (dep > 0 && !faltaEq && sobra < 0 ? '<br><span style="color:rgb(var(--er-600))">Es menos que lo aplicado (' + dinero(r2(total)) + "): escribe en cada factura lo que te pagaron de ella.</span>" : "") +
             (faltaEq ? '<br><span style="color:rgb(var(--er-600))">Escribe el tipo de cambio del día del pago.</span>' : "") : "Marca al menos una factura.";
         $("btn-pg-timbrar").disabled = $("btn-pg-vista").disabled = !n || faltaEq;
         $("pg-folio").textContent = F.emisor ? "Será el recibo " + (F.emisor.serie_p || "P") + "-" + (F.emisor.folio_p || 1) + "." : "";
+    }
+
+    /* 30-dic-2026 (el dueño: «si pongo otra cantidad abajo ya no me deja, ¿cuál debo llenar?»): lo que se abona va en la factura; «Monto
+       recibido» es el depósito, y solo hace falta si fue MAYOR que lo aplicado. Con una sola factura no hay duda: lo que se escribe abajo
+       es lo que se le abona. Solo toca el abono vacío o el que puso esta función (F.pgAuto), nunca el que escribió la persona. En la
+       misma moneda el depósito se vacía (ya está en la factura); si la factura es en dólares y el pago en pesos se queda, para volver a
+       calcular con otro tipo de cambio, y el abono se redondea hacia abajo: el recibo sale por lo depositado, al centavo. */
+    function montoALaFactura() {
+        var us = Object.keys(F.pgSel), m = num($("pg-monto").value), nota = $("pg-monto-nota");
+        if (us.length !== 1 || !(m > 0)) {
+            nota.hidden = true;
+            // se borró el depósito de un pago en otra moneda: el abono que se calculó de él también se va (vuelve a ser el saldo)
+            if (us.length === 1 && !$("pg-monto").value.trim() && F.pgAuto && F.pgAuto.otra && F.pgAuto.uuid === us[0] && F.pgAuto.valor === F.pgSel[us[0]]) {
+                F.pgSel[us[0]] = ""; F.pgAuto = null;
+                document.querySelectorAll("#pg-lista [data-uuid]").forEach(function (d) { if (d.dataset.uuid === us[0]) d.querySelector("[data-pg-monto]").value = ""; });
+                resumenPago();
+            }
+            return;
+        }
+        var u = us[0], x = F.pendientes.filter(function (p) { return p.uuid === u; })[0], eq = x && equivalencia(x);
+        if (!eq || (F.pgSel[u] !== "" && !(F.pgAuto && F.pgAuto.uuid === u && F.pgAuto.valor === F.pgSel[u]))) return;
+        var misma = eq === 1, abono = misma ? r2(m) : Math.floor(m * eq * 100 + 1e-6) / 100, entero = abono >= x.saldo;
+        F.pgSel[u] = entero ? "" : abono.toFixed(2);
+        F.pgAuto = entero ? null : { uuid: u, valor: F.pgSel[u], otra: !misma };
+        if (misma && abono <= x.saldo) $("pg-monto").value = "";
+        var fila = Array.prototype.filter.call(document.querySelectorAll("#pg-lista [data-uuid]"), function (d) { return d.dataset.uuid === u; })[0];
+        if (fila) fila.querySelector("[data-pg-monto]").value = F.pgSel[u];          // sin repintar la lista: quien pica ahí justo después no pierde el cursor
+        resumenPago();
+        nota.hidden = true;
+        if (entero) return;
+        nota.textContent = "Es un pago parcial: se abonan " + dinero(abono) + (x.moneda === "USD" ? " USD" : "") + " a la " + x.serie_folio + " y queda debiendo " + dinero(r2(x.saldo - abono)) + (x.moneda === "USD" ? " USD" : "") + ".";
+        nota.hidden = false;
     }
 
     /* 30-dic-2026 (el dueño: «se pagó el 28, pero la factura se hizo ayer; sí se da»): un pago de antes de su factura ya no se prohíbe
@@ -2417,6 +2956,7 @@
         json("/api/facturacion/tipo-cambio?fecha=" + dia).then(function (r) {
             if (turno !== F.pgTurnoTc || $("pg-tc").value) return;
             if (r.valor) $("pg-tc").value = r.valor;
+            montoALaFactura();
             nota(r.valor ? "Tipo de cambio para el pago del " + fechaCorta(dia + "T12:00:00") + ": FIX de Banxico del " + fechaCorta(r.fecha + "T12:00:00") + ", el publicado en el DOF que le toca. Puedes cambiarlo."
                 : r.motivo || "No hay tipo de cambio para esa fecha: escríbelo.");
             resumenPago();
@@ -2439,6 +2979,7 @@
         var err = $("pg-error"); err.hidden = true; err.classList.remove("fa-error--revisando");
         var cambios = F.cambiosEmpresa;
         try {
+            montoALaFactura();
             var cap = pagoCaptura();
             if (!(await pagoAntesConfirmado(cap)) || F.cambiosEmpresa !== cambios) return;
             var r = await enviar("/api/facturacion/pagos/revisar", "POST", { rfc: F.emisor.rfc, pago: cap });
@@ -2463,6 +3004,7 @@
         if (b.disabled) return;
         err.hidden = true;
         try {
+            montoALaFactura();
             var cap = pagoCaptura(), rfc = F.emisor.rfc;
             if (!(await pagoAntesConfirmado(cap)) || !F.emisor || F.emisor.rfc !== rfc) return;
             b.disabled = true; b.textContent = "Revisando…";
@@ -2480,11 +3022,18 @@
         b.disabled = true; b.textContent = "Timbrando…";
         var lento = setTimeout(function () { b.textContent = "Timbrando… el SAT está tardando"; }, 15000);   // como en la factura (revisión 24-nov)
         try {
-            var r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
+            var r;
+            try { r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago }); }
+            catch (e0) {                                             // (etapa 6) el primer recibo de una empresa con una a medias al corte
+                if (!pideCorte(e0)) throw e0;
+                if (!(await Fiscontable.preguntar(e0.message))) throw new Error(NO_CONFIRMO_CORTE);
+                F.pendientePago.confirmo_corte = true;
+                r = await enviar("/api/facturacion/pagos/timbrar", "POST", { rfc: F.emisor.rfc, pago: F.pendientePago });
+            }
             $("dlg-confirmar").close();
             (F.pendientePago.externas || []).forEach(function (x) { delete F.externas[x.uuid]; });
             if ((F.pendientePago.externas || []).length) { F.extRes = null; $("ext-res").hidden = true; }
-            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.pgAntes = null; F.confirmando = null;
+            F.ultimo = r; F.pgSel = {}; F.pgClave = null; F.pgAntes = null; F.pgAuto = null; F.confirmando = null;
             F.emisor.folio_p = parseInt(r.folio, 10) + 1;
             if (F.cfg.produccion) F.emisor.timbres = Math.max((F.emisor.timbres || 0) - 1, 0);
             pintarEmisor();
@@ -2730,22 +3279,155 @@
         catch (e) { $("msj-correo").textContent = e.message; }
     }
 
+    /* 20-dic-2026 (el dueño): Configuración › «Logo y nombres» › «Nombres comerciales para correos» de la empresa abierta. Varios; el primero
+       viene elegido en «Lo manda» y es el de los correos que salen solos al timbrar. Sin ninguno, sale la razón social. Se guarda
+       al momento (PUT del emisor, con su permiso de siempre); mientras va la petición la caja queda inerte. Solo se repinta esta
+       caja: repintar todo el emisor borraría lo que se esté escribiendo en otra pestaña de la configuración. */
+    var NOMBRES_TOPE = 10;
+    /* (revisión) un nombre de puros signos o en otro alfabeto quedaba en vacío y el segundo así salía «ya está en la lista»: esos se comparan tal cual */
+    function planoNombre(t) { return String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() || String(t || "").toLowerCase().trim(); }
+    function pintarNombresCorreo() {
+        var e = F.emisor;
+        if (!e || !$("cn-lista")) return;
+        if (F.cnRfc !== e.rfc) { F.cnRfc = e.rfc; $("cn-nuevo").value = ""; $("msj-cn").textContent = ""; }
+        var lista = e.nombres_correo || [];
+        $("cn-empresa").textContent = e.razon_social || e.alias;
+        $("cn-lista").innerHTML = lista.length ? lista.map(function (n, i) {
+            return "<div><b>" + esc(n) + "</b>" + (i === 0 ? "<small>Viene elegido al mandar</small>"
+                : '<button type="button" class="fa-link" data-cn-primero="' + i + '" data-fc-cambia aria-label="Poner primero ' + esc(n) + '">Ponerlo primero</button>') +
+                botonIcono("basura", 'data-cn-quitar="' + i + '" data-fc-cambia', "Quitar " + esc(n), "ui-icono-btn--peligro") + "</div>";
+        }).join("") : '<div class="fa-cnom__vacio">Ninguno todavía: sus correos salen con ' + (e.razon_social === e.rfc ? "su RFC" : "la razón social de la empresa") + ".</div>";
+        var lleno = lista.length >= NOMBRES_TOPE;
+        $("cn-nuevo").disabled = lleno; $("btn-cn-agregar").disabled = lleno;
+        $("cn-nuevo").placeholder = lleno ? "Ya tienes " + NOMBRES_TOPE + ": quita uno para agregar otro" : "Ej. el nombre de tu marca o sucursal";
+    }
+    async function guardarNombresCorreo(lista, hecho, renglon) {
+        var rfc = F.emisor.rfc, caja = $("caja-cnom"), bien = false;
+        caja.inert = true; $("msj-cn").textContent = "Guardando…";
+        try {
+            var nuevo = await enviar("/api/facturacion/emisores/" + encodeURIComponent(rfc), "PUT", { nombres_correo: lista });
+            F.cfg.empresas = F.cfg.empresas.map(function (e) { return e.rfc === nuevo.rfc ? nuevo : e; });
+            if (F.emisor && F.emisor.rfc === nuevo.rfc) F.emisor = nuevo;
+            $("msj-cn").textContent = hecho; bien = true;
+        } catch (err) { $("msj-cn").textContent = err.message; }
+        caja.inert = false;
+        pintarNombresCorreo();
+        /* (revisión) al repintar la lista, el botón que se oprimió ya no existe y quien usa el teclado se quedaba sin lugar: el
+           foco va a «Quitar» de ese renglón (o del último) y, sin renglones, a «Agregar». A un botón, no al campo: en el
+           teléfono el campo abriría el teclado. */
+        if (typeof renglon === "number") {
+            var botones = $("cn-lista").querySelectorAll("[data-cn-quitar]");
+            (botones[Math.min(renglon, botones.length - 1)] || $("btn-cn-agregar")).focus();
+        }
+        return bien;
+    }
+    async function agregarNombreCorreo() {
+        if (!F.emisor || $("btn-cn-agregar").disabled) return;
+        var nombre = $("cn-nuevo").value.replace(/\s+/g, " ").trim(), lista = (F.emisor.nombres_correo || []).slice();
+        if (!nombre) { $("msj-cn").textContent = "Escribe el nombre que quieres que vea tu cliente."; $("cn-nuevo").focus(); return; }
+        if (lista.some(function (n) { return planoNombre(n) === planoNombre(nombre); })) { $("msj-cn").textContent = "«" + nombre + "» ya está en la lista."; return; }
+        if (await guardarNombresCorreo(lista.concat([nombre]), "✓ Agregado." + (lista.length ? "" : " Ya viene elegido al mandar."))) {
+            $("cn-nuevo").value = ""; $("cn-nuevo").focus();
+        }
+    }
+    function nombresCorreoClic(ev) {
+        var b = ev.target.closest("[data-cn-quitar], [data-cn-primero]");
+        if (!b || b.disabled || !F.emisor) return;
+        var lista = (F.emisor.nombres_correo || []).slice();
+        if (b.hasAttribute("data-cn-quitar")) {
+            var quitado = lista.splice(parseInt(b.dataset.cnQuitar, 10), 1)[0];
+            guardarNombresCorreo(lista, "✓ Se quitó «" + quitado + "»." + (lista.length ? "" : " Sus correos salen con la razón social."), parseInt(b.dataset.cnQuitar, 10));
+        } else {
+            var i = parseInt(b.dataset.cnPrimero, 10), uno = lista.splice(i, 1)[0];
+            lista.unshift(uno);
+            guardarNombresCorreo(lista, "✓ «" + uno + "» viene elegido al mandar.", 0);
+        }
+    }
+
+    /* 20-dic-2026 (revisión de Fable): el mensaje de la ventana trae la frase de lo que viene palomeado (ya no la marca «(lo que va
+       adjunto)»); al palomear otra cosa, la frase cambia aquí mismo. La misma regla que envios.frase_adjuntos en el servidor, que
+       al mandar la vuelve a ajustar a lo que de verdad se palomeó. Si la persona ya la cambió a mano, no se toca. */
+    function fraseAdjuntos(pdf, xml, zip, enlace) {
+        var va = zip ? "Va adjunto un ZIP con el PDF y el XML." : pdf && xml ? "Van adjuntos el PDF y el XML." : pdf ? "Va adjunto el PDF." : xml ? "Va adjunto el XML." : "";
+        if (enlace) va = (va ? va + " También puedes descargar el PDF y el XML aquí: " : "Puedes descargar el PDF y el XML aquí: ") + "(enlace de descarga)";
+        return va;
+    }
+    function ajustarFraseCorreo() {
+        var nueva = fraseAdjuntos($("co-pdf").checked, $("co-xml").checked, $("co-zip").checked, $("co-enlace").checked);
+        var t = $("co-cuerpo"), i = F.coFrase ? t.value.indexOf(F.coFrase) : -1;
+        if (i === -1 || !nueva) return;         // ya la cambió a mano, o nada palomeado (el servidor la quita al mandar)
+        t.value = t.value.slice(0, i) + nueva + t.value.slice(i + F.coFrase.length);
+        F.coFrase = nueva;
+    }
+
+    /* 21-dic-2026 (el dueño: «el asunto usa el nombre elegido»). «Lo manda» de las ventanas de envío (comprobantes y cotizaciones):
+       el servidor manda los nombres y, en el mismo orden, el asunto de cada uno. Al elegir otro nombre el asunto cambia solo,
+       salvo que la persona lo haya escrito a mano (entonces no se toca). */
+    function llenarLoManda(idSel, idAsunto, b) {
+        var sel = $(idSel), nombres = b.nombres || [];
+        sel.textContent = "";
+        nombres.forEach(function (n) { sel.appendChild(new Option(n, n)); });
+        sel.value = b.nombre || nombres[0] || "";
+        sel.disabled = nombres.length < 2;
+        sel.title = nombres.length < 2 ? "Para tener de dónde elegir, agrega nombres comerciales en Configuración › Logo y nombres." : "";
+        sel._asuntos = b.asuntos || [];
+        $(idAsunto).value = sel._asuntos[sel.selectedIndex] || b.asunto || "";
+        sel._asuntoPuesto = $(idAsunto).value;
+        /* 25-dic-2026 (el dueño: «me sale te lo envía RFC»): si la empresa no tiene ningún nombre, se ofrece ponérselo aquí mismo */
+        var caja = $(idSel.slice(0, 2) + "-solo-rfc");
+        caja.hidden = !b.solo_rfc; caja.firstElementChild.textContent = "A esta empresa le falta su nombre: tu cliente verá el RFC.";
+        caja.lastElementChild.style.visibility = "";
+    }
+    /* Configuración se abre encima de la ventana de mandar y al cerrarla solo se vuelve a leer con qué nombres puede salir: para quién,
+       el mensaje y lo palomeado no se tocan; el asunto, solo si la persona no lo cambió. */
+    function ponerNombre() {
+        abrirConfig("logo");
+        var todo = document.querySelector("#fc-config .fc-config__todo"); if (todo) todo.target = "_blank";      // no salirse de la página con el correo a medias
+    }
+    async function refrescarLoManda() {
+        var cot = $("dlg-cot-correo").open, p = cot ? "cc" : "co", id = cot ? F.cotCorreo && F.cotCorreo.id : F.coId;
+        if (!id || !(cot || $("dlg-correo").open)) return;
+        var b; try { b = await json("/api/facturacion/" + (cot ? "cotizaciones/" : "comprobantes/") + id + "/correo"); } catch (e) { return; }
+        if (!$(cot ? "dlg-cot-correo" : "dlg-correo").open || id !== (cot ? F.cotCorreo.id : F.coId)) return;
+        var sel = $(p + "-nombre"), asunto = $(p + "-asunto"), caja = $(p + "-solo-rfc");
+        var elegido = sel.disabled ? "" : sel.value, escrito = asunto.value === sel._asuntoPuesto ? null : asunto.value, faltaba = !caja.hidden;
+        llenarLoManda(p + "-nombre", p + "-asunto", b);
+        if (elegido && (b.nombres || []).indexOf(elegido) !== -1) { sel.value = elegido; asuntoDelNombre(p + "-nombre", p + "-asunto"); }
+        if (escrito !== null) asunto.value = escrito;
+        if (faltaba && !b.solo_rfc) {              // el renglón se queda (la ventana no cambia de tamaño) y lo confirma
+            caja.hidden = false; caja.firstElementChild.textContent = "✓ Ahora sale como «" + sel.value + "»."; caja.lastElementChild.style.visibility = "hidden";
+        }
+    }
+    function asuntoDelNombre(idSel, idAsunto) {
+        var sel = $(idSel), asunto = $(idAsunto), nuevo = (sel._asuntos || [])[sel.selectedIndex];
+        if (nuevo === undefined || asunto.value !== sel._asuntoPuesto) return;      // lo escribió a mano: no se pisa
+        asunto.value = nuevo; sel._asuntoPuesto = nuevo;
+    }
+
     async function abrirCorreo(id) {
         var x = F.emitidas.filter(function (e) { return e.id === id; })[0];
-        F.coId = id;
-        $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
-        $("co-error").hidden = true;
+        /* (revisión, 21-dic-2026; lección 90) Dos clics seguidos en dos facturas: si la respuesta de la primera llegaba al final,
+           la ventana quedaba con el correo, el asunto y el mensaje de una y mandaba la otra. Solo se pinta la del último clic, y
+           a cuál se le manda se decide con la respuesta que se pintó. */
+        var turno = F.coTurno = (F.coTurno || 0) + 1;
         try {
             var b = await json("/api/facturacion/comprobantes/" + id + "/correo");
+            if (turno !== F.coTurno || $("dlg-correo").open) return;
+            F.coId = id;
+            $("co-folio").textContent = x ? (x.serie ? x.serie + "-" : "") + x.folio : "";
+            $("co-error").hidden = true;
             $("co-para").value = b.para; $("co-cc").value = b.cc; $("co-asunto").value = b.asunto; $("co-cuerpo").value = b.cuerpo;
             $("co-pdf").checked = b.adjuntar_pdf; $("co-xml").checked = b.adjuntar_xml; $("co-enlace").checked = b.con_enlace; $("co-zip").checked = false;
+            F.coFrase = fraseAdjuntos(b.adjuntar_pdf, b.adjuntar_xml, false, b.con_enlace);
+            /* 20-dic-2026 (el dueño: «elegirlo al enviar»): sus nombres comerciales y la razón social; viene el primero */
+            llenarLoManda("co-nombre", "co-asunto", b);
             $("co-historial").innerHTML = b.envios.length ? "<b>Envíos:</b> " + b.envios.map(function (e) {
                 return esc(fechaCorta(e.cuando + "Z") + " · " + e.canal + (e.para ? " a " + e.para : "") + (/autom/.test(e.quien || "") ? " (al timbrar)" : "") + " · " +
                     (e.estado === "ok" ? "✓ salió" : e.estado === "reintentado" ? "✗ no salió; se reintentó: " + (e.detalle || "") : "✗ no salió: " + (e.detalle || "")));
             }).join("<br>") : "";
             $("dlg-correo").showModal();
             if (!b.para) $("co-para").focus();
-        } catch (e) { aviso(e.message, "error"); }
+        } catch (e) { if (turno === F.coTurno) aviso(e.message, "error"); }
     }
 
     async function mandarCorreo() {
@@ -2754,12 +3436,12 @@
         b.disabled = true; b.textContent = "Mandando…"; $("co-error").hidden = true;
         try {
             var r = await enviar("/api/facturacion/comprobantes/" + F.coId + "/enviar", "POST", {
-                para: $("co-para").value, cc: $("co-cc").value, asunto: $("co-asunto").value, cuerpo: $("co-cuerpo").value,
+                para: $("co-para").value, cc: $("co-cc").value, asunto: $("co-asunto").value, cuerpo: $("co-cuerpo").value, nombre_correo: $("co-nombre").value || null,
                 adjuntar_pdf: $("co-pdf").checked, adjuntar_xml: $("co-xml").checked, adjuntar_zip: $("co-zip").checked, con_enlace: $("co-enlace").checked, guardar_correo: $("co-guardar").checked });
             $("dlg-correo").close();
             aviso("✓ " + $("co-folio").textContent + " se mandó a " + r.para.join(", ") + ".");
             cargarEmitidas();                       // la línea «Enviada a …» de esa factura (también recarga los clientes)
-        } catch (e) { $("co-error").textContent = e.message; $("co-error").hidden = false; cargarEmitidas(); }
+        } catch (e) { $("co-error").textContent = e.message; $("co-error").hidden = false; $("co-error").scrollIntoView({ block: "nearest" }); cargarEmitidas();          /* en el teléfono quedaba abajo, sin verse */ }
         b.disabled = false; b.textContent = "Mandar";
     }
 
@@ -2841,7 +3523,11 @@
 
     async function recargarConfig() {
         try { F.cfg = await json("/api/facturacion/config"); } catch (e) { return; }
+        pintarCorte();
+        // 25-dic-2026: al volver de Configuración, el lugar de expedición elegido para esta factura se queda
+        if (F.emisor && !$("cinta-lugar").hidden && $("c-lugar").value) F.lugarQuiere = { rfc: F.emisor.rfc, cp: $("c-lugar").value };
         elegirEmpresa();
+        refrescarLoManda();
     }
 
     function configListo() {
@@ -2851,7 +3537,6 @@
 
     /* ---------------------------------------------------- tarjeta «Activar facturación» (3 requisitos; 4 con el manifiesto)
        Se ve mientras falte algo y vuelve sola si el sello está por vencer (30 días) o se acaban los timbres. */
-    var LUNA_URL = "https://firmamanifiesto.lunasoft.net/";
     function diasPara(fecha) { return fecha ? Math.ceil((new Date(fecha + "T12:00:00") - new Date()) / 864e5) : null; }
     function fechaLarga(fecha) { return fecha ? fechaCorta(fecha.slice(0, 10) + "T12:00:00") : ""; }
 
@@ -2877,7 +3562,7 @@
               detalle: e.regimen && e.cp ? "Régimen " + e.regimen + " " + (cat[e.regimen] || "") + " · C.P. " + e.cp : "Régimen fiscal y código postal, como vienen en su constancia." },
             Object.assign({ id: "sello", titulo: "Sello digital (CSD)" }, sello),
             { id: "manifiesto", titulo: "Manifiesto del PAC", estado: e.manifiesto ? "ok" : prod ? "falta" : "pendiente",
-              detalle: e.manifiesto ? "Firmado y guardado." : "Se firma una sola vez en la página de Luna Soft con la e.firma de la empresa; luego subes aquí el PDF." },
+              detalle: e.manifiesto ? "Firmado y guardado." : "Se firma una sola vez con la e.firma de la empresa: «Firmar con ICA» o, si ya tienes el acuse, súbelo aquí." },
             { id: "timbres", titulo: "Timbres", estado: !prod ? "pendiente" : t > 0 ? "ok" : "falta",
               detalle: !prod ? "En modo de pruebas no se gastan timbres." : t > 0 ? t + " disponible" + (t === 1 ? "" : "s") + " para esta empresa."
                   : sinRepartir() ? "Esta empresa no tiene timbres: pídele al titular" + (F.cfg.titular ? " (" + F.cfg.titular + ")" : "") + " que le pase."
@@ -2960,10 +3645,18 @@
             '<div class="fa-act__campos"><label class="ui-campo"><span class="ui-etiqueta">Contraseña de la llave (.key)</span><input id="act-pass" type="password" class="ui-input" autocomplete="new-password"></label>' +
             (F.autorizada || !window.FcAutorizacion ? "" : FcAutorizacion.casilla()) +
             '<button type="button" class="ui-btn ui-btn--primario ui-btn--36" data-act-guardar-csd>Revisar y guardar</button></div><p class="fa-act__msj" id="act-msj"></p>';
-        if (id === "manifiesto") return '<ol class="fa-act__lista"><li>Abre la página de Luna Soft (nuestro proveedor de timbrado) y fírmalo con la <b>e.firma</b> de ' + esc(e.alias || e.rfc) + ".</li>" +
-            "<li>Descarga el PDF que te da al terminar y súbelo aquí. Revisamos que sea de este RFC.</li></ol>" +
-            '<div class="fa-act__botones"><a class="ui-btn ui-btn--secundario ui-btn--28" href="' + LUNA_URL + '" target="_blank" rel="noopener">Abrir Luna Soft para firmar</a></div>' +
-            '<div class="fa-act__zona" data-zona="manifiesto"></div><p class="fa-act__msj" id="act-msj"></p>';
+        if (id === "manifiesto") {
+            // 21-dic-2026: el PAC es ICA; «Firmar con ICA» solo si el servidor firma en línea (se pide una vez y se vuelve a pintar)
+            var linea = !!(F.man && F.man.rfc === e.rfc && F.man.firma_en_linea) && !sinCambiosMan();
+            if (!F.man || F.man.rfc !== e.rfc) asegurarMan().then(function (m) { if (m && m.firma_en_linea && F.actAbierto === "manifiesto") pintarActivar(); }, function () { /* sin dato: solo subir */ });
+            return '<ol class="fa-act__lista">' + (linea
+                ? "<li>Con la <b>e.firma</b> de " + esc(e.alias || e.rfc) + " guardada en Fiscontable, da «Firmar con ICA» (el PAC de MultiFacturas). Se firma aquí mismo y el acuse queda guardado.</li>" +
+                  "<li>Si ya tienes el acuse del manifiesto de ICA en PDF, también puedes subirlo.</li>"
+                : "<li>Si ya tienes el <b>acuse del manifiesto de ICA</b> (el PAC de MultiFacturas) en PDF, súbelo aquí. Revisamos que sea de este RFC.</li>" +
+                  "<li>La firma en línea con ICA todavía no está activa en el servidor; el administrador la activa.</li>") + "</ol>" +
+                (linea ? '<div class="fa-act__botones"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-act-firmar-man data-fc-cambia>Firmar con ICA</button></div>' : "") +
+                '<div class="fa-act__zona" data-zona="manifiesto"></div><p class="fa-act__msj" id="act-msj"></p>';
+        }
         var prod = F.cfg.produccion, cuenta = F.cfg.timbres_cuenta;
         if (!prod) return '<p class="fa-nota">En modo de pruebas no se gastan timbres. Cuando se active producción, aquí le pasas timbres de tu cuenta.</p>';
         if (sinRepartir()) return '<p class="fa-nota">' + esc(textoPideTimbres()) + "</p>";
@@ -3004,7 +3697,7 @@
                         if (F.actCsd.cer && F.actCsd.key) $("act-pass").focus();
                     } });
             }
-            if (tipo === "manifiesto") FCZona.crear(caja, { acepta: ".pdf", titulo: "Suelta aquí el PDF del manifiesto", detalle: "El que descargaste de Luna Soft al firmar",
+            if (tipo === "manifiesto") FCZona.crear(caja, { acepta: ".pdf", titulo: "Suelta aquí el PDF del manifiesto", detalle: "El acuse del manifiesto de ICA",
                 alElegir: function (fs) { subirManifiestoAct(fs[0]); } });
         });
     }
@@ -3069,13 +3762,15 @@
 
     async function subirManifiestoAct(pdf) {
         msjAct("Revisando el manifiesto…");
-        var cuerpo = new FormData(); cuerpo.append("pac", "lunasoft"); cuerpo.append("pdf", pdf);
+        var cuerpo = new FormData(), rfc = F.emisor.rfc; cuerpo.append("pac", "ica"); cuerpo.append("pdf", pdf);
         try {
-            F.man = await json("/api/facturacion/manifiesto/" + encodeURIComponent(F.emisor.rfc), { method: "POST", body: cuerpo });
+            var m = await json(rutaMan(rfc), { method: "POST", body: cuerpo });
+            if (!F.emisor || F.emisor.rfc !== rfc) return;        // cambió de empresa: no se marca la otra como firmada
+            F.man = m;
             actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
             siguienteRequisito(); pintarActivar();
             Fiscontable.toast("Manifiesto revisado y guardado" + (F.man.revision && F.man.revision.folio ? " (" + F.man.revision.folio + ")" : "") + ".");
-        } catch (e) { msjAct(e.message, "error"); }
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) msjAct(e.message, "error"); }
     }
 
     async function pasarTimbresAct(b) {
@@ -3083,9 +3778,9 @@
         if (!n || n < 1) { msjAct("Escribe cuántos.", "error"); return; }
         b.disabled = true; msjAct("");
         try {
-            var r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(F.emisor.rfc), "PUT", { cantidad: n });
+            var de = F.emisor, r = await enviar("/api/facturacion/timbres/" + encodeURIComponent(de.rfc), "PUT", { cantidad: n });
             F.cfg.timbres_cuenta = r.timbres_cuenta;
-            actualizarEmisor(Object.assign({}, F.emisor, { timbres: r.timbres_empresa, alta_pac: F.emisor.alta_pac || !!r.en_pac }));
+            actualizarEmisor(Object.assign({}, de, { timbres: r.timbres_empresa, alta_pac: de.alta_pac || !!r.en_pac }));
             siguienteRequisito(); pintarActivar();
             Fiscontable.toast(r.en_pac ? "Listo. En MultiFacturas puede tardar hasta 5 minutos en aplicarse." : "Timbres pasados.");
         } catch (e) { msjAct(e.message, "error"); b.disabled = false; }
@@ -3104,7 +3799,14 @@
         if (ev.target.closest("[data-act-descartar]")) { $("act-propuesta").innerHTML = ""; F.actPropuesta = null; return; }
         if (ev.target.closest("[data-act-guardar-datos]")) { guardarDatosAct($("act-regimen").value, $("act-cp").value); return; }
         if ((b = ev.target.closest("[data-act-guardar-csd]"))) { guardarCsdAct(b); return; }
-        if ((b = ev.target.closest("[data-act-timbres]"))) pasarTimbresAct(b);
+        if ((b = ev.target.closest("[data-act-timbres]"))) { pasarTimbresAct(b); return; }
+        if ((b = ev.target.closest("[data-act-firmar-man]"))) {
+            firmarManifiesto(b, function (t, tipo) { msjAct(t, tipo === "error" ? "error" : ""); }, function (r, t, tipo) {
+                actualizarEmisor(Object.assign({}, F.emisor, { manifiesto: F.man.firmado }));
+                siguienteRequisito(); pintarActivar();
+                Fiscontable.toast(t);
+            });
+        }
     }
 
     /* ---------------------------------------------------- pasos */
@@ -3183,12 +3885,15 @@
     var COT_ESTADOS = { abierta: "Abierta", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada", cancelada: "Cancelada" };
     async function cargarCotizaciones() {
         if (!F.empresa) return;
-        try { var d = await json("/api/facturacion/cotizaciones?rfc=" + encodeURIComponent(F.empresa.rfc)); F.cot = d.cotizaciones; F.cotCfg = d.config; }
-        catch (e) { F.cot = []; }
+        var rfc = F.empresa.rfc, d = null;
+        try { d = await json("/api/facturacion/cotizaciones?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.cot = d ? d.cotizaciones : []; if (d) F.cotCfg = d.config;
         var abiertas = F.cot.filter(function (c) { return c.estado_real === "abierta" || c.estado_real === "enviada" || c.estado_real === "aceptada"; }).length;
         $("n-cotizaciones").textContent = abiertas; $("n-cotizaciones").hidden = !abiertas;
         pintarCotizaciones();
-        if (F.sub === "cotizaciones") pintarCotConfig();
+        if (F.sub === "cotizaciones" && F.cotCfg) pintarCotConfig();
     }
     function pintarCotizaciones() {
         var q = ($("buscar-cot").value || "").trim().toLowerCase(), f = $("filtro-cot").value;
@@ -3220,9 +3925,10 @@
         var err = $("t-error"), b = $("btn-cotizacion");
         err.hidden = true; b.disabled = true; b.textContent = "Guardando…";
         try {
-            var cap = captura(); cap.cotizacion_id = null;
+            var cap = captura(), firma = firmaCaptura(); cap.cotizacion_id = null;
             var c = await enviar("/api/facturacion/cotizaciones", "POST", { id: F.cotizacionId, rfc: F.emisor.rfc, captura: cap });
-            F.cotizacionId = c.id;
+            F.cotizacionId = c.id; F.cotNueva = false;
+            F.firmaBase = F.firmaGuardada = firma; recordarCaptura();
             estadoCaptura("✓ Cotización " + c.folio_txt + " guardada · vigente hasta el " + fechaCorta(c.vigencia + "T12:00:00") + ". Está en la pestaña Cotizaciones.");
             await cargarCotizaciones();
             verPdfCot(c);
@@ -3254,6 +3960,7 @@
         var b = e.target.closest("[data-cot-acc]"); if (!b) return;
         var acc = b.dataset.cotAcc;
         if (acc === "pdf") return verPdfCot(c);
+        if (["editar", "facturar", "duplicar"].indexOf(acc) !== -1 && !(await soltarCaptura())) return;
         if (acc === "editar") return abrirCotizacion(c, false);
         if (acc === "facturar") return abrirCotizacion(c, true);
         if (acc === "duplicar") { abrirCotizacion(c, false); F.cotizacionId = null; $("btn-cotizacion").textContent = "Guardar como cotización"; estadoCaptura("Copia de la cotización " + c.folio_txt + ": al guardarla lleva folio nuevo."); return; }
@@ -3263,12 +3970,18 @@
             try { await api("/api/facturacion/cotizaciones/" + c.id, { method: "DELETE" }); cargarCotizaciones(); } catch (x) { aviso(x.message, "error"); }
         }
     }
-    function abrirCorreoCot(c) {
-        F.cotCorreo = c;
+    async function abrirCorreoCot(c) {
         var rec = (F.receptores || []).find(function (r) { return r.rfc === c.receptor_rfc; });
+        var turno = F.cotTurno = (F.cotTurno || 0) + 1;      // (revisión; lección 90) solo se pinta la del último clic
+        /* 21-dic-2026 (el dueño): la cotización también sale con los nombres comerciales de su empresa («Lo manda») y el asunto
+           lleva el nombre elegido; los dos los dice el servidor */
+        try { var b = await json("/api/facturacion/cotizaciones/" + c.id + "/correo"); }
+        catch (e) { if (turno === F.cotTurno) aviso(e.message, "error"); return; }
+        if (turno !== F.cotTurno || $("dlg-cot-correo").open) return;
+        F.cotCorreo = c;                                     // a cuál se le manda: la de la respuesta que se pintó
         $("cc-folio").textContent = c.folio_txt;
         $("cc-para").value = c.correo || (rec && rec.correo) || "";
-        $("cc-asunto").value = "Cotización " + c.folio_txt + " · " + (F.emisor.razon_social || F.emisor.alias || "");
+        llenarLoManda("cc-nombre", "cc-asunto", b);
         $("cc-mensaje").value = "";
         $("cc-error").hidden = true;
         $("dlg-cot-correo").showModal();
@@ -3277,10 +3990,11 @@
         var b = $("btn-cc-enviar"), c = F.cotCorreo; if (!c) return;
         b.disabled = true; b.textContent = "Mandando…";
         try {
-            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null });
+            await enviar("/api/facturacion/cotizaciones/" + c.id + "/enviar", "POST", { para: $("cc-para").value, asunto: $("cc-asunto").value || null, mensaje: $("cc-mensaje").value.trim() || null,
+                nombre_correo: $("cc-nombre").value || null });
             $("dlg-cot-correo").close(); aviso("✓ Cotización " + c.folio_txt + " enviada a " + $("cc-para").value + ".", "ok");
             cargarCotizaciones();
-        } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; }
+        } catch (e) { $("cc-error").textContent = e.message; $("cc-error").hidden = false; $("cc-error").scrollIntoView({ block: "nearest" }); }
         b.disabled = false; b.textContent = "Mandar";
     }
     function pintarCotConfig() {
@@ -3299,36 +4013,46 @@
     /* ---------------------------------------------------- prefacturas */
     async function cargarBorradores() {
         if (!F.empresa) return;
-        try { F.borradores = await json("/api/facturacion/borradores?rfc=" + encodeURIComponent(F.empresa.rfc)); }
-        catch (e) { F.borradores = []; }
+        var rfc = F.empresa.rfc, lista = [];
+        try { lista = await json("/api/facturacion/borradores?rfc=" + encodeURIComponent(rfc)); }
+        catch (e) { /* sin lista */ }
+        if (!sigueEn(rfc)) return;
+        F.borradores = lista;
         $("n-borradores").textContent = F.borradores.length;
         $("n-borradores").hidden = !F.borradores.length;
         // Enlace directo a una prefactura (p. ej. el aviso «Prefactura de la recarga…»)
         var pid = Fiscontable.url("prefactura");
         if (pid && !F.prefUrlHecha) {
             var x = F.borradores.filter(function (b) { return b.id === pid; })[0];
-            if (x) { F.prefUrlHecha = true; Fiscontable.url({ prefactura: null }); abrirPrefactura(x); }
+            if (x) { F.prefUrlHecha = true; Fiscontable.url({ prefactura: null }); pedirPrefactura(x.id); }
             else aviso("Esa prefactura es de otra de tus empresas: elígela arriba, en el selector de empresa.", "alerta");
         }
     }
 
     async function guardarBorrador() {
-        var cap = captura(), actual = F.borradores.filter(function (x) { return x.id === F.borradorId; })[0];
+        var cap = captura(), firma = firmaCaptura(), actual = F.borradores.filter(function (x) { return x.id === F.borradorId; })[0];
         var nombre = prompt(actual ? "Vas a actualizar la prefactura «" + actual.nombre + "»: lo que tenía guardado se reemplaza por lo que ves ahora.\n\nNombre de la prefactura:"
             : "Nombre de la prefactura", actual ? actual.nombre : (cap.receptor.nombre || cap.receptor.rfc || "Prefactura"));
         if (nombre === null) return;
         try {
             var r = await enviar("/api/facturacion/borradores", "POST", { id: F.borradorId, rfc: F.emisor.rfc, nombre: nombre, captura: cap, total: calcular().total });
-            F.borradorId = r.id;
+            F.borradorId = r.id; F.prefEn = r.actualizado_en || null;
+            F.firmaBase = F.firmaGuardada = firma; recordarCaptura();
             estadoCaptura(actual ? "✓ Prefactura «" + r.nombre + "» actualizada: reemplazó la versión anterior." : "✓ Prefactura «" + r.nombre + "» guardada.");
             cargarBorradores();
         } catch (e) { $("t-error").textContent = e.message; $("t-error").hidden = false; }
     }
 
+    /* Abrir una prefactura (de la lista, de «Hoy toca facturar» o por un enlace) sin llevarse lo que haya a medias */
+    async function pedirPrefactura(id, recurrente) {
+        if (!(await soltarCaptura())) return;
+        var x = F.borradores.filter(function (b) { return b.id === id; })[0];      // después de preguntar: pudo guardarse encima de esta misma
+        if (x) abrirPrefactura(x, recurrente);
+    }
     function abrirPrefactura(x, recurrente) {
         if (F.vista !== "nueva") vista("nueva");
         ponerCaptura(x.captura, (x.captura || {}).avisos_excel);
-        F.borradorId = x.id;
+        F.borradorId = x.id; F.prefEn = x.actualizado_en || null;
         F.recurrenteId = recurrente ? x.id : null;
         /* 22-nov-2026 (factura-1): la prefactura que viene del Excel conserva su clave por contenido: si ya salió, el servidor
            regresa la que salió en vez de timbrar otra. Solo la prefactura suelta: la plantilla de una recurrente es otra
@@ -3742,11 +4466,20 @@
        «¿de verdad es otra?», se le pregunta a la persona (antes se mandaba siempre «confirmar_duplicado»). */
     async function timbrarFilaMasiva(f) {
         var cap = Object.assign({}, f.captura);
-        try { return await timbrarConTurno(cap); }
-        catch (e) {
-            if (sinConfirmar(e) || e.status !== 409) throw e;
-            if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message + "\n\nAcepta solo si de verdad es otra factura."))) { e.saltada = true; throw e; }
-            return await timbrarConTurno(Object.assign(cap, { confirmar_duplicado: true }));
+        /* Hasta dos preguntas, cada una una vez (como la factura suelta): la del corte (etapa 6; revisión: antes caía en «¿de verdad es
+           otra factura?» y, al aceptar, el servidor la volvía a rechazar: el Excel no se podía timbrar) y la de las parecidas. */
+        for (var vuelta = 0; ; vuelta++) {
+            try { return await timbrarConTurno(cap); }
+            catch (e) {
+                if (vuelta < 2 && pideCorte(e) && !cap.confirmo_corte) {
+                    if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message))) { e.saltada = true; e.message = "revisa Emitidas (y el portal del SAT) antes de repetirla."; throw e; }
+                    cap.confirmo_corte = true;
+                    continue;
+                }
+                if (vuelta >= 2 || cap.confirmar_duplicado || pideCorte(e) || sinConfirmar(e) || e.status !== 409) throw e;
+                if (!(await Fiscontable.preguntar("Factura «" + f.clave + "» del Excel: " + e.message + "\n\nAcepta solo si de verdad es otra factura."))) { e.saltada = true; throw e; }
+                cap.confirmar_duplicado = true;
+            }
         }
     }
     /* 23-nov-2026 (factura-6): si otra persona está timbrando esa empresa y el PAC va lento, el servidor contesta «turno
@@ -3905,14 +4638,17 @@
 
     async function copiarDe(clave) {
         if (F.vista === "pagos") vista("nueva");
+        var cambios = F.cambiosEmpresa;
         try {
             var r = clave.slice(0, 2) === "e:" ? await json("/api/facturacion/comprobantes/" + clave.slice(2) + "/captura")
                 : await json("/api/facturacion/desde-xml?rfc=" + encodeURIComponent(F.empresa.rfc) + "&uuid=" + encodeURIComponent(clave.slice(2)));
-            $("dlg-copiar").close();
-            F.borradorId = null;
+            if (F.cambiosEmpresa !== cambios) return false;          // cambió de empresa mientras llegaba (lección 331)
+            if ($("dlg-copiar").open) $("dlg-copiar").close();
+            if (!(await soltarCaptura()) || F.cambiosEmpresa !== cambios) return false;
             ponerCaptura(r.captura, r.avisos);
             estadoCaptura("Copiada: revisa y timbra.");
-        } catch (e) { aviso(e.message, "error"); }
+            return true;
+        } catch (e) { if (F.cambiosEmpresa === cambios) aviso(e.message, "error"); return false; }
     }
 
     async function copiarDeArchivo(archivo) {
@@ -3920,7 +4656,7 @@
         try {
             var cuerpo = new FormData(); cuerpo.append("archivo", archivo); cuerpo.append("rfc", F.emisor.rfc);
             var r = await json("/api/facturacion/leer-xml", { method: "POST", body: cuerpo });
-            F.borradorId = null;
+            if (!(await soltarCaptura())) { $("subir-xml").value = ""; return; }
             ponerCaptura(r.captura, r.avisos);
             estadoCaptura("Copiada de " + archivo.name + ": revisa y timbra.");
         } catch (e) { aviso(e.message, "error"); }
@@ -3934,11 +4670,12 @@
         var cinta = $("cinta-logo"), inicial = (F.emisor.razon_social || F.emisor.alias || "·").charAt(0);
         if (!F.emisor.logo) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; return; }
         try {
-            var b = await (await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/logo?_=" + Date.now())).blob();
+            var rfc = F.emisor.rfc, b = await (await api("/api/facturacion/emisores/" + encodeURIComponent(rfc) + "/logo?_=" + Date.now())).blob();
+            if (!F.emisor || F.emisor.rfc !== rfc) return;
             var url = URL.createObjectURL(b);
             caja.innerHTML = '<img alt="Logo" src="' + url + '">';
             cinta.innerHTML = '<img alt="" src="' + url + '">';
-        } catch (e) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; }
+        } catch (e) { if (F.emisor && F.emisor.rfc === rfc) { caja.innerHTML = "<span>Sin logo</span>"; cinta.textContent = inicial; } }
     }
 
     async function subirLogo(archivo) {
@@ -3954,8 +4691,9 @@
 
     async function quitarLogo() {
         try {
-            await api("/api/facturacion/emisores/" + encodeURIComponent(F.emisor.rfc) + "/logo", { method: "DELETE" });
-            actualizarEmisor(Object.assign({}, F.emisor, { logo: false }));
+            var de = F.emisor;
+            await api("/api/facturacion/emisores/" + encodeURIComponent(de.rfc) + "/logo", { method: "DELETE" });
+            actualizarEmisor(Object.assign({}, de, { logo: false }));
             $("msj-logo").textContent = "Logo quitado.";
         } catch (e) { $("msj-logo").textContent = e.message; }
     }
@@ -4016,14 +4754,17 @@
             var fila = ev.target.closest("[data-uuid]"); if (!fila || !ev.target.matches("[data-pg-sel]")) return;
             if (ev.target.checked) F.pgSel[fila.dataset.uuid] = ""; else delete F.pgSel[fila.dataset.uuid];
             pintarPendientes();
-            tcDelPago();
+            tcDelPago(); montoALaFactura();
         });
         $("pg-lista").addEventListener("input", function (ev) {
             var fila = ev.target.closest("[data-uuid]"); if (!fila || !ev.target.matches("[data-pg-monto]")) return;
+            $("pg-monto-nota").hidden = true;
             F.pgSel[fila.dataset.uuid] = ev.target.value.trim();
             resumenPago();
         });
-        ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", resumenPago); });
+        ["pg-moneda", "pg-tc"].forEach(function (id) { $(id).addEventListener("input", function () { montoALaFactura(); resumenPago(); }); });
+        $("pg-monto").addEventListener("input", resumenPago);
+        $("pg-monto").addEventListener("change", montoALaFactura);
         $("pg-tc").addEventListener("input", function () { F.pgTurnoTc = (F.pgTurnoTc || 0) + 1; $("pg-tc-nota").hidden = true; });   // ya es el que escribió la persona
         $("pg-moneda").addEventListener("change", function () { tcDelPago(); resumenPago(); });
         $("pg-fecha").addEventListener("change", function () { $("pg-tc").value = ""; tcDelPago(); resumenPago(); });
@@ -4058,6 +4799,13 @@
         $("btn-guardar-correo").addEventListener("click", guardarCorreo);
         $("btn-probar-correo").addEventListener("click", probarCorreo);
         $("btn-co-enviar").addEventListener("click", mandarCorreo);
+        ["co-pdf", "co-xml", "co-zip", "co-enlace"].forEach(function (id) { $(id).addEventListener("change", ajustarFraseCorreo); });
+        $("co-nombre").addEventListener("change", function () { asuntoDelNombre("co-nombre", "co-asunto"); });
+        document.querySelectorAll("[data-poner-nombre]").forEach(function (b) { b.addEventListener("click", ponerNombre); });
+        $("cc-nombre").addEventListener("change", function () { asuntoDelNombre("cc-nombre", "cc-asunto"); });
+        $("btn-cn-agregar").addEventListener("click", agregarNombreCorreo);
+        $("cn-nuevo").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); agregarNombreCorreo(); } });
+        $("cn-lista").addEventListener("click", nombresCorreoClic);
         $("btn-wa-abrir").addEventListener("click", abrirWa);
         $("btn-wa-nuevo").addEventListener("click", async function () { if (await Fiscontable.preguntar("El enlace anterior dejará de servir. ¿Crear uno nuevo?")) abrirWhatsapp(F.waId, true); });
         $("btn-wa-copiar").addEventListener("click", function () {
@@ -4066,10 +4814,12 @@
         $("btn-sustituta").addEventListener("click", function () {
             var orig = F.cancelando;
             $("dlg-cancelar").close();
-            copiarDe("e:" + orig.id).then(function () {
+            copiarDe("e:" + orig.id).then(function (listo) {
+                if (!listo) return;          // no se pudo copiar, o prefirió seguir con lo que llevaba
                 F.sustituye = orig.id;
                 F.relaciones = [{ tipo_relacion: "04", uuids: [orig.uuid] }];
-                pintarRelaciones();
+                $("rel-activar").checked = true;          // 25-dic-2026 (revisión): apagado, se veía en la lista pero la factura salía SIN la relación 04
+                verRelaciones(); pintarRelaciones();
                 estadoCaptura("Sustituye a " + (orig.serie ? orig.serie + "-" : "") + orig.folio + ": corrige lo necesario y timbra; luego se cancela la original con motivo 01.");
             });
         });
@@ -4134,7 +4884,7 @@
         });
         $("buscar-cot").addEventListener("input", pintarCotizaciones);
         $("filtro-cot").addEventListener("change", pintarCotizaciones);
-        $("btn-nueva-cot").addEventListener("click", function () { nuevaFactura(); vista("nueva"); $("btn-cotizacion").textContent = "Guardar como cotización"; estadoCaptura("Nueva cotización: llénala como una factura y usa «Guardar como cotización»."); });
+        $("btn-nueva-cot").addEventListener("click", async function () { if (!(await soltarCaptura())) return; nuevaFactura(); F.cotNueva = true; vista("nueva"); $("btn-cotizacion").textContent = "Guardar como cotización"; estadoCaptura("Nueva cotización: llénala como una factura y usa «Guardar como cotización»."); });
         $("btn-cc-enviar").addEventListener("click", mandarCot);
         $("btn-guardar-cot-config").addEventListener("click", guardarCotConfig);
         $("btn-ver-borradores").addEventListener("click", function () { pintarBorradores(); $("dlg-borradores").showModal(); });
@@ -4162,7 +4912,7 @@
                 return;
             }
             $("dlg-borradores").close();
-            abrirPrefactura(x);
+            pedirPrefactura(x.id);
         });
         $("btn-copiar").addEventListener("click", abrirCopiar);
         document.querySelectorAll("[data-origen]").forEach(function (b) { b.addEventListener("click", function () { ponerOrigen(b.dataset.origen); }); });
@@ -4174,18 +4924,18 @@
             var o = ev.target.closest("[data-omitir]"); if (o) return omitirPeriodo(o);
             var b = ev.target.closest("[data-recurrente]"); if (!b) return;
             await cargarBorradores();
-            var x = F.borradores.filter(function (y) { return y.id === b.dataset.recurrente; })[0];
-            if (x) abrirPrefactura(x, true);
+            pedirPrefactura(b.dataset.recurrente, true);
         });
         /* Atajos: Ctrl+Enter siguiente paso / timbrar · Ctrl+S prefactura · Alt+N nueva · Alt+C agregar concepto */
         document.addEventListener("keydown", async function (ev) {
-            if (F.vista !== "nueva" || !F.emisor || document.querySelector("dialog[open]")) return;
+            if (F.vista !== "nueva" || !F.emisor || F.recuperando || document.querySelector("dialog[open]")) return;
             var ctrl = ev.ctrlKey || ev.metaKey;
             if (ctrl && ev.key === "Enter") { ev.preventDefault(); siguientePaso(); }
             else if (ctrl && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); guardarBorrador(); }
             else if (ev.altKey && (ev.key === "n" || ev.key === "N")) { ev.preventDefault(); if (await Fiscontable.preguntar("¿Empezar una factura nueva? Se borra lo capturado.")) { nuevaFactura(); irPaso(1); } }
             else if (ev.altKey && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); if (F.paso !== 3) irPaso(3); $("btn-concepto").click(); }
         });
+        $("btn-sigue-nueva").addEventListener("click", function () { $("btn-limpiar").click(); });
         $("btn-limpiar").addEventListener("click", async function () { if (await Fiscontable.preguntar("¿Borrar lo capturado y empezar una factura nueva?")) nuevaFactura(); });
         document.querySelectorAll("[data-sub]").forEach(function (b) { b.addEventListener("click", function () { ponerSub(b.dataset.sub); }); });
         $("btn-configurar").addEventListener("click", function () { abrirConfig(); });
@@ -4208,6 +4958,7 @@
             var campo = ev.target.closest("[data-c]"); if (!campo) return;
             var i = +campo.closest("[data-i]").dataset.i, c = F.conceptos[i], k = campo.dataset.c;
             c.pendiente = false;
+            if (!enDuda()) $("t-error").hidden = true;          // el error de antes ya no dice nada de lo que se está escribiendo
             if (c.error) { c.error = null; document.querySelectorAll('#conceptos [data-i="' + i + '"] .fa-conc__err').forEach(function (x) { x.remove(); }); var tr0 = document.querySelector('.fa-conc__fila[data-i="' + i + '"]'); if (tr0) tr0.classList.remove("fa-conc--error"); }
             if (k === "modo") {
                 c.modo = campo.checked ? "final" : "unitario";
@@ -4216,12 +4967,16 @@
                 aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, c.modo === "final" ? "final" : "valor_unitario"); return;
             }
             if (k === "impuesto") { c._otro = campo.value === "otro"; if (!c._otro) ponerImpuesto(c, campo.value); aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, "impuesto"); return; }
+            if (k === "descripcion") {
+                if (/[\r\n]/.test(campo.value)) campo.value = campo.value.replace(/\s*[\r\n]+\s*/g, " ");          // pegado de otro lado: en la factura va corrido
+                ajustarAlto(campo);
+            }
             c[k] = IMPORTES[k] || k === "cantidad" ? sinComas(campo.value) : campo.value;
             if (k === "descripcion") { c.producto_id = null; sugerirProductos(campo); }
             if (k === "iva" || k === "ret_isr" || k === "ret_iva") { aplicarFinal(c); pintarConceptos(); enfocarConcepto(i, k); return; }
             if (k === "final" || ((k === "cantidad" || k === "descuento") && c.modo === "final")) {
                 aplicarFinal(c);
-                var sub = campo.closest("tr").querySelector("td:nth-child(3) .fa-conc__sub");
+                var sub = campo.closest("tr").querySelector(".fa-cr__precio .fa-conc__sub");
                 if (sub) sub.innerHTML = subPrecio(c);
             }
             if (k === "no_identificacion" || k === "cuenta_predial") refrescarSub(i);
@@ -4236,7 +4991,7 @@
             }
         });
         $("conceptos").addEventListener("focusin", function (ev) {
-            if (ev.target.matches('[data-c="descripcion"]')) sugerirProductos(ev.target);
+            if (ev.target.matches('[data-c="descripcion"]')) { ajustarAlto(ev.target); sugerirProductos(ev.target); }
             if (ev.target.matches("input[data-c]") && IMPORTES[ev.target.dataset.c] && /,/.test(ev.target.value)) {
                 // al entrar, la casilla vuelve a traer lo que se escribió («40000»), no el número ya con formato
                 var fila = ev.target.closest("[data-i]"), c = fila && F.conceptos[+fila.dataset.i], crudo = c && c[ev.target.dataset.c];
@@ -4449,7 +5204,10 @@
         $("act-pasos").addEventListener("click", activarClic);
         $("act-pasos").addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target.id === "act-pass") { ev.preventDefault(); guardarCsdAct(document.querySelector("[data-act-guardar-csd]")); } });
         $("c-man-pacs").addEventListener("click", manifiestoClic);
-        $("mdlg-pdf").addEventListener("change", function () { $("mdlg-subir").disabled = !this.files[0]; });
+        $("mdlg-pdf").addEventListener("change", function () { $("mdlg-subir").disabled = !this.files[0] || !!sinCambiosMan(); });
+        $("mdlg-firmar").addEventListener("click", function () {
+            firmarManifiesto(this, function (t, tipo) { msjMan(t, tipo, $("mdlg-msj")); }, function (r, t, tipo) { manifiestoListo(t, tipo); });
+        });
         $("mdlg-subir").addEventListener("click", subirManifiestoDlg);
         $("mdlg-despues").addEventListener("click", function () { $("dlg-manifiesto").close(); });
         $("btn-reemplazar-csd").addEventListener("click", function () { $("c-csd-form").hidden = false; this.hidden = true; });

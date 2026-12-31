@@ -348,12 +348,14 @@
                     return;
                 }
                 clearInterval(reloj);
-                E.ciecJob = null; pintarRevisarUna();
+                // 14-dic-2026 (pase 53): con «Usar otra contraseña» este trámite se cancela y ya corre otro: no se suelta
+                // el botón del nuevo
+                if (E.ciecJob === jobId) { E.ciecJob = null; pintarRevisarUna(); }
                 if (t.estado === "completado") aviso(de + esc(t.progreso || "Listo."), "ok");
                 else if (t.estado !== "cancelado") { E.avisoCiec = true; aviso(de + esc(t.mensaje_error || "No se pudo revisar con la contraseña."), "error"); }
                 await cargarPanel();
                 if (E.vista === "empresa" && E.rfc === rfc) cargarEmpresa();
-            } catch (e) { clearInterval(reloj); E.ciecJob = null; pintarRevisarUna(); }
+            } catch (e) { clearInterval(reloj); if (E.ciecJob === jobId) { E.ciecJob = null; pintarRevisarUna(); } }
         }, 3000);
     }
 
@@ -689,7 +691,7 @@
         if (!E.detalle || (E.detalle.empresa || {}).rfc !== E.rfc) return;
         var x = E.detalle.notificaciones.filter(function (n) { return n.id === id; })[0];
         if (!x) return;
-        E.porAbrir = x;
+        E.porAbrir = x; E.porAbrirRfc = E.rfc;          // la empresa que dice la ventana, no la que haya al confirmar
         var emp = E.detalle.empresa || {};
         $("dlg-abrir-datos").innerHTML = "<dt>Empresa</dt><dd>" + esc((emp.alias || emp.rfc) + " — " + emp.rfc) + "</dd>" +
             "<dt>Folio</dt><dd><code>" + esc(x.folio) + "</code></dd><dt>Autoridad</dt><dd>" + esc(x.autoridad || "—") + "</dd>" +
@@ -709,7 +711,7 @@
         var x = E.porAbrir;
         if (!x || !$("abrir-entiendo").checked) return;
         try {
-            var t = await api("/api/buzon/notificaciones/abrir", "POST", { rfc: E.rfc, folio: x.folio, entiendo: true,
+            var t = await api("/api/buzon/notificaciones/abrir", "POST", { rfc: E.porAbrirRfc, folio: x.folio, entiendo: true,
                 diagnostico: E.panel.es_admin && $("abrir-diag").checked });
             aviso("");
             vigilarTrabajo(t.job_id, t);

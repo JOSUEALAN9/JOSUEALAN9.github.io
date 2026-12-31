@@ -62,7 +62,7 @@
         // 15-nov, el dueño: «solo una sección para eso»: XML automáticos, revisión del Buzón y lo programado, todo aquí. Lo que
         // aparezca en otro módulo (el botón «Automática» de Descarga XML, «Ver todas»…) trae a esta sección.
         { id: "automatico", grupo: "Tu cuenta", titulo: "Lo automático", ico: ICO.reloj,
-          desc: "Todo lo que Fiscontable hace solo por tus empresas: sus XML y retenciones de madrugada, la revisión del Buzón y lo programado (constancias, opiniones, declaraciones).",
+          desc: "Lo que Fiscontable hace solo, de madrugada, con la e.firma guardada de cada empresa.",
           palabras: "automatico automatica automáticos programar programaciones programado madrugada constancia opinión declaraciones xml descarga masiva retenciones buzón tributario revisión frecuencia validación listas bajar solos",
           pintar: pintarAutomatico },
         { id: "despacho", grupo: "Tu cuenta", titulo: "Mi despacho", ico: ICO.equipo, solo_despacho: true,
@@ -401,10 +401,13 @@
         var cabeza = '<h3 class="cf-sub cf-sub--estado">Bloqueo por inactividad ' + estado + "</h3>";
         var min = b.restablecer_min || 15;
         if (modo === "olvide") {
-            // «Olvidé mi PIN»: solo recién entrado con el correo (el servidor lo vuelve a revisar)
+            // «Olvidé mi PIN»: solo recién entrado con el correo (el servidor lo vuelve a revisar). 18-dic-2026: el texto decía
+            // «Disponible 15 minutos después de iniciar sesión» (se leía como «espera 15 minutos») y había un solo campo: un
+            // error al teclear dejaba otra vez sin PIN. Ahora se escribe dos veces, como al crearlo.
             caja.innerHTML = cabeza + (b.puede_restablecer
-                ? '<p class="cf-texto">Crea un PIN nuevo. Disponible ' + min + " minutos después de iniciar sesión.</p>" +
-                  '<div class="cf-campos"><label class="cf-campo"><span>PIN nuevo <i>(4 a 6 números)</i></span><input id="cf-bl-nuevo" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
+                ? '<p class="cf-texto">Crea tu PIN nuevo. Tienes ' + min + " minutos desde que iniciaste sesión para hacerlo; no necesitas el anterior.</p>" +
+                  '<div class="cf-campos"><label class="cf-campo"><span>PIN nuevo <i>(4 a 6 números)</i></span><input id="cf-bl-nuevo" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
+                  '<label class="cf-campo"><span>Escríbelo otra vez</span><input id="cf-bl-nuevo2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
                   '<div class="cf-acciones"><button type="button" class="cf-btn cf-btn--principal" id="cf-bl-rest">Guardar PIN nuevo</button>' +
                   '<button type="button" class="cf-btn" id="cf-bl-cancelar">Cancelar</button><span class="cf-msj"></span></div>'
                 : '<p class="cf-texto">Para crear un PIN nuevo, vuelve a iniciar sesión.</p>' +
@@ -414,27 +417,32 @@
             var otraVez = function () { c.removeChild(caja); pintarBloqueo(c, "normal"); };
             $("cf-bl-cancelar").addEventListener("click", otraVez);
             if ($("cf-bl-reentrar")) $("cf-bl-reentrar").addEventListener("click", async function () {
-                try { localStorage.setItem("fc-olvide-pin", "1"); } catch (e) { /* sin almacenamiento */ }
                 if (perfil.sesion_propia) {
+                    // Al entrar, la pantalla de inicio de sesión regresa aquí («Crea tu PIN nuevo»): lo lleva la dirección
                     try { await fetch(Fiscontable.API + "/publico/cuenta/salir", { method: "POST", credentials: "include" }); } catch (e) { /* igual sigue */ }
-                    window.top.location.href = "/login";
+                    window.top.location.href = "/login?pin=olvide";
                     return;
                 }
+                // Con Cloudflare: al volver a entrar, barra.js abre «Crea tu PIN nuevo» (la marca vale 30 minutos)
+                try { localStorage.setItem("fc-olvide-pin", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
                 window.top.location.href = Fiscontable.API + "/cdn-cgi/access/logout";
             });
             var restablecer = async function (pin) {
                 try {
                     perfil.bloqueo = await enviar("/api/mi-perfil/pin/restablecer", "POST", { pin: pin });
-                    c.removeChild(caja); pintarBloqueo(c, "normal"); aviso(c.lastChild, true, pin ? "PIN nuevo guardado." : "PIN quitado.");
+                    c.removeChild(caja); pintarBloqueo(c, "normal"); aviso(c.lastChild, true, pin ? "PIN nuevo guardado. Con él desbloqueas tu pantalla." : "PIN quitado.");
                 } catch (e) { aviso(caja, false, e.message); }
             };
             if ($("cf-bl-rest")) {
                 setTimeout(function () { caja.scrollIntoView({ block: "center" }); $("cf-bl-nuevo").focus(); }, 80);
-                $("cf-bl-rest").addEventListener("click", function () {
-                    var pin = $("cf-bl-nuevo").value.trim();
-                    if (!pin) { aviso(caja, false, "Escribe el PIN nuevo."); return; }
+                var guardarNuevo = function () {
+                    var pin = $("cf-bl-nuevo").value.trim(), otra = $("cf-bl-nuevo2").value.trim();
+                    if (!pin) { aviso(caja, false, "Escribe el PIN nuevo."); $("cf-bl-nuevo").focus(); return; }
+                    if (pin !== otra) { aviso(caja, false, "Los dos no son iguales. Escríbelos otra vez."); $("cf-bl-nuevo2").select(); return; }
                     restablecer(pin);
-                });
+                };
+                $("cf-bl-rest").addEventListener("click", guardarNuevo);
+                caja.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); guardarNuevo(); } });
             }
             return;
         }
@@ -1060,9 +1068,7 @@
             { clave: "xml", nombre: mods.indexOf("buzon") !== -1 ? "XML, retenciones y Buzón" : "XML y retenciones", si: mods.indexOf("descarga_xml") !== -1 || mods.indexOf("buzon") !== -1, pintar: pintarXmlAuto },
             { clave: "programado", nombre: "Lo programado", si: true, pintar: pintarProgramaciones }
         ].filter(function (p) { return p.si; });
-        c.innerHTML = '<p class="cf-texto cf-auto__intro">Corre de madrugada con la e.firma guardada de cada empresa. Lo que se enciende solo al ' +
-            "guardar una e.firma nueva lo verás aquí también.</p>" +
-            '<div class="cf-auto__nosalio" hidden></div>' +
+        c.innerHTML = '<div class="cf-auto__nosalio" hidden></div>' +
             partes.map(function (p) { return '<div class="cf-tarjeta cf-tarjeta--plana" data-auto-parte="' + p.clave + '"><div></div></div>'; }).join("");
         pintarNoSalio(c.querySelector(".cf-auto__nosalio"));
         partes.forEach(function (p) { p.pintar(c.querySelector('[data-auto-parte="' + p.clave + '"] > div')); });
@@ -1093,7 +1099,7 @@
        (assets/js/comun/automatico.js). El anuncio de la campana trae aquí (?seccion=automatico&sub=anoche&dia=…). */
     function pintarAnoche(c) {
         var caja = c.closest(".cf-tarjeta") || c;
-        c.innerHTML = '<p class="cf-texto">Lo que Fiscontable hizo solo cada noche por tus empresas. Pica un proceso para ver cada empresa y, si algo no salió, reintentarlo.</p><div data-anoche></div>';
+        c.innerHTML = '<div data-anoche></div>';
         window.FcAutomatico.pintar(c.querySelector("[data-anoche]"), { base: "/api/programadas/automatico" });
         return caja;
     }
@@ -1197,9 +1203,10 @@
                «Descargar ahora»: una casilla por renglón (solo con e.firma guardada), la de «todas» en el encabezado y la barra de
                las marcadas («N empresas · Descargar ahora · ✕»), con una sola confirmación para todas. */
             var proxima = function (e, x) {
-                // 30-nov-2026 (paquete opt): una empresa de descarga diaria sin facturas en 30 días baja lunes y jueves; se dice aquí
+                // 18-dic-2026: una empresa de descarga diaria con poco movimiento (menos de 3 XML en 30 días) baja cada 7 a 15 días;
+                // se dice aquí, con la fecha real de la siguiente y la ayuda que manda el servidor (antes, 30-nov: lunes y jueves)
                 // 1-dic-2026 (pase 47 D): «solo por el portal» (el SAT rechaza su e.firma en el Web service; regresa sola si la vuelve a aceptar)
-                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="Vuelve a diario en cuanto entra una factura nueva">' + esc(e.nota_proxima) + "</small>" : "") +
+                return e.activo && x.efirma_guardada ? "<b>" + esc(dia(e.proxima)) + "</b>" + (e.nota_proxima ? '<small title="' + esc(e.nota_proxima_ayuda || "") + '">' + esc(e.nota_proxima) + "</small>" : "") +
                     (e.solo_portal ? '<small class="cf-auto__historial" title="' + esc(e.solo_portal + " Sus XML del día se piden por el portal del SAT en la madrugada; lo que solo existe por Web service (retenciones, historial) espera.") + '">' + (e.solo_portal_a_prueba ? "A prueba por el Web service" : "Solo por el portal" + (e.retenciones ? " · retenciones en espera" : "")) + "</small>" : "") +
                     (e.ultima ? "<small>Última: " + esc(dia(e.ultima)) + "</small>" : "") + historial(e) + cuadre(e) : "—";
             };

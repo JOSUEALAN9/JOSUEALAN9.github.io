@@ -86,6 +86,8 @@
 .dt-tabla--meses tbody tr:focus-visible td { background: rgb(var(--ac-50)); }
 .dt-tabla td input[type="checkbox"], .dt-tabla th input[type="checkbox"] { width: 16px; height: 16px; accent-color: rgb(var(--ac-600)); }
 .dt-pagina .ctx .isn-nota { align-self: center; margin: 0; }
+/* 25-dic-2026: la pestaña de arriba ya dice «DIOT»; el título queda solo para el lector de pantalla */
+.dt-pagina h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 640px) {
     .dt-tabla { width: 100%; min-width: 0; table-layout: auto; }
     .dt-tabla thead { display: none; }

@@ -247,13 +247,29 @@
         if (a.fase === "validando") return a.total ? "Validando ante el SAT: " + miles(a.hechos) + " de " + miles(a.total) + "…" : "Validando ante el SAT…";
         if (a.fase === "documentos") return a.total ? "Pidiendo al SAT la constancia u opinión nueva: " + miles(a.hechos) + " de " + miles(a.total) + "…" : "Revisando la constancia y la opinión…";
         if (a.fase === "hoy_portal") return "Trayendo lo de hoy del SAT" + (a.total ? " (" + Math.min(a.hechos + 1, a.total) + " de " + plural(a.total, "empresa", "empresas") + ")" : "") + "…";
-        if (a.fase === "esperando") return "Esperando la lista del SAT: llegaron " + miles(a.hechos) + " de " + miles(a.total) + " empresas (espera hasta " + (E.esperaListas || 15) + " min)…";
+        if (a.fase === "esperando") return "Esperando la lista del SAT: llegaron " + miles(a.hechos) + " de " + miles(a.total) + " empresas…";
         return "Armando el ZIP y mandando el correo…";
     }
     function botonesDecidir(e, manual, mandarTxt, esperarTxt) {
-        return cambia(e) ? '<div class="ev-detenido__botones"><button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-accion="decidir" data-decision="mandar">' + esc(mandarTxt || "Mandar así") + "</button>" +
+        // 30-dic-2026 (el dueño: «no mandarlo así ni no mandar, sino arreglarlo y que se mande»): si falta algo que el portal puede traer y no
+        // va ya en camino, «Arreglar por el portal» es el botón principal
+        var arregla = (e.le_falta || []).length && !buscando(e);
+        return cambia(e) ? '<div class="ev-detenido__botones">' + (arregla ? '<button type="button" class="ui-btn ui-btn--primario ui-btn--28" data-accion="arreglar">Arreglar por el portal</button>' : "") +
+            '<button type="button" class="ui-btn ui-btn--' + (arregla || buscando(e) ? "secundario" : "primario") + ' ui-btn--28" data-accion="decidir" data-decision="mandar">' + esc(mandarTxt || "Mandar así") + "</button>" +
             (esperarTxt === null ? "" : '<button type="button" class="ui-btn ui-btn--secundario ui-btn--28" data-accion="decidir" data-decision="esperar">' + esc(esperarTxt || (manual ? "No mandar" : "Seguir esperando 24 h")) + "</button>") + "</div>"
             : "<p>Lo decide el titular del despacho.</p>";
+    }
+    function buscando(e) { return (e.le_falta || []).some(function (x) { return x.portal === "va"; }); }
+    // 30-dic-2026 (el dueño: «en lugar de decir ve a la campana, ahí desglosarme el detalle»)
+    function loQueFalta(e) {
+        var l = e.le_falta || [];
+        if (!l.length) return "";
+        var ver = l.slice(0, 6), no = e.no_portal || [];
+        return '<ul class="ev-falta">' + ver.map(function (x) {
+            return "<li><b>" + esc(x.empresa) + "</b> · " + esc(x.que) + ": " + esc(x.porque) + "." +
+                (x.portal === "va" ? ' <span class="ev-falta__va">Buscando por el portal…</span>' : x.portal ? " Por el portal: " + esc(x.portal.replace(/^por el portal /, "")) + "." : "") + "</li>";
+        }).join("") + (l.length > ver.length ? "<li>y " + (l.length - ver.length) + " más</li>" : "") + "</ul>" +
+            (no.length && !buscando(e) ? "<p>No se pudo por el portal: " + esc(no.join("; ")) + ".</p>" : "");
     }
     function ultimo(e) {
         var v = e.vez || null;
@@ -261,29 +277,39 @@
         // los demás clientes ya recibieron lo suyo
         if (e.detenido && String(e.detenido).indexOf("c|") === 0) {
             var n = v ? v.esperan : 0;
-            return '<div class="ev-detenido"><p><b>Detenido</b> · ' + esc((n === 1 ? "1 cliente lleva" : n + " clientes llevan") + " 24 horas sin su lista del SAT (el detalle está en tu campana). " +
+            return '<div class="ev-detenido"><p><b>Detenido</b> · ' + esc((n === 1 ? "1 cliente lleva" : n + " clientes llevan") + " 24 horas sin su lista del SAT. " + (buscando(e) ? "Lo estamos buscando por su portal; en cuanto llegue, sale solo. " : "Sale solo en cuanto llegue. ") +
                 (v ? "Los demás ya recibieron el suyo (" + v.salieron + " de " + v.total + ")." : "Los demás ya recibieron el suyo.")) + "</p>" +
-                botonesDecidir(e, false, n > 1 ? "Mandar así a los " + n : "Mandar así", "Seguir esperando 24 h") + "</div>";
+                loQueFalta(e) + botonesDecidir(e, false, n > 1 ? "Mandar así a los " + n : "Mandar así", "Seguir esperando 24 h") + "</div>";
+        }
+        // 21-dic-2026 (dos servidores, etapa 6): después de un corte de golpe, las primeras 24 h el programado espera el visto bueno
+        // («k|…»): «Mandar así» lo manda ya; si nadie decide, sale solo al terminar ese plazo (sin nombrar máquinas)
+        if (e.detenido && String(e.detenido).indexOf("k|") === 0) {
+            return '<div class="ev-detenido ev-detenido--espera"><p><b>Espera tu visto bueno</b> · ' + esc("Hubo un corte y, por cuidado, las " +
+                "primeras 24 horas los envíos programados no salen solos. Si no decides nada, sale solo al terminar ese plazo.") + "</p>" +
+                botonesDecidir(e, false, "Mandar así", null) + "</div>";
         }
         // 20-nov-2026 (el dueño): un envío incompleto no sale solo; se detiene y el titular decide
         if (e.detenido) {
             var manual = String(e.detenido).indexOf("m|") === 0;
-            var txt = manual ? "No se mandó: al validar, al SAT le faltó entregar algo (el detalle está en tu campana). El envío programado sigue su calendario."
-                             : "No salió: lleva 24 horas incompleto contra el SAT (el detalle está en tu campana).";
+            var sm = manual && e.sigue_esperando, busca = buscando(e);
+            var txt = sm ? (busca ? "Al SAT le faltó entregar algo; lo estamos buscando por su portal. En cuanto quede completo, sale solo."
+                    : "Al SAT le falta entregar algo. Lo seguimos revisando y sale solo en cuanto quede completo.")
+                : manual ? "No se mandó: al validar, al SAT le faltó entregar algo. El envío programado sigue su calendario."
+                : "Lleva 24 horas incompleto contra el SAT. " + (busca ? "Lo estamos buscando por su portal; en cuanto quede completo, sale solo." : "Sale solo en cuanto quede completo.");
             // 21-nov-2026 (auditoría M3): el «Enviar ahora» en espera ya no frena al programado; si los dos esperan, primero
             // se decide el programado y después sale este otro
             if (!manual && e.detenido_manual) txt += " Además, hay un «Enviar ahora» en espera de tu decisión: lo verás al decidir este.";
             // 21-nov-2026 (revisión de Fable, hallazgo 4): la espera de un «Enviar ahora» vence (72 h, o antes si sale el
             // programado) y no tapa el último envío: la tarjeta lo sigue enseñando debajo
-            if (manual && e.detenido_manual_vence) txt += " Esta espera vence el " + cuando(e.detenido_manual_vence, true) + " (o antes, si sale bien el envío programado).";
-            return '<div class="ev-detenido"><p><b>' + (manual ? "En espera de tu decisión" : "Detenido") + "</b> · " + esc(txt) + "</p>" +
-                botonesDecidir(e, manual) + "</div>" + (manual ? lineaUltimo(e) : "");
+            if (manual && e.detenido_manual_vence) txt += sm ? " Se espera hasta el " + cuando(e.detenido_manual_vence, true).replace(/\.$/, "") + "." : " Esta espera vence el " + cuando(e.detenido_manual_vence, true) + " (o antes, si sale bien el envío programado).";
+            return '<div class="ev-detenido' + (sm ? " ev-detenido--espera" : "") + '"><p><b>' + (sm ? "Sigue esperando al SAT" : manual ? "En espera de tu decisión" : "Detenido") + "</b> · " + esc(txt) + "</p>" +
+                loQueFalta(e) + botonesDecidir(e, manual) + "</div>" + (manual ? lineaUltimo(e) : "");
         }
         // 22-nov-2026 (auditoría envios_correos-5): salió a los completos y algunos esperan su lista; salen solos al llegar
         if (v && v.automatico && v.abierta && v.esperan && !e.en_curso) {
             return '<div class="ev-detenido ev-detenido--espera"><p><b>Salió a ' + v.salieron + " de " + v.total + "</b> · " +
                 esc((v.esperan === 1 ? "1 cliente espera" : v.esperan + " clientes esperan") + " su lista del SAT" + (v.espera_desde ? " (desde el " + cuando(v.espera_desde, true) + ")" : "") +
-                    (e.activa ? ": sale solo en cuanto llegue; a las 24 horas se detiene y te pregunta." : ". Está apagado: no sale solo hasta que lo prendas.")) + "</p>" +
+                    (e.activa ? ": sale solo en cuanto llegue; a las 24 horas te pregunta y sigue esperando." : ". Está apagado: no sale solo hasta que lo prendas.")) + "</p>" +
                 botonesDecidir(e, false, v.esperan > 1 ? "Mandar así a los " + v.esperan : "Mandarlo así", null) + "</div>";
         }
         // 22-nov-2026 (auditoría envios_correos-1): mientras el automático espera al SAT, la tarjeta lo dice (antes solo enseñaba el
@@ -292,7 +318,7 @@
             var x = e.espera;
             return '<p class="ev-ultimo ev-ultimo--avance">' + esc("Esperando la lista del SAT desde " + (x.desde ? cuando(x.desde, true) : "las " + horaDe(e) + ":00") +
                 (x.total ? " · " + (x.total === 1 ? "falta la empresa" : "faltan " + x.faltan + " de " + x.total + " empresas") : "") +
-                ". Se revisa cada hora; si a las 24 horas sigue incompleto, se detiene y te pregunta.") + "</p>" + lineaUltimo(e);
+                ". Se revisa cada hora y sale solo; si a las 24 horas sigue incompleto, te pregunta y sigue esperando.") + "</p>" + lineaUltimo(e);
         }
         return lineaUltimo(e);
     }
@@ -365,6 +391,7 @@
         pintar();
         clearTimeout(E.reloj);
         if (E.envios.some(function (e) { return e.en_curso; })) E.reloj = setTimeout(function () { cargar().catch(function () { /* se reintenta al siguiente */ }); }, 4000);
+        else if (E.envios.some(function (e) { return e.sigue_esperando || buscando(e); })) E.reloj = setTimeout(function () { if (!document.hidden) cargar().catch(function () { /* al siguiente */ }); }, 30000);
     }
 
     /* ============================================================ «Enviados una vez» (21-nov-2026)
@@ -1189,7 +1216,7 @@
         // 19-nov (el dueño): «Validar primero» o «Enviar ya». Validar revisa contra el SAT (lista de cada mes con corte a ayer
         // 23:59, estado de cada comprobante, constancia y opinión de más de 30 días); «Enviar ya» sale con lo que hay
         $("ev-ahora-nota").textContent = "«Validar primero» revisa contra el SAT que no falte ninguno (el mes en curso, con corte a ayer 23:59) y el estado de cada comprobante, " +
-            "y pide la constancia u opinión si la guardada tiene más de 30 días. Puede tardar hasta " + (E.esperaListas || 15) + " minutos" +
+            "y pide la constancia u opinión si la guardada tiene más de 30 días. Puede tardar; si el SAT no entrega su lista, se sigue esperando, se busca por su portal y sale solo al quedar completo" +
             " (con «Hasta hoy», hasta " + (E.portalHoy || 10) + " más para traer lo de hoy). " +
             "«Enviar ya» sale en seguida con lo que ya está en Fiscontable, sin ir al SAT, y el correo dice que no se verificó. " +
             (e.cuenta_hoy ? "Con otro periodo no cuenta como el automático: no cambia su fecha." : "No cambia la fecha del próximo envío automático.");
@@ -1382,6 +1409,16 @@
                     texto: "Se borran su historial y el archivo que siga en el servidor: el enlace que ya mandaste deja de servir." });
                 if (!ok_) return;
                 try { await mandar("/api/entregas/" + encodeURIComponent(e.id), "DELETE"); await cargar(); Fiscontable.toast("Borrado."); } catch (err) { fallo(err); }
+                return;
+            }
+            if (accion === "arreglar") {
+                b.disabled = true;
+                try {
+                    var ra = await mandar("/api/entregas/" + encodeURIComponent(e.id) + "/arreglar", "POST", {});
+                    if (ra.pedidas || ra.ya_iban) Fiscontable.toast("Buscando en el portal del SAT. En cuanto quede completo, sale solo.");
+                    if ((ra.no || []).length) Fiscontable.avisar("No se pudo por el portal: " + ra.no.join("; ") + ".");
+                    await cargar();
+                } catch (err) { Fiscontable.avisar(err.message); b.disabled = false; }
                 return;
             }
             if (accion === "decidir") {

@@ -38,6 +38,9 @@
             // (pase 48 L) junto a la imagen, como enlace chico (el mismo renglón «ficha__nota» + «fc-enlace-chico» de con-contrasena.js)
             '<p class="ficha__nota" id="captcha-otro-linea" hidden><button type="button" id="captcha-otro" class="fc-enlace-chico" ' +
             'title="Trae otra imagen; no cuenta como intento">Otro captcha</button></p>' +
+            // 14-dic-2026: con la contraseña guardada ya no sale la ventana de la contraseña; para escribir otra, desde aquí
+            '<p class="ficha__nota" id="captcha-otra-ciec-linea" hidden><button type="button" id="captcha-otra-ciec" class="fc-enlace-chico" ' +
+            'title="Detiene este intento y te deja escribir otra contraseña del SAT">Usar otra contraseña</button></p>' +
             '<input type="text" id="captcha-texto" class="campo__control fc-captcha__texto" autocomplete="off" spellcheck="false" ' +
             'maxlength="12" placeholder="Lo que dice la imagen" aria-label="Texto de la imagen">' +
             '<p id="captcha-error" class="fc-captcha__error" role="alert" hidden></p></div>' +
@@ -49,6 +52,12 @@
         dlg.addEventListener("cancel", function (e) { e.preventDefault(); });
         dlg.querySelector("#captcha-enviar").addEventListener("click", enviar);
         dlg.querySelector("#captcha-otro").addEventListener("click", pedirOtro);
+        dlg.querySelector("#captcha-otra-ciec").addEventListener("click", async function () {
+            var a = actual;
+            if (!a || typeof a.otraContrasena !== "function" || ocupado) return;
+            ocultar();
+            try { await a.otraContrasena(); } catch (e) { /* lo dice la pantalla que la abrió */ }
+        });
         dlg.querySelector("#captcha-texto").addEventListener("keydown", function (e) {
             if (e.key === "Enter") { e.preventDefault(); enviar(); }
         });
@@ -74,6 +83,7 @@
         q("#captcha-detener").textContent = actual.detener || "Detener";
         var b = q("#captcha-otro");
         q("#captcha-otro-linea").hidden = typeof actual.otro !== "function";
+        q("#captcha-otra-ciec-linea").hidden = typeof actual.otraContrasena !== "function";
         b.disabled = false;
         b.textContent = "Otro captcha";
         q("#captcha-enviar").disabled = false;
@@ -171,6 +181,29 @@
                     if (c.ref) await pedir("/api/trabajos/" + encodeURIComponent(c.ref) + "/cancelar", { method: "POST" });
                     document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: c.ref, rfc: c.rfc } }));
                 },
+                // 14-dic-2026: si el trámite arrancó solo con la contraseña guardada, «Usar otra contraseña» lo detiene (como
+                // «Detener») y abre la ventana para escribirla
+                otraContrasena: window.FcConContrasena && FcConContrasena.fueDirecto && FcConContrasena.fueDirecto(c.ref) ? async function () {
+                    V.enviados[c.id] = 1;
+                    // (revisión del 14-dic) se detienen todos los del mismo clic; si alguno no se pudo detener, la ventana
+                    // se abre igual, con el aviso (antes el error se perdía y la persona se quedaba sin nada en pantalla)
+                    var refs = FcConContrasena.hermanos ? FcConContrasena.hermanos(c.ref) : [c.ref], fallo = "";
+                    await Promise.all(refs.map(async function (ref) {
+                        try {
+                            await pedir("/api/trabajos/" + encodeURIComponent(ref) + "/cancelar", { method: "POST" });
+                            delete V.jobs[ref];
+                            document.dispatchEvent(new CustomEvent("fc-captcha-detenido", { detail: { ref: ref, rfc: c.rfc } }));
+                        } catch (e) {
+                            // (segunda revisión del 14-dic) si ese trabajo ya había terminado (el servidor contesta «Este trabajo
+                            // ya terminó.»), no queda nada vivo con la guardada: no es una falla y no se avisa
+                            var vivo = true;
+                            try { vivo = (await pedir("/api/trabajos/" + encodeURIComponent(ref))).estado === "procesando"; } catch (e2) { vivo = true; }
+                            if (!vivo) { delete V.jobs[ref]; return; }
+                            fallo = "No se pudo detener el intento con la contraseña guardada (" + ((e && e.message) || "sin respuesta") + "). Si vuelve a salir su captcha, usa «Detener el trámite».";
+                        }
+                    }));
+                    FcConContrasena.escribirOtra(c.ref, fallo);
+                } : null,
                 // 3-dic-2026 (pase 48 L): la imagen nueva llega como otro captcha (otro id) en la siguiente vuelta
                 otro: c.otro ? async function () {
                     await pedir("/api/captcha/" + encodeURIComponent(c.id) + "/otro", { method: "POST" });

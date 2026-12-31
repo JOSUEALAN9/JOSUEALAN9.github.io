@@ -43,7 +43,8 @@
         lado: leer("lado") || "emitidos", datos: null, regla: leer("regla") || "dof", movsPorFactura: {},
         estado: "", tarjeta: null, rapidos: {}, av: {}, busqueda: "", tablas: {}, filtradas: [], facturaAbierta: null,
         vistas: null, inicial: {}, vistaSel: {}, puedeCompartir: false, enDespacho: false, f2: null,
-        hojasCat: {}, hojasSel: {}          // 1-dic-2026: las hojas del «Reporte completo» (catálogo por lado y vista; lo marcado sin guardar)
+        hojasCat: {}, hojasSel: {},         // 1-dic-2026: las hojas del «Reporte completo» (catálogo por lado y vista; lo marcado sin guardar)
+        fab: {}                             // 14-dic-2026 (pase 53): por lado, la huella de las de fábrica con que se armó la tabla
     };
 
     /* ============================================================ utilidades */
@@ -214,9 +215,10 @@
         });
         window.addEventListener("fiscontable:periodo", function (ev) {
             E.periodoGeneral = ev.detail;
-            if (!E.rfc || !ev.detail) return;
+            if (!ev.detail) return;
+            // se pone aunque la empresa apenas esté cambiando (E.rfc en blanco): si no, ganaría el mes que ya se veía y este se perdería
             E.selPeriodo.poner({ anio: ev.detail.slice(0, 4), meses: [ev.detail.slice(5, 7)] });
-            cargarDatos();
+            if (E.rfc) cargarDatos();
         });
     }
 
@@ -254,6 +256,7 @@
             t.tabla.iniciarColumnas(null);
         }
         if (!t.lista) { t.lista = true; vistaAlAbrir(); }
+        else if (E.fab[E.lado] !== firmaFabrica()) fabricaCambio();
         if (baseActual() === "formato2" && !f2Listo()) await pedirF2();
         mostrarTabla();
     }
@@ -372,7 +375,25 @@
         if (!hojasCambiaron() && E.hojasSel[E.lado].length) E.hojasSel[E.lado] = null;          // regresó a las de la vista
         recordar(); pintarVistas();
     }
-    function recordar() { guardar("vista3:" + E.lado, { sel: selActual(), cambios: columnasCambiaron(), hojas: E.hojasSel[E.lado] || null }); }
+    /* 14-dic-2026 (pase 53): las columnas de la vista «Fiscontable» las puede cambiar el administrador para todas las cuentas.
+       Lo que este navegador recuerda lleva la huella de las de fábrica con las que se armó («fab»): quien sigue en «Fiscontable»
+       sin haber movido nada ve las nuevas; quien movió, quitó o agregó columnas conserva lo suyo. */
+    function firmaFabrica() { return ((E.datos && E.datos.predeterminadas) || []).join("|"); }
+    function recordar() {
+        guardar("vista3:" + E.lado, { sel: selActual(), cambios: columnasCambiaron(), hojas: E.hojasSel[E.lado] || null,
+                                      fab: E.fab[E.lado] || firmaFabrica() });
+    }
+    /* Llegaron otras de fábrica con la página abierta (el administrador las cambió y se volvió a pedir el periodo): la tabla
+       las toma si estaba en «Fiscontable» tal cual venía; si la persona ya había movido algo, se queda con lo suyo. */
+    function fabricaCambio() {
+        var t = E.tablas[E.lado].tabla, antes = E.fab[E.lado];
+        E.fab[E.lado] = firmaFabrica();
+        if (!t) return;
+        var sinMover = selActual().tipo === "fiscontable" && firma(t.columnas()) === antes;
+        if (t.ponerPredeterminadas) t.ponerPredeterminadas(E.datos.predeterminadas);
+        if (sinMover && baseActual() === "fiscontable") t.aplicarVista({ columnas: columnasDeVista(selActual()), nombre: nombreVistaActual() });
+        pintarVistas();
+    }
     function alCambiarColumnas() { recordar(); pintarVistas(); }
 
     /* Al abrir un lado: lo que este navegador recuerda; si no, «Abrir siempre con esta vista» (de la persona); si no,
@@ -388,6 +409,12 @@
             cambios = !v && !!localStorage.getItem("tabla:conc-" + E.lado + ":cols") && !ini;          // lo acomodado antes, sin nombre
         }
         if (s.tipo === "guardada" && !vistaGuardada(s.id)) { s = { tipo: "fiscontable" }; cambios = false; }
+        // (pase 53) «con cambios» que eran, tal cual, las de fábrica con que se armó (y esas ya cambiaron), o que ya son las de
+        // fábrica de hoy (tabla.js las puso al día con su propia huella): no son suyas
+        var deLaTabla = E.tablas[E.lado].tabla ? firma(E.tablas[E.lado].tabla.columnas()) : null;
+        if (cambios && s.tipo === "fiscontable" && deLaTabla !== null &&
+            (deLaTabla === firmaFabrica() || (local && typeof local.fab === "string" && local.fab !== firmaFabrica() && deLaTabla === local.fab))) cambios = false;
+        E.fab[E.lado] = firmaFabrica();
         E.vistaSel[E.lado] = s;
         E.hojasSel[E.lado] = local && Array.isArray(local.hojas) && local.sel === s ? local.hojas : null;          // lo marcado sin guardar
         if (!cambios && baseActual() === "fiscontable") E.tablas[E.lado].tabla.aplicarVista({ columnas: columnasDeVista(s), nombre: nombreVistaActual() });
@@ -671,9 +698,10 @@
         var conteos = {};
         (c.periodos || []).forEach(function (p) { conteos[p.periodo] = p.n; });
         E.selPeriodo.conteos(conteos);
-        // Orden de prioridad: el enlace (p. ej. desde Administración de XML), luego el periodo
-        // general. Sin ninguno, no se carga nada hasta elegir.
+        // Orden de prioridad: el enlace (p. ej. desde Administración de XML), luego el que ya veías (28-dic-2026: al cambiar de
+        // empresa se queda, como en Administración de XML e IVA), luego el general. Sin ninguno, no se carga nada hasta elegir.
         if (E.urlPeriodo) { E.selPeriodo.poner(E.urlPeriodo); E.urlPeriodo = null; }
+        else if (E.selPeriodo.hayEleccion()) E.selPeriodo.poner(E.selPeriodo.estado());
         else if (E.periodoGeneral) E.selPeriodo.poner({ anio: E.periodoGeneral.slice(0, 4), meses: [E.periodoGeneral.slice(5, 7)] });
         else E.selPeriodo.poner(null);
     }
@@ -718,7 +746,18 @@
         var datos;
         var yo = (E.nCarga = (E.nCarga || 0) + 1);           // si cambias el periodo mientras carga, gana el último
         try { datos = await apiJSON("/api/conciliacion/datos" + comun + "&regla=" + E.regla + (E.convertir ? "&convertir=" + E.convertir : "")); }
-        catch (e) { if (yo === E.nCarga) { E.carga.quitar(); avisar(e.message); $("conteo-filas").textContent = ""; $("tablas").classList.remove("conc-cargando"); } return; }
+        catch (e) {
+            if (yo !== E.nCarga) return;
+            E.carga.quitar(); avisar(e.message); $("conteo-filas").textContent = ""; $("tablas").classList.remove("conc-cargando");
+            if (E.datos && E.datos.rfc !== E.rfc) {
+                // 25-dic-2026: lo que se veía es de la empresa anterior: no se queda debajo del nombre de esta
+                E.datos = null; $("contenido").hidden = true;
+                $("sin-empresa").hidden = false;
+                $("sin-empresa").innerHTML = '<p class="ctx-vacio__titulo">No se pudo cargar ' + esc(nombreDe(E.rfc)) + '</p><div class="ctx-vacio__acciones"><button type="button" class="xml-btn xml-btn--primario">Reintentar</button></div>';
+                $("sin-empresa").querySelector("button").onclick = function () { cargarDatos(); };
+            }
+            return;
+        }
         if (yo !== E.nCarga || datos.lado !== E.lado || datos.rfc !== E.rfc) return;          // llegó tarde: ya cambiaste de lado o empresa
         E.datos = datos;
         $("tablas").classList.remove("conc-cargando");
