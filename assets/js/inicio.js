@@ -78,7 +78,7 @@
         federales: { titulo: "Federales", pagina: "/herramientas/declaraciones/",
                      texto: { ok: "Presentadas", aviso: "Por presentar o revisar", mal: "Falta alguna", duda: "Sin revisar", na: "No le toca" } },
         estatales: { titulo: "Estatales", pagina: "/herramientas/isn/",
-                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "No se pudo leer", na: "Sin dar de alta" } },
+                     texto: { ok: "Presentadas", aviso: "Por presentar", mal: "Falta alguna", duda: "¿Le toca ISN?", na: "Sin activar" } },
         diot: { titulo: "DIOT", pagina: "/herramientas/declaraciones/?traer=diot",
                 texto: { ok: "Presentada", aviso: "En proceso o revisar", mal: "Falta", duda: "Sin revisar", na: "No le toca" } }
     };
@@ -324,7 +324,7 @@
             var m = motivos(f), em = f.xml_mes.emitido || 0, re = f.xml_mes.recibido || 0;
             var luz = { opinion: luzOpinion(f.opinion), constancia: luzConstancia(f.constancia), diot: luzDiot(f.diot),
                         federales: luzDeclaraciones((f.declaraciones || {}).federales, "No le toca", "Su constancia no trae declaraciones mensuales ni la DIOT."),
-                        estatales: luzDeclaraciones((f.declaraciones || {}).estatales, "Sin dar de alta", "No tiene impuestos en Impuestos estatales. Si le tocan, dalos de alta ahí.") };
+                        estatales: luzDeclaraciones((f.declaraciones || {}).estatales, "Sin activar", "No tiene ningún impuesto estatal activado. Si le toca alguno, márcalo en Clientes, en su ficha, pestaña Obligaciones.") };
             return { rfc: f.rfc, empresa: f.alias || f.rfc, favorito: f.favorito, _f: f, _m: m, _luz: luz, estado: estadoFila(f),
                      f_opinion: luz.opinion.e, f_constancia: luz.constancia.e, f_diot: conDiot() ? luz.diot.e : "",
                      f_federales: conDiot() ? luz.federales.e : "", f_estatales: conEstatales() ? luz.estatales.e : "",

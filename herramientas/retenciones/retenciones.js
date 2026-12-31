@@ -744,7 +744,7 @@
         var puede = !!(E.datos && E.datos.puede_decidir), toca = hay ? porValidar() : [];
         // El botón: solo a quien el servidor se lo acepta; apagado si no hay nada que validar o si lo que se ve ya va en camino
         b.hidden = E.datos ? !puede : $("contenido").classList.contains("rt-sin-acceso") || !!(Fiscontable.soloConsulta && Fiscontable.soloConsulta());
-        var enCamino = !papel && toca.length && v.pendientes.some(function (x) { return toca.every(function (f) { return enFechas(f, x); }); });
+        var enCamino = !papel && toca.length && v.pendientes.some(function (x) { return !x.repite_en && toca.every(function (f) { return enFechas(f, x); }); });
         b.disabled = !hay || !!E.cargando || VAL.pidiendo || !!enCamino || (papel ? !(E.papel && (E.papel.periodos || []).length) : !toca.length);
         b.title = enCamino ? "Ya se lo pedimos al SAT" : "Consulta en el SAT si están vigentes o canceladas";
         if (E.cargando && E.datos && !hay) return;          // va en camino la otra pestaña: la nota cambia al llegar, junto con la tabla
@@ -753,7 +753,8 @@
         var deAqui = function (x) { return papel ? x.hasta >= anio + "-01-01" && x.desde <= (anio + 1) + "-12-31" : E.filas.some(function (f) { return !f._cancelada && enFechas(f, x); }); };
         var va = hay && v.pendientes.filter(deAqui)[0], u = hay && !va && v.ultima && (v.ultima.estado !== "completado" || noDijo(v.ultima)) && v.ultima.estado !== "cancelado" && deAqui(v.ultima) ? v.ultima : null;
         var n = hay ? VAL.sin : 0, m = hay ? VAL.noap : 0, partes = [];
-        if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
+        if (va && va.repite_en) partes.push(esc("El SAT no contestó " + cuando(va.pedida_en) + ". Se lo volvemos a pedir solos " + cuando(va.repite_en) + "."));
+        else if (va) partes.push(esc("Se lo pedimos al SAT " + cuando(va.pedida_en) + ". Puede tardar; aquí se actualiza solo."));
         else {
             if (u) partes.push(esc(noDijo(u) ? "El SAT contestó " + cuando(u.pedida_en) + ", pero su lista no dice si " + (noDijo(u) === 1 ? "una está vigente o cancelada." : noDijo(u).toLocaleString("es-MX") + " están vigentes o canceladas.")
                 : u.estado === "sin_datos" ? "Se lo pedimos al SAT " + cuando(u.pedida_en) + " y no encontró retenciones de esas fechas."

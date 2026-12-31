@@ -344,7 +344,9 @@
                 : "<strong>" + texto + "</strong>";
         }
         var todo = varios ? todoElPeriodo(p.meses) : null;
-        $("rf-panel").innerHTML = (todo ? '<section class="rf-mes"><div class="rf-mes__cabeza">' + titulo("todo", "Todo el periodo") + "<small>" + p.meses.length + ' meses</small><b class="rf-mes__total">' + p0(todo.total) + "</b></div>" +
+        var retuvo = p.meses.some(function (x) { return x.total_a_declarar > 0; });
+        $("rf-panel").innerHTML = (retuvo && p.obligacion_en_constancia === false ? '<p class="rf-aviso rf-aviso--amarillo">' + punto("amarillo") +
+                "Su constancia no trae la obligación de enterar retenciones, pero hay retenciones por declarar. Revisa si hay que aumentarla en el SAT.</p>" : "") + (todo ? '<section class="rf-mes"><div class="rf-mes__cabeza">' + titulo("todo", "Todo el periodo") + "<small>" + p.meses.length + ' meses</small><b class="rf-mes__total">' + p0(todo.total) + "</b></div>" +
                 (abierto("todo") ? tablaDecl(todo.declaracion, todo.total, todo.aparte, false) : "") + "</section>" : "") + p.meses.map(function (x) {
             var pc = x.por_clasificar.length ? '<p class="rf-aviso rf-aviso--rojo">' + punto("rojo") + "Sin tipo, no se puede declarar: " +
                 x.por_clasificar.map(function (y) { return esc(y.nombre) + " " + m(y.importe); }).join(" · ") +
