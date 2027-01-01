@@ -15,7 +15,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "202612311000";
+    var VERSION = "202701011400";
     // www.fiscontable.app → fiscontable.app: una sola dirección (la sesión y las preferencias guardadas son por dirección)
     if (location.hostname === "www.fiscontable.app") {
         location.replace("https://fiscontable.app" + location.pathname + location.search + location.hash);

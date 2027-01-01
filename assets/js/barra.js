@@ -3542,10 +3542,10 @@
             // paso: «datos» (op.validar), «pin», «codigo» o «uno» (solo PIN o solo código)
             var token = null, pase = null, pinDado = "", texto = "", terminado = false, paso = "", dos = false, app = false, viejo = false, deRespaldo = false, ocupada = false;
             var solo = !op.resumen && !op.peligro;             // se confirma al escribir el último número
-            function fin(r) { if (terminado) return; terminado = true; try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); listo(r); }
+            function fin(r) { if (terminado || (ocupada && !r)) return;     /* ya va en camino: cerrar ahora diría que no se hizo */ terminado = true; try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); listo(r); }
             function error(t) { q("error").textContent = t || ""; q("error").hidden = !t; }
             function enfocar(k) { q(k).focus(op.desdeArriba ? { preventScroll: true } : undefined); }
-            function cargando(si) { ocupada = si; q("ok").disabled = si; q("ok").classList.toggle("ui-btn--cargando", si); }
+            function cargando(si) { ocupada = si; q("ok").disabled = si; q("ok").classList.toggle("ui-btn--cargando", si); q("cancelar").disabled = si; q("cerrar").disabled = si; }
             async function llamar(ruta, cuerpo) {
                 var r = await fetch(API + ruta, { method: cuerpo ? "POST" : "GET", credentials: "include",
                     headers: cuerpo ? { "Content-Type": "application/json" } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
@@ -3615,7 +3615,7 @@
                     q("ok").textContent = "Continuar"; q("ok").disabled = false;
                     return;
                 }
-                if (e.tiene_pin) pedirPin(); else pedirCodigo();
+                if (e.tiene_pin && e.nivel !== "codigo") pedirPin(); else pedirCodigo();
             }
             async function aceptar() {
                 if (ocupada) return;
@@ -3698,13 +3698,16 @@
             return pedir(recurso, Object.assign({}, opciones || {}, { headers: h }));
         }
         var turno = colaConfirmar.then(async function () {
-            var r = habia ? await otra(null) : primera, accion = r.headers.get("X-Fc-Confirmar"), respuesta = null;
+            var r = habia ? await otra(null) : primera, accion = r.headers.get("X-Fc-Confirmar"), respuesta = null, corte = null;
             if (r.status !== 428 || !accion) return r;
             var hecho = await confirmarIdentidad(accion, async function (conf) {
-                var x = await otra(conf);
+                var x;
+                // Se cortó la red: pudo haberse hecho. Se cierra y se dice, para que se revise antes de repetir (sin otro «Confirmar»)
+                try { x = await otra(conf); } catch (e) { corte = new Error("Se cortó la conexión. Revisa si se hizo antes de repetirlo."); return; }
                 if (x.status === 428) throw new Error(await window.Fiscontable.leerError(x));
                 respuesta = x;
             });
+            if (corte) throw corte;
             return hecho ? respuesta : new Response(JSON.stringify({ detail: "No se hizo ningún cambio: cancelaste la confirmación." }),
                 { status: 428, headers: { "Content-Type": "application/json" } });
         });
