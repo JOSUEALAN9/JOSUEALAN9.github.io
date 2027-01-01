@@ -1654,7 +1654,7 @@
     (function vigilarConsultas() {
         var original = window.fetch;
         if (!original || original.__fc) return;
-        var envuelto = function (recurso) {
+        var envuelto = function (recurso, opciones) {
             var url = typeof recurso === "string" ? recurso : (recurso && recurso.url) || "";
             var nuestra = url.indexOf(API) === 0;
             var marca = Date.now();
@@ -1678,6 +1678,10 @@
                     try { r.clone().json().then(function (d) { anotarCodigoError(d && d.codigo_error); }, function () {}); } catch (e) { /* sin cuerpo */ }
                 }
             }, function () {});
+            if (nuestra) return p.then(function (r) {
+                if (!r || r.status !== 428 || !r.headers.get("X-Fc-Confirmar")) return r;
+                return confirmarYRepetir(r, function (u, o) { return original.call(window, u, o); }, url, opciones);
+            });
             return p;
         };
         envuelto.__fc = true;
@@ -3504,8 +3508,10 @@
             peligro: /borra|elimin|cancel|revoc|desconect|rechaz|desactiv|quitar|olvidar|detener|presentar|timbrar/i.test(texto) }, o || {}));
     }
 
-    /* Confirmar que eres tú antes de algo delicado (core/verificacion.py del servidor). Según la acción se pide el PIN
-       y un código que llega al correo, o uno de los dos (el PIN si lo tiene; si no, o si lo prefiere, el código).
+    /* Confirmar que eres tú antes de algo delicado (core/verificacion.py del servidor). Según la acción se pide el PIN y un
+       código, o uno de los dos. 1-ene-2027 (el dueño): un paso lleva al otro. Primero el PIN (el servidor lo comprueba ahí
+       mismo) y luego el código: de la app de dos pasos si la tiene, o el que llega al correo. Al escribir el último número
+       se confirma solo, menos donde hay un resumen que leer o algo que no se deshace: ahí siempre se da clic.
        ejecutar(confirmacion) hace la acción; si falla (código o PIN equivocado), la ventana sigue abierta con el
        mensaje. Devuelve una promesa: true si se hizo, false si se canceló.
        Uso: await Fiscontable.confirmarIdentidad("quitar_miembro", function (c) { return pedir(..., { confirmacion: c }); }); */
@@ -3521,98 +3527,156 @@
                 '<button type="button" class="fc-modal__cerrar" data-i="cerrar" aria-label="Cerrar">×</button></div>' +
                 '<form class="fc-modal__cuerpo" novalidate>' +
                 (op.resumen ? '<div class="fc-identidad__resumen">' + op.resumen + "</div>" : "") +
-                '<label class="ui-campo" data-i="campo-codigo" hidden><span class="ui-etiqueta">Código del correo</span>' +
-                '<input class="ui-input" data-i="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"></label>' +
+                '<ol class="fc-identidad__pasos" data-i="pasos" hidden><li data-paso="pin"><i>1</i><span>Tu PIN</span></li><li data-paso="codigo"><i>2</i><span>Código</span></li></ol>' +
                 '<label class="ui-campo" data-i="campo-pin" hidden><span class="ui-etiqueta">Tu PIN</span>' +
-                '<input class="ui-input" data-i="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>' +
+                '<input class="ui-input fc-identidad__numeros" data-i="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>' +
+                '<label class="ui-campo" data-i="campo-codigo" hidden><span class="ui-etiqueta" data-i="que-codigo">Código del correo</span>' +
+                '<input class="ui-input fc-identidad__numeros" data-i="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000"></label>' +
+                '<p class="ui-ayuda ui-ayuda--error" data-i="error" role="alert" hidden></p>' +
                 '<div class="fc-identidad__ligas"><button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-i="usar-codigo" hidden>Prefiero un código por correo</button>' +
-                '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-i="otro" hidden>Mandar otro código</button></div>' +
-                '<p class="ui-ayuda ui-ayuda--error" data-i="error" hidden></p></form>' +
+                '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-i="otro" hidden>Mandar otro código</button>' +
+                '<button type="button" class="ui-btn ui-btn--terciario ui-btn--28" data-i="respaldo" hidden>No tengo mi teléfono</button></div></form>' +
                 '<div class="fc-modal__pie"><button type="button" class="ui-btn ui-btn--secundario ui-btn--36" data-i="cancelar">Cancelar</button>' +
                 '<button type="button" class="ui-btn ' + (op.peligro ? "ui-btn--peligro" : "ui-btn--primario") + ' ui-btn--36" data-i="ok" disabled>' + esc(op.boton || "Confirmar") + "</button></div>";
             var q = function (k) { return dlg.querySelector('[data-i="' + k + '"]'); };
-            var token = null, texto = "", terminado = false, faltaCodigo = false;
+            // paso: «datos» (op.validar), «pin», «codigo» o «uno» (solo PIN o solo código)
+            var token = null, pase = null, pinDado = "", texto = "", terminado = false, paso = "", dos = false, app = false, viejo = false, deRespaldo = false, ocupada = false;
+            var solo = !op.resumen && !op.peligro;             // se confirma al escribir el último número
             function fin(r) { if (terminado) return; terminado = true; try { dlg.close(); } catch (x) { /* nada */ } dlg.remove(); listo(r); }
             function error(t) { q("error").textContent = t || ""; q("error").hidden = !t; }
+            function enfocar(k) { q(k).focus(op.desdeArriba ? { preventScroll: true } : undefined); }
+            function cargando(si) { ocupada = si; q("ok").disabled = si; q("ok").classList.toggle("ui-btn--cargando", si); }
             async function llamar(ruta, cuerpo) {
                 var r = await fetch(API + ruta, { method: cuerpo ? "POST" : "GET", credentials: "include",
                     headers: cuerpo ? { "Content-Type": "application/json" } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
                 if (!r.ok) throw new Error(await window.Fiscontable.leerError(r));
                 return r.json();
             }
-            async function mandar() {
-                error(""); q("ok").disabled = true;
+            function pintarPasos(cual) {
+                q("pasos").hidden = false;
+                q("pasos").querySelectorAll("li").forEach(function (li) {
+                    var suyo = li.dataset.paso === cual, hecho = cual === "codigo" && li.dataset.paso === "pin";
+                    li.classList.toggle("fc-identidad__paso--aqui", suyo); li.classList.toggle("fc-identidad__paso--hecho", hecho);
+                    li.querySelector("i").textContent = hecho ? "✓" : li.dataset.paso === "pin" ? "1" : "2";
+                    if (suyo) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+                });
+            }
+            function pedirPin() {
+                paso = dos ? "pin" : "uno"; pase = null; token = null;
+                if (dos) pintarPasos("pin");
+                q("sub").textContent = "Escribe tu PIN para " + texto + ".";
+                q("campo-codigo").hidden = true; q("otro").hidden = true; q("respaldo").hidden = true;
+                q("campo-pin").hidden = false; q("pin").value = "";
+                q("usar-codigo").hidden = dos; q("usar-codigo").textContent = app ? "Prefiero el código de mi app" : "Prefiero un código por correo";
+                q("ok").textContent = dos ? "Continuar" : (op.boton || "Confirmar"); q("ok").disabled = false;
+                enfocar("pin");
+            }
+            function verCodigo() {
+                paso = dos ? "codigo" : "uno";
+                if (dos) pintarPasos("codigo");
+                q("campo-pin").hidden = true; q("usar-codigo").hidden = true; q("campo-codigo").hidden = false;
+                q("codigo").value = ""; q("codigo").maxLength = deRespaldo ? 9 : 7; q("codigo").placeholder = deRespaldo ? "0000 0000" : "000 000";
+                q("que-codigo").textContent = deRespaldo ? "Código de respaldo" : app ? "Código de tu app" : "Código del correo";
+                q("respaldo").hidden = !app; q("respaldo").textContent = deRespaldo ? "Usar el código de mi app" : "No tengo mi teléfono";
+                q("otro").hidden = app;
+                q("ok").textContent = op.boton || "Confirmar";
+            }
+            async function pedirCodigo() {
+                error("");
+                if (app) {
+                    verCodigo();
+                    q("sub").textContent = deRespaldo ? "Escribe uno de los códigos de 8 números que guardaste al activar los dos pasos. Cada uno sirve una vez."
+                        : "Abre tu app de verificación y escribe el código de Fiscontable para " + texto + ".";
+                    q("ok").disabled = false; enfocar("codigo");
+                    return;
+                }
+                verCodigo(); q("ok").disabled = true;
                 q("sub").textContent = "Enviando un código a tu correo…";
                 try {
                     var d = await llamar("/api/verificacion/codigo", { accion: accion });
                     token = d.token;
                     q("sub").textContent = "Te mandamos un código a " + d.enviado_a + " para " + texto + ". Vence en " + d.minutos + " minutos.";
-                    q("campo-codigo").hidden = false; q("usar-codigo").hidden = true; q("otro").hidden = false;
-                    q("ok").disabled = false; q("codigo").focus();
+                    q("ok").disabled = false; enfocar("codigo");
                 } catch (e) { q("sub").textContent = "No se pudo mandar el código."; error(e.message); }
             }
             async function empezar() {
                 var e;
                 try { e = await llamar("/api/verificacion/estado?accion=" + encodeURIComponent(accion)); }
                 catch (x) { q("sub").textContent = "No se pudo preparar la confirmación."; error(x.message); return; }
-                texto = e.texto;
-                if (e.nivel === "pin_y_codigo") {
-                    if (!e.tiene_pin) {
-                        q("sub").innerHTML = 'Para esto necesitas un PIN. Ponlo en <a href="/configuracion/?seccion=seguridad">Configuración › Seguridad</a> y vuelve a intentarlo.';
-                        return;
-                    }
-                    if (op.validar) {
-                        // 16-nov (el dueño): primero se llenan y revisan los datos; el código sale hasta que la persona continúa
-                        faltaCodigo = true;
-                        q("sub").textContent = "Llena los datos y continúa: después te pedimos tu PIN y un código que llega a tu correo.";
-                        q("ok").textContent = "Continuar"; q("ok").disabled = false;
-                        return;
-                    }
-                    q("campo-pin").hidden = false;
-                    await mandar();
-                } else if (e.tiene_pin) {
-                    q("sub").textContent = "Escribe tu PIN para " + texto + ".";
-                    q("campo-pin").hidden = false; q("usar-codigo").hidden = false; q("ok").disabled = false; q("pin").focus(op.desdeArriba ? { preventScroll: true } : undefined);
-                } else {
-                    await mandar();
-                }
-            }
-            async function aceptar() {
-                var conf = {};
-                if (faltaCodigo) {
-                    error("");
-                    try { await op.validar(); } catch (x) { return error(x.message); }
-                    faltaCodigo = false;
-                    dlg.querySelectorAll(".fc-identidad__resumen input, .fc-identidad__resumen select, .fc-identidad__resumen textarea").forEach(function (c) { c.readOnly = true; if (c.type === "checkbox") c.disabled = true; });
-                    q("ok").textContent = op.boton || "Confirmar";
-                    q("campo-pin").hidden = false;
-                    await mandar();
+                texto = e.texto; app = e.codigo === "app"; viejo = !e.codigo; dos = e.nivel === "pin_y_codigo";
+                if (dos && !e.tiene_pin) {
+                    q("sub").innerHTML = 'Para esto necesitas un PIN. Ponlo en <a href="/configuracion/?seccion=seguridad">Configuración › Seguridad</a> y vuelve a intentarlo.';
                     return;
                 }
-                if (token) {
-                    var codigo = q("codigo").value.replace(/\D/g, "");
-                    if (codigo.length !== 6) return error("Escribe los 6 números del código.");
-                    conf.token = token; conf.codigo = codigo;
+                if (dos && op.validar) {
+                    // 16-nov (el dueño): primero se llenan y revisan los datos; el PIN y el código se piden hasta que la persona continúa
+                    paso = "datos";
+                    q("sub").textContent = "Llena los datos y continúa: después te pedimos tu PIN y un código" + (app ? " de tu app." : " que llega a tu correo.");
+                    q("ok").textContent = "Continuar"; q("ok").disabled = false;
+                    return;
                 }
-                if (!q("campo-pin").hidden) {
-                    var pin = q("pin").value.trim();
-                    if (!pin) return error("Escribe tu PIN.");
+                if (e.tiene_pin) pedirPin(); else pedirCodigo();
+            }
+            async function aceptar() {
+                if (ocupada) return;
+                error("");
+                if (paso === "datos") {
+                    cargando(true);
+                    try { await op.validar(); } catch (x) { cargando(false); return error(x.message); }
+                    cargando(false);
+                    dlg.querySelectorAll(".fc-identidad__resumen input, .fc-identidad__resumen select, .fc-identidad__resumen textarea").forEach(function (c) { c.readOnly = true; if (c.type === "checkbox") c.disabled = true; });
+                    return pedirPin();
+                }
+                var conf = {}, pin = q("pin").value.trim(), codigo = q("codigo").value.replace(/\D/g, "");
+                if (paso === "pin") {
+                    if (!/^\d{4,6}$/.test(pin)) { enfocar("pin"); return error("Tu PIN son de 4 a 6 números."); }
+                    if (viejo) pinDado = pin;                       // un servidor de antes: el PIN se manda junto con el código
+                    else {
+                        cargando(true);
+                        try { pase = (await llamar("/api/verificacion/pin", { accion: accion, pin: pin })).pase; }
+                        catch (x) { cargando(false); q("pin").value = ""; error(x.message); return enfocar("pin"); }
+                        cargando(false);
+                    }
+                    q("pin").value = "";
+                    return pedirCodigo();
+                }
+                if (!q("campo-codigo").hidden) {
+                    if (codigo.length !== (deRespaldo ? 8 : 6)) { enfocar("codigo"); return error("Escribe los " + (deRespaldo ? 8 : 6) + " números del código."); }
+                    conf.codigo = codigo; if (token) conf.token = token;
+                }
+                if (paso === "codigo") { if (pase) conf.pase = pase; else conf.pin = pinDado; }
+                else if (!q("campo-pin").hidden) {
+                    if (!pin) { enfocar("pin"); return error("Escribe tu PIN."); }
                     conf.pin = pin;
                 }
-                var b = q("ok");
-                b.classList.add("ui-btn--cargando"); b.disabled = true; error("");
+                cargando(true);
                 try { await ejecutar(conf); fin(true); }
                 catch (x) {
+                    cargando(false);
+                    if (/Vuelve a empezar/.test(x.message)) pedirPin();
                     error(x.message);
-                    if (/venció|ya se usó|pausa/.test(x.message)) q("codigo").value = "";
-                    b.disabled = false;
-                } finally { b.classList.remove("ui-btn--cargando"); }
+                    // Lo que no sirvió se borra para escribirlo otra vez; si el problema fue otro (sin internet), se queda
+                    if (/PIN|código|venció|ya se usó|pausa/.test(x.message)) {
+                        q("codigo").value = ""; q("pin").value = "";
+                        enfocar(q("campo-codigo").hidden ? "pin" : "codigo");
+                    }
+                }
             }
+            q("pin").addEventListener("input", function () {
+                this.value = this.value.replace(/\D/g, "");
+                if (this.value.length === 6 && (paso === "pin" || solo)) aceptar();        // el PIN puede ser de 4 o 5: esos siguen con Enter
+            });
+            q("codigo").addEventListener("input", function () {
+                var n = this.value.replace(/\D/g, "").slice(0, deRespaldo ? 8 : 6), corte = deRespaldo ? 4 : 3;
+                this.value = n.length > corte ? n.slice(0, corte) + " " + n.slice(corte) : n;
+                if (solo && n.length === (deRespaldo ? 8 : 6)) aceptar();
+            });
             q("ok").addEventListener("click", aceptar);
             q("cancelar").addEventListener("click", function () { fin(false); });
             q("cerrar").addEventListener("click", function () { fin(false); });
-            q("otro").addEventListener("click", mandar);
-            q("usar-codigo").addEventListener("click", function () { q("campo-pin").hidden = true; mandar(); });
+            q("otro").addEventListener("click", pedirCodigo);
+            q("respaldo").addEventListener("click", function () { deRespaldo = !deRespaldo; pedirCodigo(); });
+            q("usar-codigo").addEventListener("click", pedirCodigo);
             dlg.querySelector("form").addEventListener("submit", function (e) { e.preventDefault(); if (!q("ok").disabled) aceptar(); });
             dlg.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); if (!q("ok").disabled) aceptar(); } });
             dlg.addEventListener("cancel", function (e) { e.preventDefault(); fin(false); });
@@ -3620,6 +3684,34 @@
             dlg.showModal();
             empezar();
         });
+    }
+
+    /* 1-ene-2027 (core/confirmar_admin.py): cuando el servidor contesta 428 con X-Fc-Confirmar, la ventana de arriba pide el PIN (y
+       el código) y se repite la MISMA petición con la confirmación. Las pantallas no cambian: reciben la respuesta de siempre, o
+       una que dice que se canceló. De una en una: si dos llegan juntas, la segunda prueba otra vez (con el PIN recién puesto ya pasa). */
+    var colaConfirmar = Promise.resolve(), porConfirmar = 0;
+    function confirmarYRepetir(primera, pedir, recurso, opciones) {
+        var habia = porConfirmar++ > 0;
+        function otra(conf) {
+            var h = new Headers((opciones && opciones.headers) || undefined);
+            if (conf) h.set("X-Confirmacion", JSON.stringify(conf));
+            return pedir(recurso, Object.assign({}, opciones || {}, { headers: h }));
+        }
+        var turno = colaConfirmar.then(async function () {
+            var r = habia ? await otra(null) : primera, accion = r.headers.get("X-Fc-Confirmar"), respuesta = null;
+            if (r.status !== 428 || !accion) return r;
+            var hecho = await confirmarIdentidad(accion, async function (conf) {
+                var x = await otra(conf);
+                if (x.status === 428) throw new Error(await window.Fiscontable.leerError(x));
+                respuesta = x;
+            });
+            return hecho ? respuesta : new Response(JSON.stringify({ detail: "No se hizo ningún cambio: cancelaste la confirmación." }),
+                { status: 428, headers: { "Content-Type": "application/json" } });
+        });
+        colaConfirmar = turno.catch(function () { /* sigue la que espera */ });
+        function menos() { porConfirmar--; }
+        turno.then(menos, menos);
+        return turno;
     }
 
     /* Lo que se va a presentar, para la ventana de confirmación con PIN: una tabla corta (empresa · detalle · importe),

@@ -1832,6 +1832,16 @@ main.fc-recien { animation: fc-recien .35s ease-out; }
 .fc-legales__casilla a { color: rgb(var(--ac-700)); font-weight: 700; text-decoration: underline; }
 .fc-identidad__ligas { display: flex; flex-wrap: wrap; gap: 8px; }
 .fc-identidad__ligas:not(:has(:not([hidden]))) { display: none; }
+/* 1-ene-2027: dos pasos, uno lleva al otro */
+.fc-identidad__pasos { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: var(--t-13); font-weight: 600; color: rgb(var(--g-500)); }
+.fc-identidad__pasos[hidden] { display: none; }
+.fc-identidad__pasos li { display: flex; align-items: center; gap: 8px; }
+.fc-identidad__pasos li + li::before { content: ""; width: 28px; height: 1px; background: rgb(var(--g-300)); }
+.fc-identidad__pasos i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgb(var(--g-300)); font-style: normal; font-size: 12px; }
+.fc-identidad__paso--aqui { color: rgb(var(--g-900)); }
+.fc-identidad__paso--aqui i, .fc-identidad__paso--hecho i { border-color: rgb(var(--ac-600)); background: rgb(var(--ac-600)); color: rgb(var(--g-0)); }
+.fc-identidad .fc-identidad__numeros { height: 52px; text-align: center; font-family: var(--fuente-mono); font-size: 24px; letter-spacing: .22em; }
+.fc-identidad .fc-identidad__numeros::placeholder { color: rgb(var(--g-300)); }
 .fc-identidad .fc-modal__cabeza p a { color: rgb(var(--ac-700)); font-weight: 600; text-decoration: underline; }
 /* Mis descargas: aviso de lo programado y enlace chico dentro de una tarjeta */
 .fc-nota-prog { display: block; margin: 0 0 var(--e-3); padding: 8px 12px; border-radius: var(--r-control); background: rgb(var(--g-50)); color: rgb(var(--g-700)); font-size: var(--t-12); text-decoration: none; }
